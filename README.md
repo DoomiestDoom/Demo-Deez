@@ -89,10 +89,14 @@ bodies. It approximates other bodies' shattering by their combined center of mas
 
 ## Publish to GitHub Pages
 
-Run `npm run deploy` from the project root after pushing the source. It runs
-the unit tests, builds both editions and pushes the contents of `dist/` to
-`origin/gh-pages`. GitHub Pages serves the root of that branch. Pushing
-`main` alone leaves the live site unchanged.
+Every push to `main` starts the [Pages workflow](https://github.com/DoomiestDoom/Demo-Deez/actions/workflows/pages.yml).
+It installs dependencies from the lockfile, runs the unit tests, builds both
+editions and tests the standalone file in Chrome. GitHub Pages publishes
+`dist/` only after all checks pass.
+
+To redeploy the current `main`, select **Run workflow** on the workflow page.
+Check [revision.txt](https://doomiestdoom.github.io/Demo-Deez/revision.txt)
+for the commit currently served by Pages.
 
 ## Verification
 

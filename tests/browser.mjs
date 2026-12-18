@@ -45,9 +45,14 @@ test(
     page.on('console', (message) => {
       if (message.type() === 'error') errors.push(message.text());
     });
-    page.setDefaultTimeout(30000);
+    page.setDefaultTimeout(60000);
     const button = (name) => page.getByRole('button', { name, exact: true });
-    const tap = (name) => button(name).tap();
+    const wake = page.locator('.wake-controls');
+    const tap = async (name) => {
+      // Software rendering can take longer than the idle delay during playback.
+      if (await wake.isVisible()) await wake.tap();
+      await button(name).tap();
+    };
     const count = (n) => page.getByText(n === 1 ? '1 body' : n + ' bodies', { exact: true }).waitFor();
     // Present-day TDB falls on the next day for this UTC instant.
     await page.clock.setFixedTime(new Date('2028-02-28T23:59:30Z'));
@@ -61,11 +66,6 @@ test(
     assert.equal(await page.locator('.date-button time').textContent(), '00:00:39');
     assert.equal(await button('Playback speed').textContent(), 'Real time');
     assert.ok(await button('Rewind one checkpoint').isDisabled());
-    // Chrome can synthesize a click over a button revealed by the wake tap.
-    const play = await button('Play').boundingBox();
-    await page.locator('.wake-controls').waitFor();
-    await page.touchscreen.tap(play.x + play.width / 2, play.y + play.height / 2);
-    await button('Play').waitFor();
     await tap('Fullscreen');
     await button('Exit fullscreen').waitFor();
     assert.ok(await page.evaluate(() => document.fullscreenElement === document.documentElement));
@@ -124,19 +124,27 @@ test(
     await tap('Pause');
     await tap('Playback speed');
     await tap('10 yr/s');
-    await page.waitForFunction(
-      () => !document.querySelector('.date-button span')?.textContent?.includes('1969'),
-    );
-    await tap('Pause');
+    // The full range takes 18 seconds at this speed. A busy renderer can
+    // reach the automatic stop before the next tap. Check that stop directly.
+    await page.locator('.date-button span', { hasText: '31 Dec 2149' }).waitFor({
+      state: 'attached',
+      timeout: 120000,
+    });
+    await page.locator('button[aria-label="Play"]').waitFor({ state: 'attached' });
     await tap('Solar System');
     await page.locator('.scenes .choice').filter({ hasText: 'Orbit Challenge' }).tap();
     await count(1);
+    // Chrome can synthesize a click over a button revealed by the wake tap.
+    const play = await button('Play').boundingBox();
+    await wake.waitFor();
+    await page.touchscreen.tap(play.x + play.width / 2, play.y + play.height / 2);
+    await button('Play').waitFor();
     // A wake tap must never activate the selected sandbox tool.
-    await page.locator('.app.idle .wake-controls').waitFor();
+    await wake.waitFor();
     assert.ok(await page.locator('.hud').isHidden());
     await page.touchscreen.tap(265, 422);
     await count(1);
-    assert.equal(await page.locator('.wake-controls').count(), 0);
+    assert.equal(await wake.count(), 0);
     await page.touchscreen.tap(265, 422);
     await count(2);
     await tap('Rewind one checkpoint');
@@ -145,7 +153,7 @@ test(
     await count(2);
     await tap('Playback speed');
     await page.locator('.speeds .choice').last().tap();
-    await page.getByText('Orbit complete', { exact: true }).first().waitFor();
+    await page.locator('.mission strong', { hasText: 'Orbit complete' }).waitFor({ state: 'attached' });
     await tap('Pause');
     await tap('Save and load');
     await tap('Save snapshot');

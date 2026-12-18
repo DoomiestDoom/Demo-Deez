@@ -35,6 +35,22 @@ npm run dev
 Open the local URL printed by Vite. For the optimized site and standalone file,
 run `npm run build`. Use `npm run preview` to serve the site locally.
 
+## OLED and HDR displays
+
+Empty space and screensaver fades use true black on every display. For a
+completely black backdrop, select **View options → Sky background → Off**.
+
+On compatible HDR displays, Orbita automatically enhances the brightest
+parts of the 3D scene. Controls and captions stay at normal brightness.
+Turn off **View options → HDR highlights** to use the standard image.
+The browser remembers this choice.
+
+HDR requires a browser reporting high dynamic range and a hardware WebGPU
+adapter supporting [extended canvas output](https://developer.chrome.com/blog/new-in-webgpu-129).
+The extra rendering pass expands highlights from the WebGL image. It is an
+artistic effect, and brightness depends on the display and OS settings.
+If HDR is unavailable, the app keeps the standard WebGL image.
+
 ## Watch the screensaver
 
 Select **Start screensaver** below **Reset view**, or press **F** from a
@@ -518,3 +534,7 @@ gravity, collisions, the solar ephemeris, catalog orbits, the Figure Eight
 forecast and snapshot validation. Milky Way tests check the Galactic orbit,
 planetary tracks, star catalog, sky alignment and camera framing. The browser
 test also follows a star from the sky into the 3D neighborhood offline.
+
+On a machine with accelerated WebGL and WebGPU, run
+`ORBITA_TEST_HDR=1 npm run test:browser` to also simulate an HDR display,
+measure the floating-point output and verify recovery after GPU device loss.

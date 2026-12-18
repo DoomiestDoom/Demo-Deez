@@ -112,7 +112,7 @@ export class ExoScene {
     public options: VisitOptions,
     private skyMode: SkyMode,
   ) {
-    this.scene.background = new THREE.Color('#02050a');
+    this.scene.background = new THREE.Color(0);
     this.sky = new TravelSky(options.to, options.from);
     this.sky.field.visible = skyMode !== 'Off';
     this.scene.add(this.sky.field);

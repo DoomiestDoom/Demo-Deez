@@ -8,7 +8,7 @@ import {
   Vector3,
   Vector4,
 } from 'three';
-import { createNoiseVolume, noiseGLSL } from './celestialTextures.ts';
+import { createNoiseVolume, emissionGLSL, noiseGLSL } from './celestialTextures.ts';
 import type { Host, Planet } from './exoplanets.ts';
 import type { Component } from './multipleTypes.ts';
 
@@ -56,6 +56,7 @@ const surface = /* glsl */ `
 
 const photosphere = /* glsl */ `
   ${surface}
+  ${emissionGLSL}
   void main() {
     #include <logdepthbuf_fragment>
     vec3 p = normalize(vPoint);
@@ -76,7 +77,7 @@ const photosphere = /* glsl */ `
     float belts = 1. - smoothstep(.38,.78, abs(p.y));
     color *= 1. - belts * (.3 * smoothstep(.73,.79,spots) + .54 * smoothstep(.79,.84,spots));
     color += uBright * .31 * (1. - smoothstep(.03,.20,mu));
-    gl_FragColor = vec4(color, 1.);
+    gl_FragColor = vec4(emission(color), 1.);
   }
 `;
 
@@ -226,6 +227,7 @@ const halo = /* glsl */ `
 
 const corona = /* glsl */ `
   ${halo}
+  ${emissionGLSL}
   ${noiseGLSL}
   uniform vec3 uSeed, uBright;
   void main() {
@@ -233,7 +235,7 @@ const corona = /* glsl */ `
     float d = max(0.,length(vPlane)-1.);
     // Blend subpixel streamers into a smooth halo in the system view.
     float detail = 1. - smoothstep(.008,.082,length(fwidth(vPlane)));
-    float aureole = .20 * exp(-1.12*d) + .082 * exp(-.55*d);
+    float aureole = .19 * exp(-1.72*d) + .075 * exp(-.93*d);
     if (d > .76) {
       gl_FragColor = vec4(uLimb*aureole*(1. - smoothstep(3.5,5.,d)),1.);
       return;
@@ -249,7 +251,7 @@ const corona = /* glsl */ `
     float flare = exp(-abs(d-arch)*93.) * smoothstep(.56,.8,region);
     float inner = exp(-abs(d-arch*.72)*95.) * thread;
     vec3 color = uLimb*(aureole + wisps) + uBright*(edge + detail*(.52*flare + .31*inner));
-    gl_FragColor = vec4(color, 1.);
+    gl_FragColor = vec4(emission(color), 1.);
   }
 `;
 

@@ -16,11 +16,11 @@
   overflow: hidden;
   touch-action: none;
   cursor: none;
-  background: radial-gradient(ellipse at 54% 42%, transparent 40%, rgba(0, 0, 5, 0.22) 100%);
+  background: radial-gradient(ellipse at 54% 42%, transparent 40%, rgba(0, 0, 0, 0.22) 100%);
 }
 .tour-fade {
   pointer-events: none;
-  background: #010207;
+  background: #000;
 }
 .tour-pointing {
   cursor: default;
@@ -32,8 +32,8 @@
   opacity: 0;
   background: radial-gradient(
     ellipse 74% 54% at bottom left,
-    rgba(1, 4, 10, 0.94),
-    rgba(1, 4, 10, 0.64) 51%,
+    rgba(0, 0, 0, 0.94),
+    rgba(0, 0, 0, 0.64) 51%,
     transparent
   );
 }
@@ -62,7 +62,7 @@
   font: 480 clamp(40px, 4.4vw, 99px)/1.03 var(--display);
   letter-spacing: -0.049em;
   margin: 0.17em 0 0.21em;
-  color: #f7f8fc;
+  color: var(--ink);
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -159,7 +159,7 @@
     font-size: clamp(15px, 3.3vw, 23px);
   }
   .tour-info {
-    background: linear-gradient(transparent 42%, #02040abf 73%, #02040af0);
+    background: linear-gradient(transparent 42%, #000b 73%, #000e);
   }
   .tour-category {
     font-size: clamp(11px, 2.73vw, 17px);

@@ -4,7 +4,7 @@
   user-select: none;
   inset: 0;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 48%, #101e33 0%, #08101e 40%, #050810 80%);
+  background: radial-gradient(ellipse at 50% 48%, #0a1729, #030812 36%, #000 68%);
 }
 .star-neighborhood canvas {
   display: block;

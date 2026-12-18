@@ -20,7 +20,89 @@ test('the installed app requests fullscreen within its GitHub Pages scope', () =
   assert.equal(manifest.display, 'fullscreen');
   assert.equal(manifest.scope, './');
   assert.equal(manifest.start_url, './');
+  assert.equal(manifest.background_color, '#000000');
+  assert.equal(manifest.theme_color, manifest.background_color);
+  assert.ok(html.includes(`name="theme-color" content="${manifest.theme_color}"`));
 });
+
+test(
+  'HDR output preserves black, exceeds standard white and falls back on device loss',
+  {
+    skip: process.env.ORBITA_TEST_HDR !== '1' && 'Requires accelerated WebGL and WebGPU',
+  },
+  async (t) => {
+    const browser = await chromium.launch({
+      ...(chrome ? { executablePath: chrome } : { channel: 'chrome' }),
+      args: [
+        '--enable-unsafe-swiftshader',
+        '--enable-unsafe-webgpu',
+        '--use-gl=angle',
+        '--use-angle=gl',
+        '--enable-gpu',
+      ],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ offline: true, viewport: { width: 640, height: 384 } });
+    await page.addInitScript(() => {
+      // Simulate the display and permit the test adapter. The transfer, shader
+      // and readback still run through the browser's real WebGPU implementation.
+      const match = window.matchMedia.bind(window);
+      window.matchMedia = (q) => match(q === '(dynamic-range: high)' ? 'all' : q);
+      if (!window.GPUAdapterInfo || !window.GPUCanvasContext) return;
+      Object.defineProperty(GPUAdapterInfo.prototype, 'isFallbackAdapter', { get: () => false });
+      const configure = GPUCanvasContext.prototype.configure;
+      GPUCanvasContext.prototype.configure = function (config) {
+        configure.call(this, {
+          ...config,
+          usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+        });
+      };
+    });
+    await page.goto(new URL('../dist/Orbita.html', import.meta.url).href);
+    const output = page.locator('.hdr-output');
+    await output.waitFor();
+    const levels = await output.evaluate(async (canvas) => {
+      const context = canvas.getContext('webgpu');
+      const { device, format, toneMapping } = context.getConfiguration();
+      const { width, height } = canvas;
+      const stride = Math.ceil((width * 8) / 256) * 256;
+      const pixels = device.createBuffer({
+        size: stride * height,
+        usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+      });
+      await new Promise(requestAnimationFrame);
+      const encoder = device.createCommandEncoder();
+      encoder.copyTextureToBuffer(
+        { texture: context.getCurrentTexture() },
+        { buffer: pixels, bytesPerRow: stride },
+        [width, height],
+      );
+      device.queue.submit([encoder.finish()]);
+      await pixels.mapAsync(GPUMapMode.READ);
+      const data = new Float16Array(pixels.getMappedRange());
+      let black = 0,
+        peak = 0;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const i = (y * stride) / 2 + 4 * x;
+          const level = Math.max(data[i], data[i + 1], data[i + 2]);
+          if (level === 0) black++;
+          peak = Math.max(peak, level);
+        }
+      }
+      pixels.unmap();
+      pixels.destroy();
+      device.destroy();
+      return { black, peak, format, mode: toneMapping.mode };
+    });
+    t.diagnostic(JSON.stringify(levels));
+    assert.equal(levels.format, 'rgba16float');
+    assert.equal(levels.mode, 'extended');
+    assert.ok(levels.black > 0 && levels.peak > 1 && levels.peak < 1.5, JSON.stringify(levels));
+    await output.waitFor({ state: 'detached' });
+    await page.locator('.canvas-host canvas').waitFor();
+  },
+);
 
 test(
   'offline keyboard and touch controls, solar calendar, Milky Way, moon catalog, orbit challenge and persistence',
@@ -82,6 +164,10 @@ test(
     await button('Play').waitFor();
     await page.evaluate(() => document.fonts.ready);
     assert.ok(await page.evaluate(() => document.querySelector('canvas').getContext('webgl2') !== null));
+    assert.equal(
+      await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
+      'rgb(0, 0, 0)',
+    );
     assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').length), 0);
     assert.equal(await page.locator('.date-button span').textContent(), '29 Feb 2028');
     assert.equal(await page.locator('.date-button time').textContent(), '00:00:39');
@@ -261,7 +347,7 @@ test(
     await info.waitFor();
     const first = await info.locator('h1').textContent();
     assert.ok(first && (await info.locator('.tour-fact').textContent()).length > 12);
-    assert.equal(await page.locator('canvas').count(), 1);
+    assert.equal(await page.locator('canvas:not(.hdr-output)').count(), 1);
     assert.ok(await page.locator('.hud').isHidden());
     await page.touchscreen.tap(265, 422);
     await count(1);

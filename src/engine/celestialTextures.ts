@@ -1,5 +1,17 @@
 import * as THREE from 'three';
 
+// The art shaders work in display-referred RGB. Compress the brightest
+// emission as a unit so flares keep both their hue and their fine structure.
+export const emissionGLSL = /* glsl */ `
+  vec3 emission(vec3 rgb) {
+    float peak = max(rgb.r, max(rgb.g, rgb.b));
+    if (peak <= .73) return rgb;
+    float level = 1. - .27 * exp(- (peak - .73) / .27);
+    // Only the hottest plasma approaches white.
+    return mix(rgb / peak, vec3(1.), .58 * smoothstep(1., 2.8, peak)) * level;
+  }
+`;
+
 // Mipmapped volume noise keeps the materials seamless over sphere poles
 // and filters their subpixel detail when zooming out.
 export function createNoiseVolume() {

@@ -289,7 +289,7 @@
     inset 0 0 4px #000;
 }
 .galaxy-map {
-  background: #020408;
+  background: #000;
   display: grid;
   place-items: center;
 }

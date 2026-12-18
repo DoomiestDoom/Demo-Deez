@@ -18,6 +18,7 @@ import { ExoScene, type VisitOptions } from './exoScene';
 import { createTourQueue, TourScene, type TourOverlay } from './tourScene';
 import type { TourTarget } from './tourTarget';
 import { FlightView } from './flightView';
+import { HdrOutput } from './hdr';
 import type { FlightOptions } from './flightPaths';
 import { SoundEngine } from './sound';
 import {
@@ -139,6 +140,7 @@ const PLANET_NAMES = [
 export class OrbitalEngine {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
+  readonly hdr: HdrOutput;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private controls: OrbitControls;
@@ -252,6 +254,7 @@ export class OrbitalEngine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
     container.appendChild(this.renderer.domElement);
+    this.hdr = new HdrOutput(this.renderer.domElement);
 
     // 2. Deep-Space Scene
     this.scene = new THREE.Scene();
@@ -2067,17 +2070,24 @@ export class OrbitalEngine {
     const elapsed = (now - this.lastFrameTime) / 1000;
     const rawDt = Math.min(0.05, Math.max(0.001, elapsed));
     this.lastFrameTime = now;
+    // The Galactic map has its own million-year clock. Leave the calendar
+    // and the WebGL scene untouched until the user returns to them.
+    const map = this.flight?.options.tab === 'orbit' || this.flight?.options.tab === 'nearby';
+    if (!this.tour && !this.visit && map) return;
+
+    // Separate successive multisampled frames. On ANGLE a clear batched
+    // with the previous frame can intermittently drop a disk or its halo.
+    this.renderer.getContext().flush();
     if (this.tour) {
       this.tour.render(this.renderer, now);
+      this.hdr.present();
       return;
     }
     if (this.visit) {
       this.visit.render(this.renderer, now);
+      this.hdr.present();
       return;
     }
-    // The Galactic map has its own million-year clock. Leave the calendar
-    // and the WebGL scene untouched until the user returns to them.
-    if (this.flight?.options.tab === 'orbit' || this.flight?.options.tab === 'nearby') return;
 
     // FPS tracking
     this.fpsAccum += elapsed;
@@ -2278,6 +2288,7 @@ export class OrbitalEngine {
       BASE_G * this.settings.gravityG,
     );
     this.renderer.render(this.scene, camera);
+    this.hdr.present();
 
     // Push stats to HUD at ~14Hz
     if (now - this.lastStatsPush > 72) {
@@ -2347,6 +2358,7 @@ export class OrbitalEngine {
         object.material.dispose();
       }
     });
+    this.hdr.dispose();
     this.renderer.dispose();
     if (el.parentElement) {
       el.parentElement.removeChild(el);

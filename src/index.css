@@ -1,9 +1,9 @@
 :root {
   color-scheme: dark;
-  --ink: #f4f6fb;
+  --ink: #e8edf6;
   --dim: #a4aec0;
   --rule: rgba(186, 203, 235, 0.17);
-  --glass: rgba(15, 19, 29, 0.84);
+  --glass: rgba(8, 13, 21, 0.88);
   --amber: #ffbb73;
   --gutter: clamp(18px, 2.2vw, 40px);
   --edge: max(var(--gutter), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
@@ -13,10 +13,17 @@
     system-ui,
     sans-serif;
   color: var(--ink);
-  background: #04060c;
+  background: #000;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+@media (color-gamut: p3) {
+  @supports (color: color(display-p3 1 1 1)) {
+    :root {
+      --amber: color(display-p3 1 0.725 0.445);
+    }
+  }
 }
 * {
   box-sizing: border-box;
@@ -58,6 +65,14 @@ body {
 .canvas-host canvas {
   display: block;
   outline: none;
+}
+.hdr-output {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  dynamic-range-limit: no-limit;
 }
 .body-labels,
 .hud {
@@ -108,7 +123,7 @@ body {
   color: var(--amber);
 }
 .hud {
-  background: linear-gradient(#020409a6, transparent 14%, transparent 83%, #020409b3);
+  background: linear-gradient(#000a, transparent 14%, transparent 83%, #000b);
   --top: max(22px, env(safe-area-inset-top));
   --bottom: max(25px, env(safe-area-inset-bottom));
 }
@@ -482,7 +497,7 @@ header nav .separator {
   display: flex;
   flex-direction: column;
   padding: 14px 18px 17px;
-  background: rgba(15, 19, 29, 0.96);
+  background: rgba(8, 13, 21, 0.96);
   box-shadow: 0 15px 65px #0007;
   animation: appear 0.16s ease-out;
 }

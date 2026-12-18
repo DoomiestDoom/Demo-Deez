@@ -77,8 +77,16 @@ export class Sky {
           // In narrow fields a texel might cover dozens of pixels. Keep
           // diffuse light, and let the point layer resolve the bright stars.
           if (blur > 0.) light = mix(light, textureLod(sky, coord, 2.).rgb, blur);
-          // Cooler tones separate the steady field from the warm planet disks.
-          if(steady)light=vec3(.003,.004,.009)+light*vec3(.83,.98,1.46);
+          // Remove the display pedestal baked into scripts/star-map.mjs.
+          // Fade the faintest diffuse samples without dimming point stars.
+          light = max(vec3(0.), light - vec3(1.,3.,7.) / 255.);
+          float flux = max(light.r, max(light.g, light.b));
+          float visibility = smoothstep(2.2 / 255., 10. / 255., flux);
+          light *= steady ? vec3(1.04,1.29,1.92) : vec3(1.12,1.19,1.4);
+          // Fixed sub-code dither reduces banding in the dust lanes. The
+          // noise vanishes with the light, leaving empty space at RGB zero.
+          float grain = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+          light = visibility * (light + (grain - .5) / 255.);
           gl_FragColor = vec4(light, 1.);
         }
       `,
@@ -100,7 +108,7 @@ export class Sky {
         uniform float size;
         void main() {
           float flux = max(tint.r, max(tint.g, tint.b));
-          color = tint * (.18 + .76 * smoothstep(.25,.77,flux));
+          color = tint * (.18 + .84 * smoothstep(.25,.83,flux));
           gl_PointSize = (4. + 5. * flux) * size;
           gl_Position = skyPosition();
         }
@@ -110,8 +118,8 @@ export class Sky {
         void main() {
           vec2 d = gl_PointCoord - .5;
           float r2 = dot(d,d);
-          float core = exp(-92.*r2) + .042*exp(-19.*r2);
-          gl_FragColor = vec4(1.05*color*core, 1.);
+          float core = exp(-92.*r2) + .055*exp(-17.*r2);
+          gl_FragColor = vec4(color*core, 1.);
         }
       `,
       }),

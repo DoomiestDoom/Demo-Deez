@@ -221,6 +221,13 @@ export function ViewOptions({
             ? 'Stars follow the camera’s true direction.'
             : 'Only the simulation is visible.'}
       </p>
+      {engine.hdr.available && (
+        <Toggle
+          label="HDR highlights"
+          value={engine.hdr.enabled}
+          toggle={() => (engine.hdr.enabled = !engine.hdr.enabled)}
+        />
+      )}
       {screensaver}
       {solarView && (
         <>

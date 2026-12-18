@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { BodyClass } from '../types';
-import { createEarthMask, createNoiseVolume, noiseGLSL, planetGLSL } from './celestialTextures';
+import { createEarthMask, createNoiseVolume, emissionGLSL, noiseGLSL, planetGLSL } from './celestialTextures';
 import { catalogFrame, solarFrame } from './solarRotation';
 import { DAYS_PER_UNIT, KM_PER_UNIT } from './solar';
 import { loadSurfaceMap } from './surfaceMaps';
@@ -121,6 +121,7 @@ const surfaceVertex = /* glsl */ `
 // granules are attached to the rotating core. https://science.nasa.gov/sun/facts/
 const starFragment = /* glsl */ `
   ${noiseGLSL}
+  ${emissionGLSL}
   varying vec3 vPosition, vNormal, vEye;
   uniform vec3 uCore, uFire, uGlow;
   void main() {
@@ -147,7 +148,7 @@ const starFragment = /* glsl */ `
     gas += .24 * uCore * smoothstep(.62,.73,spots) * (1. - penumbra) * activeZone;
     gas *= (1. - .46 * penumbra) * (1. - .76 * umbra);
     gas += .34 * uCore * (1. - smoothstep(.02,.17,face));
-    gl_FragColor = vec4(gas,1.);
+    gl_FragColor = vec4(emission(gas),1.);
   }
 `;
 
@@ -184,13 +185,14 @@ const billboardVertex = /* glsl */ `
 
 const coronaFragment = /* glsl */ `
   ${noiseGLSL}
+  ${emissionGLSL}
   varying vec2 vPlane;
   uniform vec3 uCore, uFire, uGlow;
   void main() {
     float r = length(vPlane);
     if (r > 6.5) discard;
     float d = max(.0, r - 1.);
-    vec3 glow = uGlow * (.38 * exp(-1.18 * d) + .12 * exp(-.47 * d));
+    vec3 glow = uGlow * (.32 * exp(-1.76 * d) + .105 * exp(-.87 * d));
     glow += uFire * .66 * exp(-6. * d) + .7 * uCore * exp(-32. * d);
 
     if (d < 2.6) {
@@ -214,7 +216,7 @@ const coronaFragment = /* glsl */ `
     float spike = abs(vPlane.y) * 29. + d * .68;
     glow += uFire * .30 * exp(-spike);
     glow *= 1. - smoothstep(4.,6.5,r);
-    gl_FragColor = vec4(glow,1.);
+    gl_FragColor = vec4(emission(glow),1.);
   }
 `;
 
@@ -364,6 +366,7 @@ const ringFragment = /* glsl */ `
 
 const holeFragment = /* glsl */ `
   ${noiseGLSL}
+  ${emissionGLSL}
   varying vec2 vPlane;
   varying vec3 vAxis;
   void main() {
@@ -396,7 +399,7 @@ const holeFragment = /* glsl */ `
     color += vec3(1.,.89,.65) * (.89 + .23 * beam) * exp(-38. * photonR);
     color += vec3(1.,.76,.51) * .33 * exp(-85. * abs(r - 1.09)) * lens;
     color = mix(color, color.bgr, .19 * max(0.,beam));
-    gl_FragColor = vec4(color, 1.);
+    gl_FragColor = vec4(emission(color), 1.);
   }
 `;
 

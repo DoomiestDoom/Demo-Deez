@@ -1,6 +1,6 @@
 # Planet-relative moon ephemerides
 
-Orbita evaluates 37 moon orbits from compact fits to [JPL's satellite ephemerides](https://ssd.jpl.nasa.gov/sats/ephem/). These fits cover 1850–2149 and work offline. Each state is relative to the **center of its planet**. The catalog uses the same positions for the visible moons and for the mass-weighted displacement of the planet from its system barycenter.
+Orbitona evaluates 37 moon orbits from compact fits to [JPL's satellite ephemerides](https://ssd.jpl.nasa.gov/sats/ephem/). These fits cover 1850–2149 and work offline. Each state is relative to the **center of its planet**. The catalog uses the same positions for the visible moons and for the mass-weighted displacement of the planet from its system barycenter.
 
 The fits include 33 of the 40 moons with positive gravitational parameters in the Mars through Neptune catalog. Janus, Epimetheus, Atlas, Prometheus, Pandora, Pan and Puck still contribute to the calculation through their catalog orbits. Their JPL solutions cover only part of the calendar. Moons without a known mass contribute no assumed mass. The Earth–Moon and Pluto systems have separate models.
 
@@ -28,7 +28,7 @@ These numbers measure how closely the compressed model reproduces JPL's predicti
 From the repository root, use Python 3.10+ with NumPy. The first run caches about 5.5 GB of SPK byte ranges in the directory supplied on the command line. The app ships only the generated JSON, about 876 KB gzipped.
 
 ```sh
-python3 scripts/major-moons.py /tmp/orbita-moon-kernels
+python3 scripts/major-moons.py /tmp/orbitona-moon-kernels
 node --test tests/majorMoons.test.mjs
 ```
 

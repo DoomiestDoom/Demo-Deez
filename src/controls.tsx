@@ -417,7 +417,7 @@ export function Lab({
       <h3>Simulation</h3>
       <p className="note">
         {stats.preset === 'solar'
-          ? 'Orbita opens at the current time (TDB). Earth and the Moon move separately. Mars and the giant planets include their moons in their system masses. Reset restores the reference orbits and gravity for 1 Jan 2026.'
+          ? 'Orbitona opens at the current time (TDB). Earth and the Moon move separately. Mars and the giant planets include their moons in their system masses. Reset restores the reference orbits and gravity for 1 Jan 2026.'
           : 'Sizes, distances, masses and time use model units.'}{' '}
         Orbital paths show the current two-body estimate. Motion trails show where bodies have been.
       </p>
@@ -552,8 +552,8 @@ export function Library({ engine, close, notify, title }: ActionProps & { title:
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              const state = await readSharedSnapshot(code.slice(code.indexOf('#orbita=')).trim());
-              if (!state) throw new Error('Paste an Orbita link or snapshot code.');
+              const state = await readSharedSnapshot(code);
+              if (!state) throw new Error('Paste an Orbitona link or snapshot code.');
               engine.restore(state);
               close();
               notify('Simulation loaded and paused');
@@ -564,7 +564,7 @@ export function Library({ engine, close, notify, title }: ActionProps & { title:
         >
           <input
             aria-label="Snapshot code"
-            placeholder="#orbita=…"
+            placeholder="#orbitona=…"
             value={code}
             onChange={(e) => setCode(e.target.value)}
             required

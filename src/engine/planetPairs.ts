@@ -11,7 +11,7 @@ const star = (
   spectral: string,
 ): Component => ({ name, mass, radius, temperature, spectral });
 
-// Visual position angles run from north through east. Orbita measures from
+// Visual position angles run from north through east. Orbitona measures from
 // west and uses the node crossing toward us. Switching nodes also shifts ω.
 function relative(
   axis: number,

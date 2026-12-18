@@ -2,7 +2,7 @@
 
 ## Initial conditions
 
-The [stellar inputs](stellar-parameters.md) and [evolution tracks](stellar-tracks.md) are local, including in the standalone file. The solar preview uses the osculating heliocentric elements reconstructed from Orbita’s [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) states at JD 2461041.5 TDB. Earth and the Moon enter as one barycenter. For other systems the starting sizes, periods, eccentricities and masses come from the same [orbit fits](exoDynamics.md) as the ordinary visit. An unknown eccentricity defaults to zero. Planets with no usable orbit are omitted.
+The [stellar inputs](stellar-parameters.md) and [evolution tracks](stellar-tracks.md) are local, including in the standalone file. The solar preview uses the osculating heliocentric elements reconstructed from Orbitona’s [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) states at JD 2461041.5 TDB. Earth and the Moon enter as one barycenter. For other systems the starting sizes, periods, eccentricities and masses come from the same [orbit fits](exoDynamics.md) as the ordinary visit. An unknown eccentricity defaults to zero. Planets with no usable orbit are omitted.
 
 The present Sun anchors the solar calculation. For a different star the starting track uses the catalog mass as a first estimate of birth mass. Where a published age is available, we accept it if the model matches the surface properties reasonably well. Otherwise we choose a comparison point from the model. This is a heuristic for browsing plausible histories. It does not measure a star’s age.
 

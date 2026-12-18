@@ -1,6 +1,6 @@
 # The Solar System after 2149
 
-Playback and jumps use the same [time-based state calculation](../src/engine/solarFuture.ts). Times are dynamical days (TDB) from 2026-01-01. Vector axes are the J2000 ecliptic in Orbita’s order `[X, Z, −Y]`. Mars and the four giant planets use their planetary-system barycenters. The Sun, Mercury, Venus, Earth and the Moon have separate center positions.
+Playback and jumps use the same [time-based state calculation](../src/engine/solarFuture.ts). Times are dynamical days (TDB) from 2026-01-01. Vector axes are the J2000 ecliptic in Orbitona’s order `[X, Z, −Y]`. Mars and the four giant planets use their planetary-system barycenters. The Sun, Mercury, Venus, Earth and the Moon have separate center positions.
 
 ## JPL + gravity
 

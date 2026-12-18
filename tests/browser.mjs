@@ -12,11 +12,22 @@ const chrome =
     .flatMap((dir) => candidates.map((name) => join(dir, name)))
     .find(existsSync);
 
-test('the installed app requests fullscreen within its GitHub Pages scope', () => {
+test('Orbitona keeps the install scope, fullscreen setting, icons and old download link', () => {
   const dist = new URL('../dist/', import.meta.url);
   const html = readFileSync(new URL('index.html', dist), 'utf8');
+  assert.match(html, /<title>Orbitona · Interactive Gravity Simulator<\/title>/);
+  assert.match(html, /name="apple-mobile-web-app-title" content="Orbitona"/);
+  assert.match(html, /href="\.\/orbitona\.svg"/);
+  assert.ok(existsSync(new URL('orbitona.svg', dist)));
+  assert.match(readFileSync(new URL('Orbita.html', dist), 'utf8'), /Orbitona\.html.*location\.hash/);
   assert.match(html, /rel="manifest" href="\.\/manifest\.webmanifest"/);
   const manifest = JSON.parse(readFileSync(new URL('manifest.webmanifest', dist), 'utf8'));
+  assert.equal(manifest.short_name, 'Orbitona');
+  assert.equal(manifest.name, 'Orbitona · Solar System Simulator');
+  for (const { src } of manifest.icons) {
+    assert.match(src, /^\.\/icons\/orbitona-/);
+    assert.ok(existsSync(new URL(src, dist)));
+  }
   assert.equal(manifest.display, 'fullscreen');
   assert.equal(manifest.scope, './');
   assert.equal(manifest.start_url, './');
@@ -28,7 +39,7 @@ test('the installed app requests fullscreen within its GitHub Pages scope', () =
 test(
   'HDR output preserves black, exceeds standard white and falls back on device loss',
   {
-    skip: process.env.ORBITA_TEST_HDR !== '1' && 'Requires accelerated WebGL and WebGPU',
+    skip: process.env.ORBITONA_TEST_HDR !== '1' && 'Requires accelerated WebGL and WebGPU',
   },
   async (t) => {
     const browser = await chromium.launch({
@@ -58,7 +69,7 @@ test(
         });
       };
     });
-    await page.goto(new URL('../dist/Orbita.html', import.meta.url).href);
+    await page.goto(new URL('../dist/Orbitona.html', import.meta.url).href);
     const output = page.locator('.hdr-output');
     await output.waitFor();
     const levels = await output.evaluate(async (canvas) => {
@@ -159,8 +170,11 @@ test(
     });
     // Present-day TDB falls on the next day for this UTC instant.
     await page.clock.setFixedTime(new Date('2028-02-28T23:59:30Z'));
-    await page.goto(new URL('../dist/Orbita.html', import.meta.url).href);
+    await page.goto(new URL('../dist/Orbitona.html', import.meta.url).href);
     await count(10);
+    assert.match(await page.title(), /^Orbitona ·/);
+    assert.equal((await page.locator('.wordmark').textContent()).trim(), 'ORBITONA');
+    assert.ok(await page.locator('.wordmark img').evaluate((img) => img.naturalWidth > 0));
     await button('Play').waitFor();
     await page.evaluate(() => document.fonts.ready);
     assert.ok(await page.evaluate(() => document.querySelector('canvas').getContext('webgl2') !== null));
@@ -454,19 +468,22 @@ test(
     await activate('Share');
     await page.waitForFunction(() => document.querySelector('[aria-label="Simulation link"]')?.value);
     const code = await page.getByLabel('Simulation link').inputValue();
-    assert.ok(code.startsWith('#orbita='));
+    assert.ok(code.startsWith('#orbitona='));
     await activate('Close panel');
     await activate('Reset system');
     await count(1);
     await activate('Save and load');
     await page.locator('summary').press('Enter');
-    await page.getByLabel('Snapshot code').fill(code);
+    // Also accept a full URL from the previous release.
+    await page
+      .getByLabel('Snapshot code')
+      .fill('https://example.test/' + code.replace('#orbitona=', '#orbita='));
     await activate('Open snapshot');
     await count(2);
     await button('Play').waitFor();
     // Starting a fresh tour gives us a featured subject with an explorer.
     // Moving the mouse towards its caption must leave the name tappable.
-    await page.evaluate(() => localStorage.removeItem('orbita.tour.v1'));
+    await page.evaluate(() => localStorage.removeItem('orbitona.tour.v1'));
     await page.reload();
     await count(10);
     await activate('Start screensaver');

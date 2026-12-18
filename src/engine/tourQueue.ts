@@ -1,7 +1,7 @@
 import type { TourDestination } from './tourCatalog.ts';
+import { readPreference, writePreference, type PreferenceStore } from './preferences.ts';
 
 type Subject = Pick<TourDestination, 'id' | 'system' | 'kind' | 'featured'>;
-type Store = Pick<Storage, 'getItem' | 'setItem'>;
 type Progress = {
   catalog: number;
   seed: number;
@@ -11,7 +11,6 @@ type Progress = {
   incoming?: number;
 };
 type Stop = { index: number; seed: number; path: number };
-const key = 'orbita.tour.v1';
 const range = 2 ** 32;
 
 // MurmurHash3 finalizer, a permutation of 32-bit integers. Different stops
@@ -60,7 +59,11 @@ function shuffle(catalog: readonly Subject[], seed: number) {
   return order;
 }
 
-function resume(storage: Store | null, subjects: readonly Subject[], random: () => number): Progress {
+function resume(
+  storage: PreferenceStore | null,
+  subjects: readonly Subject[],
+  random: () => number,
+): Progress {
   // Changes to grouping or catalog order invalidate the saved permutation.
   let catalog = 2166136261;
   for (const { id, system, kind } of subjects) {
@@ -68,7 +71,7 @@ function resume(storage: Store | null, subjects: readonly Subject[], random: () 
   }
   const valid = (n: number, end: number) => Number.isInteger(n) && n >= 0 && n < end;
   try {
-    const saved = JSON.parse(storage?.getItem(key) ?? 'null');
+    const saved = JSON.parse(readPreference('tour.v1', storage) ?? 'null');
     if (
       saved?.catalog === catalog &&
       valid(saved.seed, range) &&
@@ -94,14 +97,14 @@ function draw(order: number[], state: Progress): Stop {
 
 export class TourQueue {
   private subjects: readonly Subject[];
-  private storage: Store | null;
+  private storage: PreferenceStore | null;
   private progress: Progress;
   private order: number[];
   // Browsing history never moves the saved cursor back or draws a new shot.
   private history: Stop[] = [];
   private current = -1;
 
-  constructor(subjects: readonly Subject[], storage: Store | null, random = Math.random) {
+  constructor(subjects: readonly Subject[], storage: PreferenceStore | null, random = Math.random) {
     if (!subjects.length) throw new Error('No screensaver destinations');
     this.subjects = subjects;
     this.storage = storage;
@@ -167,11 +170,7 @@ export class TourQueue {
     if (state.cursor === this.order.length) this.reshuffle();
     const stop = draw(this.order, state);
     this.current = this.history.push(stop) - 1;
-    try {
-      this.storage?.setItem(key, JSON.stringify(state));
-    } catch {
-      // Continue the shuffle in memory when storage is full or blocked.
-    }
+    writePreference('tour.v1', JSON.stringify(state), this.storage);
     return stop;
   }
 }

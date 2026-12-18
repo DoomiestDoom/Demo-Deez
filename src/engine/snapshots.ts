@@ -312,7 +312,8 @@ export interface SaveEntry {
   bodies: number;
 }
 
-const storageKey = 'orbita:save:';
+const storageKey = 'orbitona:save:';
+const legacyKey = 'orbita:save:';
 const maxBytes = 256 * 1024;
 
 function bodyCount(snapshot: Snapshot) {
@@ -322,7 +323,7 @@ function bodyCount(snapshot: Snapshot) {
 }
 
 function readSave(id: string) {
-  const raw = localStorage.getItem(storageKey + id);
+  const raw = localStorage.getItem(storageKey + id) ?? localStorage.getItem(legacyKey + id);
   check(raw && raw.length <= maxBytes);
   const entry = object(JSON.parse(raw));
   const name = label(entry.name, 64);
@@ -334,10 +335,15 @@ function readSave(id: string) {
 export function listSaves(): SaveEntry[] {
   const entries: SaveEntry[] = [];
   try {
+    // Leave old saves in place, even if there is no space to copy them.
+    const ids = new Set<string>();
     for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith(storageKey)) continue;
+      if (key.startsWith(storageKey)) ids.add(key.slice(storageKey.length));
+      if (key.startsWith(legacyKey)) ids.add(key.slice(legacyKey.length));
+    }
+    for (const id of ids) {
       try {
-        entries.push(readSave(key.slice(storageKey.length)).entry);
+        entries.push(readSave(id).entry);
       } catch {
         /* One damaged save must not hide the rest of the library. */
       }
@@ -372,7 +378,10 @@ export function loadSnapshot(id: string): Snapshot {
 
 export function deleteSnapshot(id: string) {
   try {
-    localStorage.removeItem(storageKey + id);
+    const current = localStorage.getItem(storageKey + id);
+    if (current === null || current === localStorage.getItem(legacyKey + id))
+      localStorage.removeItem(legacyKey + id);
+    if (current !== null) localStorage.removeItem(storageKey + id);
   } catch {
     throw new Error('This browser blocked access to your saves.');
   }
@@ -380,7 +389,8 @@ export function deleteSnapshot(id: string) {
 
 // The fragment stays in the browser. gzip keeps ordinary systems compact,
 // and raw UTF-8 is a fallback for browsers without CompressionStream.
-const prefix = '#orbita=';
+const prefix = '#orbitona=';
+const legacyPrefix = '#orbita=';
 
 export async function shareUrl(state: Snapshot): Promise<string> {
   const plain = new TextEncoder().encode(JSON.stringify(parseSnapshot(state)));
@@ -398,14 +408,19 @@ export async function shareUrl(state: Snapshot): Promise<string> {
   return base + prefix + (compress ? 'g' : 'j') + token;
 }
 
-export async function readSharedSnapshot(hash = location.hash): Promise<Snapshot | null> {
-  if (!hash.startsWith(prefix)) return null;
+export async function readSharedSnapshot(input = location.hash): Promise<Snapshot | null> {
+  // Pasted links and standalone codes use the same fragment decoder.
+  const start = input.indexOf('#');
+  if (start === -1) return null;
+  const hash = input.slice(start).trimEnd();
+  const marker = hash.startsWith(legacyPrefix) ? legacyPrefix : prefix;
+  if (!hash.startsWith(marker)) return null;
   try {
     check(hash.length <= maxBytes * 1.4);
-    const mode = hash[prefix.length];
+    const mode = hash[marker.length];
     check(mode === 'g' || mode === 'j');
     const token = hash
-      .slice(prefix.length + 1)
+      .slice(marker.length + 1)
       .replace(/-/g, '+')
       .replace(/_/g, '/');
     const bytes = Uint8Array.from(atob(token), (char) => char.charCodeAt(0));

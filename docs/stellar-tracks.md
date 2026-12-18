@@ -1,6 +1,6 @@
 # Stellar evolution tracks
 
-Orbita estimates the history of a single star with the selected mass and solar composition. Its [present-day inputs](stellar-parameters.md) may describe a star whose rotation, chemistry or past interactions differ considerably from this model. The uncertainty grows when a star loses mass rapidly, exchanges material with a companion or changes evolutionary stage. An age here is time since the star formed, in billions of years (Gyr).
+Orbitona estimates the history of a single star with the selected mass and solar composition. Its [present-day inputs](stellar-parameters.md) may describe a star whose rotation, chemistry or past interactions differ considerably from this model. The uncertainty grows when a star loses mass rapidly, exchanges material with a companion or changes evolutionary stage. An age here is time since the star formed, in billions of years (Gyr).
 
 ## Models and coverage
 
@@ -8,7 +8,7 @@ The offline grid uses all 171 initial masses from the [MIST v2.5 evolutionary tr
 
 For lower masses we use [Baraffe et al. (2015)](https://arxiv.org/abs/1503.04107), abbreviated BHAC15, with the [published tracks](https://perso.ens-lyon.fr/isabelle.baraffe/BHAC15dir/BHAC15_tracks+structure) at 0.08, 0.09 and 0.10 solar masses. They give mass, effective temperature, radius and luminosity but lack phase flags. We label the main sequence approximately where the contracting star's luminosity first falls within 1% of its late minimum.
 
-| Initial solar masses | Coverage in Orbita |
+| Initial solar masses | Coverage in Orbitona |
 | --- | --- |
 | 0.08 to below 0.10 | BHAC15, from early contraction to about 10 Gyr, constant mass |
 | 0.10 to below 0.65 | MIST, through core hydrogen exhaustion |

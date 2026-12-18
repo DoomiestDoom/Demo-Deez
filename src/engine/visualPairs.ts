@@ -20,7 +20,7 @@ function star(
   return { name, mass, spectral, radius, temperature };
 }
 
-// Visual Ω is north through east at the receding node. Orbita uses west
+// Visual Ω is north through east at the receding node. Orbitona uses west
 // through north at the approaching node, reversing both Ω and the origin
 // of ω. The semimajor axis is always the full secondary-minus-primary orbit.
 function visual(

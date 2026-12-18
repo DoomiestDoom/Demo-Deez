@@ -88,9 +88,10 @@ test('rewind has a fixed bound, truncates the abandoned future and can be cleare
   assert.equal(buffer.length, 0);
 });
 
-test('independent saves survive a damaged entry and delete individually', () => {
+function memoryStore() {
   const storage = {
     'orbita:save:bad': '{',
+    'orbitona:save:bad': '{',
     setItem(key, value) {
       this[key] = value;
     },
@@ -102,6 +103,11 @@ test('independent saves survive a damaged entry and delete individually', () => 
     },
   };
   Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
+  return storage;
+}
+
+test('independent saves survive a damaged entry and delete individually', () => {
+  const storage = memoryStore();
   const state = captureSnapshot(scene());
   assert.throws(() => saveSnapshot('  ', state));
   const first = saveSnapshot('  Binary  ', state);
@@ -118,20 +124,52 @@ test('independent saves survive a damaged entry and delete individually', () => 
   assert.throws(() => saveSnapshot('Test', state), /storage/);
 });
 
+test('existing saves remain readable in place alongside new saves, without duplicate entries', () => {
+  const storage = memoryStore();
+  const state = captureSnapshot(scene());
+  const record = JSON.stringify({ name: 'Old save', savedAt: 1, snapshot: state });
+  storage.setItem('orbita:save:one', record);
+  storage.setItem('other:save:one', record);
+  const saved = saveSnapshot('New save', state);
+  assert.ok(storage.getItem('orbitona:save:' + saved.id));
+  assert.equal(storage.getItem('orbita:save:' + saved.id), null);
+  assert.equal(storage.getItem('orbitona:save:one'), null);
+  assert.deepEqual(
+    listSaves().map((s) => s.id),
+    [saved.id, 'one'],
+  );
+  assert.deepEqual(loadSnapshot('one'), state);
+  deleteSnapshot('one');
+  assert.equal(storage.getItem('orbita:save:one'), null);
+  assert.equal(storage.getItem('other:save:one'), record);
+  storage.setItem('orbita:save:' + saved.id, storage.getItem('orbitona:save:' + saved.id));
+  assert.deepEqual(listSaves(), [saved]);
+  deleteSnapshot(saved.id);
+  assert.deepEqual(listSaves(), []);
+});
+
 test('share fragments preserve UTF-8, orbital precision and camera state', async () => {
-  globalThis.location = new URL('https://example.test/orbita/?source=test#earlier');
+  globalThis.location = new URL('https://example.test/orbitona/?source=test#earlier');
   const state = captureSnapshot(scene());
   const link = new URL(await shareUrl(state));
-  assert.equal(link.pathname, '/orbita/');
+  assert.equal(link.pathname, '/orbitona/');
   assert.equal(link.search, '');
-  assert.match(link.hash, /^#orbita=g[\w-]+$/);
+  assert.match(link.hash, /^#orbitona=g[\w-]+$/);
   assert.deepEqual(await readSharedSnapshot(link.hash), state);
+  assert.deepEqual(await readSharedSnapshot('  ' + link.href + '  '), state);
+  const oldHash = link.hash.replace('#orbitona=', '#orbita=');
+  assert.deepEqual(await readSharedSnapshot(oldHash), state);
+  assert.deepEqual(await readSharedSnapshot('https://example.test/' + oldHash), state);
+  globalThis.location.hash = oldHash;
+  assert.deepEqual(await readSharedSnapshot(), state);
+  await assert.rejects(readSharedSnapshot('#orbita=unknown'));
+  assert.equal(await readSharedSnapshot('no fragment here'), null);
   await assert.rejects(readSharedSnapshot(link.hash.slice(0, -5)));
   assert.equal(await readSharedSnapshot('#other'), null);
 });
 
 test('a mission checkpoint keeps the original orbit progress after a collision removes its target', async () => {
-  globalThis.location = new URL('https://example.test/orbita/');
+  globalThis.location = new URL('https://example.test/orbitona/');
   const mission = { angle: 2.5 * Math.PI, previousAngle: -1.2, target: 6 };
   const snapshot = captureSnapshot({ ...scene(), mission });
   mission.angle = 0;
@@ -140,7 +178,7 @@ test('a mission checkpoint keeps the original orbit progress after a collision r
 });
 
 test('untrusted links cannot inject invalid inputs or unexpected fields', async () => {
-  const link = (value) => '#orbita=j' + Buffer.from(JSON.stringify(value)).toString('base64url');
+  const link = (value) => '#orbitona=j' + Buffer.from(JSON.stringify(value)).toString('base64url');
   const state = captureSnapshot(scene());
   const [body] = state.bodies;
   for (const override of [
@@ -160,21 +198,21 @@ test('untrusted links cannot inject invalid inputs or unexpected fields', async 
 });
 
 test('offline sharing returns an importable code without a local path', async () => {
-  globalThis.location = new URL('file:///home/example/Orbita.html');
+  globalThis.location = new URL('file:///home/example/Orbitona.html');
   const state = captureSnapshot(scene());
   const code = await shareUrl(state);
-  assert.match(code, /^#orbita=/);
+  assert.match(code, /^#orbitona=/);
   assert.deepEqual(await readSharedSnapshot(code), state);
 });
 
 test('solar snapshots retain true sizes and legacy compressed saves use the orrery', async () => {
-  globalThis.location = new URL('https://example.test/orbita/');
+  globalThis.location = new URL('https://example.test/orbitona/');
   const old = captureSnapshot(scene());
   old.version = 1;
   old.preset = 'solar';
   delete old.settings.trueSize;
-  const link = (value) => '#orbita=j' + Buffer.from(JSON.stringify(value)).toString('base64url');
-  const migrated = await readSharedSnapshot(link(old));
+  const link = (value) => '#orbitona=j' + Buffer.from(JSON.stringify(value)).toString('base64url');
+  const migrated = await readSharedSnapshot(link(old).replace('#orbitona=', '#orbita='));
   assert.equal(migrated.preset, 'orrery');
   assert.equal(migrated.settings.trueSize, false);
 
@@ -203,7 +241,7 @@ test('dated catalog views retain the camera target, filtered layers and speed', 
   }));
   Object.assign(state.settings, { gravityG: 1, timeScale: 913.125, mainBelt: false });
   const saved = captureSnapshot(state);
-  const link = (value) => '#orbita=j' + Buffer.from(JSON.stringify(value)).toString('base64url');
+  const link = (value) => '#orbitona=j' + Buffer.from(JSON.stringify(value)).toString('base64url');
   assert.deepEqual(await readSharedSnapshot(link(saved)), saved);
   const future = { ...saved, simTime: 4.9e12, settings: { ...saved.settings, timeScale: 913125 } };
   assert.deepEqual(await readSharedSnapshot(link(future)), future);

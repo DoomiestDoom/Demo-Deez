@@ -225,11 +225,11 @@ function matchStars() {
     const sources = (host.sources ??= {});
     if (star.distanceLy && (star.distanceLy < 32.616 || !host.distanceLy)) {
       host.distanceLy = star.distanceLy;
-      sources.distanceLy = 'Orbita stellar catalog';
+      sources.distanceLy = 'Orbitona stellar catalog';
     }
     if (!host.spectral && star.spectral) {
       host.spectral = star.spectral;
-      sources.spectral = 'Orbita stellar catalog';
+      sources.spectral = 'Orbitona stellar catalog';
     }
     host.aliases = [...new Set([...host.aliases, star.name, ...star.aliases])].filter(
       (alias) => alias !== host.name,

@@ -1,6 +1,6 @@
 # Sun relative to the Solar System barycenter
 
-Orbita reads the Sun's geometric position and velocity from [JPL DE440s](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp) for dates from 1850 through 2149. The kernel gives the Sun (NAIF 10) directly relative to the Solar System barycenter (NAIF 0). That origin includes the contributions in [JPL's dynamical model](https://ssd.jpl.nasa.gov/planets/eph_export.html). The app does not have to estimate a mass for each object in the visual catalog.
+Orbitona reads the Sun's geometric position and velocity from [JPL DE440s](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp) for dates from 1850 through 2149. The kernel gives the Sun (NAIF 10) directly relative to the Solar System barycenter (NAIF 0). That origin includes the contributions in [JPL's dynamical model](https://ssd.jpl.nasa.gov/planets/eph_export.html). The app does not have to estimate a mass for each object in the visual catalog.
 
 ## Calculation
 

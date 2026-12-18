@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { readPreference, writePreference } from './preferences';
 import type { CelestialBody } from './orbitalEngine';
 import type { EngineSettings } from '../types';
 import { indexSteadyField, skyFrame, skyPeaks, skySphere } from './skyCoordinates';
@@ -17,7 +18,6 @@ const directions = `
 const background = { depthWrite: false, depthTest: false, toneMapped: false };
 
 export type SkyMode = 'Steady' | 'Rotating' | 'Off';
-const preference = 'orbita.skyMode';
 export class Sky {
   private steadyCount: number;
   private frame = { value: new THREE.Matrix4() };
@@ -27,11 +27,7 @@ export class Sky {
   }
   set mode(value: SkyMode) {
     this.selected = value;
-    try {
-      localStorage.setItem(preference, value);
-    } catch {
-      /* The preference still applies to this session. */
-    }
+    writePreference('skyMode', value);
   }
 
   private texture: THREE.Texture;
@@ -39,12 +35,8 @@ export class Sky {
   private peaks: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
   constructor(scene: THREE.Scene) {
-    try {
-      const saved = localStorage.getItem(preference);
-      if (saved === 'Off' || saved === 'Rotating') this.selected = saved;
-    } catch {
-      /* Storage is optional in the standalone file. */
-    }
+    const saved = readPreference('skyMode');
+    if (saved === 'Off' || saved === 'Rotating') this.selected = saved;
     this.texture = new THREE.TextureLoader().load(panorama);
     this.texture.wrapS = THREE.RepeatWrapping;
     this.sphere = new THREE.Mesh(

@@ -501,8 +501,8 @@ export default function App() {
         <header>
           <div className="identity">
             <div className="wordmark">
-              <img src="./orbita.svg" alt="" />
-              ORBITA
+              <img src="./orbitona.svg" alt="" />
+              ORBITONA
             </div>
             <span className="separator" />
             <button
@@ -519,7 +519,7 @@ export default function App() {
               <Search />
             </IconButton>
             {install && (
-              <IconButton label="Install Orbita" styleName="install-app" click={installApp}>
+              <IconButton label="Install Orbitona" styleName="install-app" click={installApp}>
                 <Download />
               </IconButton>
             )}
@@ -943,7 +943,7 @@ export default function App() {
             {install && (
               <button className="primary" onClick={installApp}>
                 <Download />
-                Install Orbita
+                Install Orbitona
               </button>
             )}
             <Lab {...shared} {...controls} stats={stats} />
@@ -958,7 +958,7 @@ export default function App() {
           <Panel title="Share simulation" close={close}>
             <p className="note">
               {offline
-                ? 'Send this code to someone with Orbita. They can paste it into Save and load.'
+                ? 'Send this code to someone with Orbitona. They can paste it into Save and load.'
                 : 'This link opens the current moment, paused with the same camera view. No upload is needed.'}
             </p>
             <input aria-label="Simulation link" value={link} readOnly onFocus={(e) => e.target.select()} />

@@ -1,4 +1,5 @@
 /// <reference types="@webgpu/types" />
+import { readPreference, writePreference } from './preferences.ts';
 
 // WebGL renders the complete SDR image, including the soft roll-off in
 // emissionGLSL. Present it on an extended-range WebGPU canvas when possible.
@@ -23,8 +24,6 @@ const highlights = /* wgsl */ `
   }
 `;
 
-const preference = 'orbita.hdr';
-
 export class HdrOutput {
   private media = window.matchMedia('(dynamic-range: high)');
   private session?: AbortController;
@@ -32,11 +31,7 @@ export class HdrOutput {
   private disabled = false;
 
   constructor(private source: HTMLCanvasElement) {
-    try {
-      this.disabled = localStorage.getItem(preference) === 'off';
-    } catch {
-      // The standalone file can run without storage.
-    }
+    this.disabled = readPreference('hdr') === 'off';
     this.media.addEventListener('change', this.sync);
     source.addEventListener('webglcontextlost', this.onContextLost);
     source.addEventListener('webglcontextrestored', this.sync);
@@ -54,12 +49,7 @@ export class HdrOutput {
 
   set enabled(value: boolean) {
     this.disabled = !value;
-    try {
-      if (value) localStorage.removeItem(preference);
-      else localStorage.setItem(preference, 'off');
-    } catch {
-      // The preference still applies during this session.
-    }
+    writePreference('hdr', value ? 'on' : 'off');
     this.sync();
   }
 

@@ -1,4 +1,4 @@
-"""Build compact single-star tracks for Orbita. Python 3, standard library only.
+"""Build compact single-star tracks for Orbitona. Python 3, standard library only.
 
 Download the two original files listed below. Run
 python3 scripts/stellar-tracks.py MIST_v2.5_feh_p000_afe_p0_vvcrit0.0_EEPS.txz BHAC15_tracks+structure

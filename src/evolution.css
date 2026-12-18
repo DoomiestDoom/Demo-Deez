@@ -6,7 +6,7 @@
 .hud .solar-scale .evolution-link svg {
   color: var(--amber);
 }
-@media (min-width: 1451px) and (max-width: 1660px) {
+@media (min-width: 1451px) and (max-width: 1740px) {
   .app .hud .solar-scale {
     top: calc(var(--top) + 51px);
   }

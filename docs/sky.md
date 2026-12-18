@@ -4,7 +4,7 @@ Sky visualization by Ernie Wright, NASA/Goddard Space Flight Center Scientific V
 
 ## Projection and limits
 
-Orbita uses the celestial version of the map. Right ascension increases to the left from zero at the image center. Declination runs from north at the top to south at the bottom. Orbita rotates these directions from the J2000 equator to the J2000 ecliptic using [JPL's adopted obliquity](https://ssd.jpl.nasa.gov/astro_par.html) of 84,381.448 arcseconds. Looking toward Sagittarius shows the Milky Way's central bulge and lanes of obscuring dust. In **Rotating**, **Our sky** and **Planet paths**, the camera's perspective, orientation and off-center framing also apply to the sky.
+Orbitona uses the celestial version of the map. Right ascension increases to the left from zero at the image center. Declination runs from north at the top to south at the bottom. Orbitona rotates these directions from the J2000 equator to the J2000 ecliptic using [JPL's adopted obliquity](https://ssd.jpl.nasa.gov/astro_par.html) of 84,381.448 arcseconds. Looking toward Sagittarius shows the Milky Way's central bulge and lanes of obscuring dust. In **Rotating**, **Our sky** and **Planet paths**, the camera's perspective, orientation and off-center framing also apply to the sky.
 
 The default **Steady** background frames the Galactic center at Sagittarius A* (right ascension 266.417°, declination −29.008°). The background drifts slightly as you turn, using the camera's horizontal and vertical direction components and the original aspect-dependent crop. The sky stays centered on that field to reduce motion. Use **Rotating** for directional alignment. **Off** hides both the stars and the Milky Way in the simulation.
 

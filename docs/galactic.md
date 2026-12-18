@@ -1,6 +1,6 @@
 # The Solar System in the Milky Way
 
-Orbita combines a measured present-day velocity with a model of the Milky Way’s gravity. Its [Galactic calculation](../src/engine/galactic.ts) has two uses. Across the planetary calendar it translates the whole Solar System through space. Over millions of years it follows the Solar System barycenter as a single point in the Galaxy. Both use the same initial state and acceleration.
+Orbitona combines a measured present-day velocity with a model of the Milky Way’s gravity. Its [Galactic calculation](../src/engine/galactic.ts) has two uses. Across the planetary calendar it translates the whole Solar System through space. Over millions of years it follows the Solar System barycenter as a single point in the Galaxy. Both use the same initial state and acceleration.
 
 ## Present-day frame
 
@@ -16,9 +16,9 @@ Time zero is January 1, 2026 TDB. The Galactocentric axes are right-handed. The 
 
 The model assumes Sagittarius A* is stationary at the center and the local standard of rest has zero radial velocity. Reversing its apparent angular motion and multiplying by the distance gives the Solar System’s transverse velocity. This already includes the motion of the local standard of rest. Adding a circular speed again would double-count that motion. The projected radius is √(distance² − height²). Tilting the frame for the Sun’s height gives a velocity of approximately (11.1, 250.76, 9.00) km/s. The total is **251 km/s**, about **53 AU per Julian year**. Uncertainties in the distance, solar motion and Galactic frame dominate the last digits. The same bulk motion applies to the barycenter, with the Sun’s small barycentric motion supplied separately by the solar ephemeris.
 
-The [Astropy Galactocentric conventions](https://docs.astropy.org/en/stable/coordinates/galactocentric.html) motivate the orientation. Orbita aligns the sightline with the measured position of Sagittarius A*. It projects the Galactic north pole onto the local tangent plane, then tilts the disk by the solar height angle. The ICRS pole coordinates come from transforming the Galactic north pole with Astropy 8.0.3. The J2000 obliquity is 84,381.448 arcseconds. The velocity points about **61° above the ecliptic**.
+The [Astropy Galactocentric conventions](https://docs.astropy.org/en/stable/coordinates/galactocentric.html) motivate the orientation. Orbitona aligns the sightline with the measured position of Sagittarius A*. It projects the Galactic north pole onto the local tangent plane, then tilts the disk by the solar height angle. The ICRS pole coordinates come from transforming the Galactic north pole with Astropy 8.0.3. The J2000 obliquity is 84,381.448 arcseconds. The velocity points about **61° above the ecliptic**.
 
-`galacticToScene(v)` rotates a vector in these physical Galactocentric axes into Orbita’s J2000 ecliptic (X, Z, −Y) scene axes. It preserves magnitude and units. For example, negate and normalize the transformed barycenter position to look toward Sagittarius A*. A sky map uses the observer’s celestial coordinates, which differ slightly from these tilted, center-based axes.
+`galacticToScene(v)` rotates a vector in these physical Galactocentric axes into Orbitona’s J2000 ecliptic (X, Z, −Y) scene axes. It preserves magnitude and units. For example, negate and normalize the transformed barycenter position to look toward Sagittarius A*. A sky map uses the observer’s celestial coordinates, which differ slightly from these tilted, center-based axes.
 
 ## Motion through space
 

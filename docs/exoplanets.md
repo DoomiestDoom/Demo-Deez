@@ -1,10 +1,10 @@
-# Exoplanets in Orbita
+# Exoplanets in Orbitona
 
-Orbita includes all 6,488 planets in the NASA Exoplanet Archive's confirmed inventory for 17 December 2026. This snapshot has 4,877 distinct host names. It includes 59 entries the archive flags as controversial. A confirmed entry can have too little information to draw a reliable orbit. Orbita keeps those planets in the catalog.
+Orbitona includes all 6,488 planets in the NASA Exoplanet Archive's confirmed inventory for 17 December 2026. This snapshot has 4,877 distinct host names. It includes 59 entries the archive flags as controversial. A confirmed entry can have too little information to draw a reliable orbit. Orbitona keeps those planets in the catalog.
 
 ## Sources and acknowledgment
 
-Orbita uses the [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/), operated by Caltech under contract with NASA through the Exoplanet Exploration Program. See [Christiansen et al. (2025)](https://doi.org/10.3847/PSJ/ade3c2), the [Planetary Systems table](https://doi.org/10.26133/NEA12), the [Planetary Systems Composite Parameters table](https://doi.org/10.26133/NEA13) and the [column definitions](https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html). The data were retrieved on 18 December 2026. Each planet retains the archive's reference to its default publication.
+Orbitona uses the [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/), operated by Caltech under contract with NASA through the Exoplanet Exploration Program. See [Christiansen et al. (2025)](https://doi.org/10.3847/PSJ/ade3c2), the [Planetary Systems table](https://doi.org/10.26133/NEA12), the [Planetary Systems Composite Parameters table](https://doi.org/10.26133/NEA13) and the [column definitions](https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html). The data were retrieved on 18 December 2026. Each planet retains the archive's reference to its default publication.
 
 ## Measurements and missing values
 

@@ -4,7 +4,7 @@
 
 ## Reference frame
 
-Each point is a geometric position at its own date relative to the Solar System barycenter. The coordinates follow Orbita’s J2000 ecliptic axes (X, Z, −Y). The renderer adds the [Galactic displacement](galactic.md) of the barycenter between the observation date and that sample. The line joins the sampled positions in time order.
+Each point is a geometric position at its own date relative to the Solar System barycenter. The coordinates follow Orbitona’s J2000 ecliptic axes (X, Z, −Y). The renderer adds the [Galactic displacement](galactic.md) of the barycenter between the observation date and that sample. The line joins the sampled positions in time order.
 
 The Sun, Mercury, Venus and Earth use body centers. Earth and the Moon have separate states, so Earth's track includes the Moon’s pull. For Mars and the four giant planets, the history follows each planet–moon system’s center of mass, matching the [JPL planetary ephemeris](https://ssd.jpl.nasa.gov/planets/eph_export.html). These positions differ slightly from the displayed planets’ centers.
 

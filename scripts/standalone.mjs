@@ -18,14 +18,14 @@ const result = await build({
 });
 const code = result.output.find((asset) => asset.type === 'chunk').code;
 const style = result.output.find((asset) => asset.fileName.endsWith('.css')).source;
-const icon = 'data:image/svg+xml;base64,' + (await readFile('public/orbita.svg')).toString('base64');
+const icon = 'data:image/svg+xml;base64,' + (await readFile('public/orbitona.svg')).toString('base64');
 const html = (await readFile('index.html', 'utf8'))
   .replace('</head>', () => '<style>' + style + '</style></head>')
   .replace(
     /<script type="module".*?<\/script>/,
     () => '<script type="module">' + code.replace(/<\/script/gi, '<\\/script') + '</script>',
   )
-  .replaceAll('./orbita.svg', icon);
+  .replaceAll('./orbitona.svg', icon);
 
 const notices = await Promise.all(
   [
@@ -56,7 +56,7 @@ notices.push(await readFile('docs/galaxy-map.md', 'utf8'));
 await mkdir('dist', { recursive: true });
 await writeFile('dist/THIRD-PARTY-NOTICES.txt', notices.join('\n\n'));
 await writeFile(
-  'dist/Orbita.html',
+  'dist/Orbitona.html',
   html + '\n<!--\n' + notices.join('\n\n').replaceAll('--', '—') + '\n-->\n',
 );
-console.log('Standalone build saved to dist/Orbita.html');
+console.log('Standalone build saved to dist/Orbitona.html');

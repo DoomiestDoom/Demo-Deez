@@ -1,6 +1,6 @@
 {
-  "name": "Orbita · Solar System Simulator",
-  "short_name": "Orbita",
+  "name": "Orbitona · Solar System Simulator",
+  "short_name": "Orbitona",
   "description": "Explore the Solar System, follow planets and moons, and experiment with gravity in 3D.",
   "lang": "en",
   "start_url": "./",
@@ -10,8 +10,8 @@
   "background_color": "#000000",
   "categories": ["education", "simulation"],
   "icons": [
-    { "src": "./icons/orbita-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "./icons/orbita-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "./icons/orbita-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "./icons/orbitona-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icons/orbitona-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "./icons/orbitona-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

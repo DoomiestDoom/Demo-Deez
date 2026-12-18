@@ -61,6 +61,23 @@ test('a small checkpoint restores the exact sequence, including at the shuffle b
   }
 });
 
+test('the renamed app resumes the old tour once, then advances on the new key', () => {
+  const sample = catalog.slice(0, 12);
+  const storage = memoryStore();
+  const uninterrupted = new TourQueue(sample, storage, fixed);
+  take(uninterrupted, 3);
+  const checkpoint = storage.get('orbitona.tour.v1');
+  storage.set('orbita.tour.v1', checkpoint);
+  storage.delete('orbitona.tour.v1');
+  const resumed = new TourQueue(sample, storage, () => 0.1);
+  const expected = new TourQueue(sample, null, fixed);
+  take(expected, 3);
+  assert.deepEqual(resumed.next(), expected.next());
+  assert.equal(storage.get('orbita.tour.v1'), checkpoint);
+  assert.equal(JSON.parse(storage.get('orbitona.tour.v1')).cursor, 4);
+  assert.deepEqual(new TourQueue(sample, storage).next(), expected.next());
+});
+
 test('back and forward replay exact shots without consuming or rewinding saved progress', () => {
   const sample = catalog.slice(0, 12);
   const storage = memoryStore();

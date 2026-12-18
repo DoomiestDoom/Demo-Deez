@@ -8,7 +8,7 @@ Each orbit describes the secondary relative to the primary. A subsystem such as 
 
 For a visual orbit, dividing the relative semimajor axis in arcseconds by the parallax in arcseconds gives the relative semimajor axis in AU. The epoch is periastron, with mean anomaly zero. The Hubble fits use Besselian years. The other fits use Julian years of 365.25 days.
 
-Position angle on the sky increases from north through east. Orbita has west to the right, north up and the observer on positive Z. To express a visual orbit with a receding node in these axes, add 270° to the node angle and 180° to the argument of periastron. Inclination is unchanged. Astrometry alone can leave the choice of which node is approaching ambiguous.
+Position angle on the sky increases from north through east. Orbitona has west to the right, north up and the observer on positive Z. To express a visual orbit with a receding node in these axes, add 270° to the node angle and 180° to the argument of periastron. Inclination is unchanged. Astrometry alone can leave the choice of which node is approaching ambiguous.
 
 ## Measurements
 
@@ -20,7 +20,7 @@ Position angle on the sky increases from north through east. Orbita has west to 
 
 ## The wide orbit of Proxima
 
-Akeson et al. estimate an outer semimajor axis of 8,200 AU and a period of 511,000 years, with a period uncertainty of roughly −30,000 to +41,000 years. The reference time for the next periastron is about 278,000 years after the present. Orbita uses the paper's J2019.5 reference epoch and the corresponding mean anomaly of 164.15°.
+Akeson et al. estimate an outer semimajor axis of 8,200 AU and a period of 511,000 years, with a period uncertainty of roughly −30,000 to +41,000 years. The reference time for the next periastron is about 278,000 years after the present. Orbitona uses the paper's J2019.5 reference epoch and the corresponding mean anomaly of 164.15°.
 
 The wide orbit requires a different orientation conversion. The [earlier analysis by Kervella et al.](https://arxiv.org/pdf/1611.03495#page=6) describes the Galactic Cartesian frame. Taking the published inclination, node and periastron argument of 124.9°, 165° and 151° in this frame reproduces the measured present displacement. For reproducibility, rotate the orbit pole and periastron direction by the transpose of the ICRS-to-Galactic rotation, then project onto west, north and observer at the catalog direction of Alpha Centauri A. The resulting local angles are about 66.7885°, 285.0082° and 222.6453°. The extra digits preserve the rotation of the rounded model.
 

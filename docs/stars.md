@@ -1,12 +1,12 @@
-# Stars in Orbita
+# Stars in Orbitona
 
-The [offline catalog](../src/engine/starCatalog.json) contains 9,285 stars. It combines named stars and stars of visual magnitude 6.5 or brighter from HYG with a dedicated sample of the solar neighborhood and TRAPPIST-1. Orbita models the Sun separately.
+The [offline catalog](../src/engine/starCatalog.json) contains 9,285 stars. It combines named stars and stars of visual magnitude 6.5 or brighter from HYG with a dedicated sample of the solar neighborhood and TRAPPIST-1. Orbitona models the Sun separately.
 
 ## Sources and license
 
 - David Nash (Astronexus), [HYG Database v4.1](https://github.com/astronexus/HYG-Database/tree/main/hyg/CURRENT), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The [field guide](https://github.com/astronexus/HYG-Database/blob/main/hyg/README.md) describes the J2000 coordinates, identifiers and distance flags.
 - C. Reylé, K. Jardine, P. Fouqué, J. A. Caballero, R. L. Smart and A. Sozzetti, [The 10 parsec sample in the Gaia era](https://doi.org/10.1051/0004-6361/202140985) and its [2023 update](https://doi.org/10.5281/zenodo.7576096), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [German Astrophysical Virtual Observatory](https://dc.g-vo.org/10pcsample/q/cone/info) hosts version 2. These data include measurements by ESA's Gaia mission and the Gaia Data Processing and Analysis Consortium.
-- The adapted star catalog is available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Orbita selects and cross-matches entries, converts coordinates and distances, supplements names and measurements, and packs the results for offline use.
+- The adapted star catalog is available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Orbitona selects and cross-matches entries, converts coordinates and distances, supplements names and measurements, and packs the results for offline use.
 
 ## How the stars are placed
 

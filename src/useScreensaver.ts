@@ -1,13 +1,13 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { readPreference, writePreference } from './engine/preferences';
 
-const preference = 'orbita.screensaver';
 export const delays = [0, 1, 5, 15] as const;
 type Preferences = { delay: (typeof delays)[number]; details: boolean };
 
 function readPreferences(): Preferences {
   const delay = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 5;
   try {
-    const saved = JSON.parse(localStorage.getItem(preference) ?? 'null');
+    const saved = JSON.parse(readPreference('screensaver') ?? 'null');
     return {
       delay: delays.includes(saved?.delay) ? saved.delay : delay,
       details: saved?.details !== false,
@@ -24,11 +24,7 @@ export function useScreensaver(blocked: boolean, step: (direction: -1 | 1) => vo
   const update = (patch: Partial<Preferences>) => {
     const next = { ...settings, ...patch };
     setSettings(next);
-    try {
-      localStorage.setItem(preference, JSON.stringify(next));
-    } catch {
-      /* Private browsing and the standalone file can deny storage. */
-    }
+    writePreference('screensaver', JSON.stringify(next));
   };
   // A gesture can span a menu closing or a tap dismissing the tour.
   const gesture = useRef({

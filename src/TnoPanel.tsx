@@ -98,7 +98,7 @@ function CompanionInfo({ row }: { row: CompanionEntry }) {
         )}
       </dl>
       <p className="note">
-        No complete orbital solution in Orbita. This companion has no plotted position.{' '}
+        No complete orbital solution in Orbitona. This companion has no plotted position.{' '}
         <a href={rec.source} target="_blank" rel="noreferrer">
           Source
         </a>

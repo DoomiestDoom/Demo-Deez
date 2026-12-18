@@ -1,4 +1,4 @@
-name: Deploy Orbita to GitHub Pages
+name: Deploy Orbitona to GitHub Pages
 
 on:
   push:

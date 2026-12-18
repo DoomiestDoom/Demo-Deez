@@ -1,21 +1,21 @@
-# Orbita
+# Orbitona
 
-[Launch Orbita](https://doomiestdoom.github.io/Demo-Deez/) · [Standalone edition](https://doomiestdoom.github.io/Demo-Deez/Orbita.html)
+[Launch Orbitona](https://doomiestdoom.github.io/Demo-Deez/) · [Standalone edition](https://doomiestdoom.github.io/Demo-Deez/Orbitona.html)
 
-Orbita is a 3D space explorer and gravity sandbox. Follow a moon, trace the
+Orbitona is a 3D space explorer and gravity sandbox. Follow a moon, trace the
 planets' paths through the Milky Way, visit exoplanets, or launch a
 planet and see how its gravity changes the system.
 
-![Solar System in Orbita](docs/solar-system.png)
+![Solar System in Orbitona](docs/solar-system.png)
 
 [Portrait preview](docs/portrait.png)
 
-## Open Orbita
+## Open Orbitona
 
 In Chrome, open the [live app](https://doomiestdoom.github.io/Demo-Deez/)
-and select **Install Orbita** in Settings when offered, or use Chrome's
+and select **Install Orbitona** in Settings when offered, or use Chrome's
 install icon in the address bar. Let the first online load finish before
-going offline. Close older Orbita tabs and windows to finish installing an update.
+going offline. Close older Orbitona tabs and windows to finish installing an update.
 
 On Android, launch from the installed icon for [fullscreen mode](https://web.dev/learn/pwa/app-design#fullscreen_experience).
 Chrome may take time to [update existing installations](https://web.dev/articles/manifest-updates).
@@ -23,7 +23,7 @@ In a browser tab, tap **Fullscreen** below the zoom controls where supported.
 Browsers require a user action to enter fullscreen and can restore system
 controls. On iPhone the scene extends behind the status bar, which iOS controls.
 
-The standalone edition also works offline. Save `Orbita.html` and open it
+The standalone edition also works offline. Save `Orbitona.html` and open it
 in a WebGL 2 browser. It contains the maps, orbit data, renderer and fonts.
 To run from source, use Node.js 24 and npm.
 
@@ -40,7 +40,7 @@ run `npm run build`. Use `npm run preview` to serve the site locally.
 Empty space and screensaver fades use true black on every display. For a
 completely black backdrop, select **View options → Sky background → Off**.
 
-On compatible HDR displays, Orbita automatically enhances the brightest
+On compatible HDR displays, Orbitona automatically enhances the brightest
 parts of the 3D scene. Controls and captions stay at normal brightness.
 Turn off **View options → HDR highlights** to use the standard image.
 The browser remembers this choice.
@@ -157,7 +157,7 @@ for unresolved objects are artistic interpretations.
 
 ## Explore the Solar System
 
-Orbita opens at **Now**, using the device clock and real-time playback.
+Orbitona opens at **Now**, using the device clock and real-time playback.
 With reduced motion enabled, it opens paused at the current instant.
 Shared links and saved scenes keep their recorded dates. **Reset** returns
 the Solar System to its reference date of 1 January 2026, 00:00 TDB.
@@ -277,7 +277,7 @@ or planet, try **TRAPPIST-1** for seven close orbits or **HR 8799** for
 widely separated giants. You can also select a star in **Our sky** or
 **Nearby** and choose **Travel**. A star with no linked discoveries can
 still be visited. Flight time is compressed. When the distance is unknown,
-Orbita opens the destination directly and omits its surrounding star field.
+Orbitona opens the destination directly and omits its surrounding star field.
 
 Choose **Play orbits** to start an independent clock at the Solar System's
 date. Pick a date or speed, including real time, or tap a planet to follow
@@ -448,7 +448,7 @@ including Ceres and Pluto use [Horizons elements](scripts/update-belts.mjs).
 The remaining entries come from [JPL's Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html).
 The catalog is a sample to keep the offline app small. Marker sizes are illustrative.
 
-Orbita uses [JPL ephemeris fits](docs/major-moons.md) for 37 moons of
+Orbitona uses [JPL ephemeris fits](docs/major-moons.md) for 37 moons of
 Mars through Neptune, as well as a separate model for Pluto. The remaining
 [catalog orbits](src/engine/catalog.ts) use fixed Keplerian elements.
 Their positions can drift, especially far from 2026 or for strongly
@@ -465,7 +465,7 @@ The data is included in the repository. To refresh it, run
 ### The Sun's motion
 
 In the unedited Solar System, the origin is JPL's Solar System barycenter.
-Orbita evaluates the [Sun's DE440s position and velocity](docs/sun-ephemeris.md)
+Orbitona evaluates the [Sun's DE440s position and velocity](docs/sun-ephemeris.md)
 directly from 1850 through 2149. The ten simulated bodies alone omit part
 of the mass in JPL's model. To keep the Sun aligned with the ephemeris,
 the [engine](src/engine/solarCenter.ts) applies the same position and
@@ -479,7 +479,7 @@ For surface crossings the app solves for the instant when the distance
 equals the nominal solar radius of 695,700 km. For example, the barycenter
 enters the Sun on March 8, 2027 and exits on February 9, 2033 in this model.
 
-After an edit, Orbita uses the live mass-weighted position and velocity
+After an edit, Orbitona uses the live mass-weighted position and velocity
 of the simulated bodies. The path records recent motion relative to that
 moving center. Playback in this view advances 20 days per second. The
 reference forecast and surface crossing controls return when you restore
@@ -489,7 +489,7 @@ the unedited system.
 
 The [center calculation](src/engine/barycenters.ts) uses live masses and
 positions for Earth and its Moon. For Mars through Neptune, the integrator
-tracks each system's center of mass. Orbita offsets the rendered planet
+tracks each system's center of mass. Orbitona offsets the rendered planet
 from that point using the sum of each planet-relative moon vector weighted
 by its share of the system mass. The system mass already includes the
 moons. For a pair, the denominator uses just the planet and selected moon.
@@ -604,5 +604,5 @@ planetary tracks, star catalog, sky alignment and camera framing. The browser
 test also follows a star from the sky into the 3D neighborhood offline.
 
 On a machine with accelerated WebGL and WebGPU, run
-`ORBITA_TEST_HDR=1 npm run test:browser` to also simulate an HDR display,
+`ORBITONA_TEST_HDR=1 npm run test:browser` to also simulate an HDR display,
 measure the floating-point output and verify recovery after GPU device loss.

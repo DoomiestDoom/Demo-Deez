@@ -21,6 +21,18 @@ const install = `<link rel="manifest" href="./manifest.webmanifest" />
     </script>`;
 if (!html.includes(install)) await writeFile(index, html.replace('</head>', install + '\n  </head>'));
 
+// Preserve bookmarks to the previous download, including shared simulations.
+await writeFile(
+  new URL('Orbita.html', web),
+  `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Orbitona</title>
+<script>location.replace('./Orbitona.html' + location.search + location.hash)</script>
+<a href="./Orbitona.html">Open Orbitona</a>
+</html>`,
+);
+
 // Pin the shell, Vite bundles, fonts, icons and standalone edition to one
 // build. A stale CDN response or interrupted download must fail installation
 // before replacing the active worker or its offline copy.
@@ -37,7 +49,8 @@ const manifest = JSON.stringify(files, Object.keys(files).sort(), 2);
 const version = createHash('sha256').update(manifest).digest('hex').slice(0, 20);
 
 const worker = `const scope = self.registration.scope;
-const prefix = 'orbita:' + scope + ':';
+const prefix = 'orbitona:' + scope + ':';
+const oldPrefix = 'orbita:' + scope + ':';
 const version = prefix + '${version}';
 const files = ${manifest};
 const assets = new Map(Object.entries(files).map(([path, hash]) => [new URL(path, scope).href, hash]));
@@ -52,7 +65,8 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter(key => key.startsWith(prefix) && key !== version).map(key => caches.delete(key)));
+    const stale = names.filter(key => key !== version && (key.startsWith(prefix) || key.startsWith(oldPrefix)));
+    await Promise.all(stale.map(key => caches.delete(key)));
     await self.clients.claim();
   })());
 });

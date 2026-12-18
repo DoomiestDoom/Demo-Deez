@@ -3,6 +3,7 @@ import type { BodyClass } from '../types';
 import { createEarthMask, createNoiseVolume, emissionGLSL, noiseGLSL, planetGLSL } from './celestialTextures';
 import { catalogFrame, solarFrame } from './solarRotation';
 import { DAYS_PER_UNIT, KM_PER_UNIT } from './solar';
+import type { StellarSample } from './stellarTracks';
 import { loadSurfaceMap } from './surfaceMaps';
 export { solarSpin } from './solarRotation';
 
@@ -124,9 +125,16 @@ const starFragment = /* glsl */ `
   ${emissionGLSL}
   varying vec3 vPosition, vNormal, vEye;
   uniform vec3 uCore, uFire, uGlow;
+  uniform vec2 uEnvelope;
   void main() {
     vec3 p = normalize(vPosition);
     float face = max(0., dot(normalize(vNormal),normalize(vEye)));
+    // A quiet, limb-darkened remnant as the hot core is exposed.
+    vec3 disk = uCore * (.53 + .86 * face);
+    if (uEnvelope.y >= 1.) {
+      gl_FragColor = vec4(emission(disk),1.);
+      return;
+    }
     float t = uTime * .29;
     float activity = fbm(p * 5. + t);
     vec3 flow = 1.55 * (vec3(activity,fbm(p * 7.1 - t),fbm(p * 11.)) - .5);
@@ -148,6 +156,15 @@ const starFragment = /* glsl */ `
     gas += .24 * uCore * smoothstep(.62,.73,spots) * (1. - penumbra) * activeZone;
     gas *= (1. - .46 * penumbra) * (1. - .76 * umbra);
     gas += .34 * uCore * (1. - smoothstep(.02,.17,face));
+    // Resolve larger convective patches on an expanded photosphere.
+    if (uEnvelope.x > 0.) {
+      float plume = fbm(p * 3.2 + .74 * flow + .15 * t);
+      float warmth = .43 * face + 1.3 * (plume - .5) + .58 * (activity - .5) + .26 * (heat - .5);
+      vec3 surface = mix(.6 * uGlow, uFire, smoothstep(-.32,.31,warmth));
+      surface = mix(surface, uCore, smoothstep(.13,.9,warmth));
+      gas = mix(gas, surface, uEnvelope.x);
+    }
+    if (uEnvelope.y > 0.) gas = mix(gas, disk, uEnvelope.y);
     gl_FragColor = vec4(emission(gas),1.);
   }
 `;
@@ -188,10 +205,17 @@ const coronaFragment = /* glsl */ `
   ${emissionGLSL}
   varying vec2 vPlane;
   uniform vec3 uCore, uFire, uGlow;
+  uniform vec2 uEnvelope;
   void main() {
     float r = length(vPlane);
     if (r > 6.5) discard;
     float d = max(.0, r - 1.);
+    // A compact remnant has a narrow halo without arched prominences.
+    vec3 halo = .48 * uCore * exp(-7. * d);
+    if (uEnvelope.y >= 1.) {
+      gl_FragColor = vec4(halo,1.);
+      return;
+    }
     vec3 glow = uGlow * (.32 * exp(-1.76 * d) + .105 * exp(-.87 * d));
     glow += uFire * .66 * exp(-6. * d) + .7 * uCore * exp(-32. * d);
 
@@ -215,6 +239,9 @@ const coronaFragment = /* glsl */ `
     }
     float spike = abs(vPlane.y) * 29. + d * .68;
     glow += uFire * .30 * exp(-spike);
+    // Keep planets approaching the giant's limb visible.
+    if (uEnvelope.x > 0.) glow *= mix(1.,.48 * exp(-3.5 * d),uEnvelope.x);
+    if (uEnvelope.y > 0.) glow = mix(glow, halo, uEnvelope.y);
     glow *= 1. - smoothstep(4.,6.5,r);
     gl_FragColor = vec4(emission(glow),1.);
   }
@@ -224,7 +251,7 @@ const planetFragment = /* glsl */ `
   ${noiseGLSL}
   ${planetGLSL}
   varying vec3 vPosition, vNormal, vEye;
-  uniform vec3 uLight, uAir, uAxis;
+  uniform vec3 uLight, uAir, uAxis, uSunlight;
   uniform bool uRings, uFlyby;
   void main() {
     vec3 p = normalize(vPosition);
@@ -290,6 +317,7 @@ const planetFragment = /* glsl */ `
     color += uAir * (uFlyby ? .085 + .55 * day : .21 + .46 * day) * rim * (.51 + air);
     color += uAir * air * smoothstep(-.26,.02,incidence) * (1. - smoothstep(.02,.46,incidence)) * .19;
     color += vec3(.57,.75,1.) * water * pow(max(.0,dot(reflect(-uLight,n),v)),52.);
+    color *= uSunlight;
     // Roll off the brightest ice and clouds without clipping surface contrast.
     vec3 excess = max(vec3(0.),color - .8);
     gl_FragColor = vec4(min(color,vec3(.8)) + excess / (1. + 3.7 * excess),1.);
@@ -298,19 +326,19 @@ const planetFragment = /* glsl */ `
 
 const atmosphereFragment = /* glsl */ `
   varying vec2 vPlane;
-  uniform vec3 uAir, uLight;
+  uniform vec3 uAir, uLight, uSunlight;
   uniform float uHaze;
   void main() {
     float d = length(vPlane) - 1.;
     float day = max(0.,dot(normalize(vPlane), (mat3(viewMatrix) * uLight).xy));
     float haze = .55 * exp(-max(0.,d) * 29.) + .24 * exp(-max(0.,d) * 6.);
-    gl_FragColor = vec4(uAir * uHaze * (.27 + day) * haze * (1. - smoothstep(.3,.65,d)), 1.);
+    gl_FragColor = vec4(uSunlight * uAir * uHaze * (.27 + day) * haze * (1. - smoothstep(.3,.65,d)), 1.);
   }
 `;
 
 const ringFragment = /* glsl */ `
   ${noiseGLSL}
-  uniform vec3 uAir, uLight;
+  uniform vec3 uAir, uLight, uSunlight;
   uniform bool uSaturn;
   uniform int uRingPlanet;
   varying vec3 vPoint;
@@ -336,7 +364,7 @@ const ringFragment = /* glsl */ `
         dust = .17 * narrow(r,62933./24622.,edge) + .12 * narrow(r,53200./24622.,edge)
              + .03 * exp(-38. * abs(r - 42000./24622.));
       }
-      gl_FragColor = vec4(vec3(.80,.76,.73) * (.15 + .85 * shadow),dust);
+      gl_FragColor = vec4(uSunlight * vec3(.80,.76,.73) * (.15 + .85 * shadow),dust);
       return;
     }
     float band = noise3(vec3(30. * r,.13,.55)) + noise3(vec3(87. * r,.2,.52));
@@ -360,7 +388,7 @@ const ringFragment = /* glsl */ `
       density *= 1. - smoothstep(136770. - blur,136770. + blur,km);
     }
     vec3 color = mix(uAir, vec3(1.,.98,.96), .23 + .27 * inner) * grain;
-    gl_FragColor = vec4(color * (.19 + .95 * shadow),density);
+    gl_FragColor = vec4(uSunlight * color * (.19 + .95 * shadow),density);
   }
 `;
 
@@ -517,7 +545,23 @@ interface LitBody {
 const srgb = (hex: string) => new THREE.Color(hex).convertLinearToSRGB();
 const ringAxis = new THREE.Vector3(-0.35, 1, -0.24).normalize();
 const fallback = new THREE.Vector3(-0.6, 0.75, 0.55).normalize();
-const lighting = new WeakMap<THREE.Group, THREE.Vector3>();
+const white = new THREE.Vector3(1, 1, 1);
+const lighting = new WeakMap<THREE.Group, { direction: THREE.Vector3; tint: { value: THREE.Vector3 } }>();
+const solarArt = new WeakMap<
+  THREE.Group,
+  {
+    core: THREE.Color;
+    fire: THREE.Color;
+    glow: THREE.Color;
+    envelope: THREE.Vector2;
+    sunlight: THREE.Vector3;
+  }
+>();
+const present = stars[0].map(srgb);
+const cool = ['#ffbf77', '#f96624', '#bc260e'].map(srgb);
+const hot = ['#c6e7ff', '#85b7ff', '#5088fd'].map(srgb);
+const dwarf = srgb('#fffdf7');
+const oldDwarf = srgb('#ffbc84');
 const surfaceMaps = new WeakMap<THREE.Group, THREE.Texture>();
 const smallWorldSpin = new WeakMap<THREE.Group, (days: number) => void>();
 const clock = { value: 0 };
@@ -550,13 +594,15 @@ export function createBodyArt(
   const frame = options.solarIndex === undefined ? null : solarFrame(options.solarIndex);
   if (frame) group.setRotationFromMatrix(frame.orientation);
   const light = fallback.clone();
-  lighting.set(group, light);
+  const tint = { value: white };
+  lighting.set(group, { direction: light, tint });
   atlas ??= { volume: createNoiseVolume(), coasts: createEarthMask(), refs: 0 };
   atlas.refs++;
   const common = {
     uTime: clock,
     uNoise: { value: atlas.volume },
     uLight: { value: light },
+    uSunlight: tint,
   };
 
   function sphere(fragmentShader: string, uniforms: THREE.ShaderMaterialParameters['uniforms']) {
@@ -629,7 +675,17 @@ export function createBodyArt(
       uCore: { value: srgb(core) },
       uFire: { value: srgb(fire) },
       uGlow: { value: srgb(glow) },
+      uEnvelope: { value: new THREE.Vector2() },
     };
+    if (options.solarIndex === 0) {
+      solarArt.set(group, {
+        core: uniforms.uCore.value,
+        fire: uniforms.uFire.value,
+        glow: uniforms.uGlow.value,
+        envelope: uniforms.uEnvelope.value,
+        sunlight: white.clone(),
+      });
+    }
     const coreMesh = sphere(starFragment, uniforms);
     billboard(6.5, coronaFragment, uniforms);
     return { group, coreMesh, accentColor: color ?? fire };
@@ -660,12 +716,12 @@ export function createBodyArt(
         vertexShader: surfaceVertex,
         fragmentShader: /* glsl */ `
           ${noiseGLSL}
-          uniform vec3 uTint, uLight;
+          uniform vec3 uTint, uLight, uSunlight;
           varying vec3 vNormal, vPosition;
           void main() {
             float grains = .6 + .5 * noise3(vPosition * 9.) + .3 * noise3(vPosition * 63.);
             grains += .17 * (noise3(vPosition * 181.) - .5);
-            gl_FragColor = vec4(grains * uTint * (.28 + .80 * max(0.,dot(normalize(vNormal),uLight))),1.);
+            gl_FragColor = vec4(grains * uSunlight * uTint * (.28 + .80 * max(0.,dot(normalize(vNormal),uLight))),1.);
           }
         `,
       }),
@@ -786,17 +842,50 @@ export function createBodyArt(
   return { group, coreMesh, tailMesh, accentColor };
 }
 
+/** Illustrative, exposure-compressed colors. Blend by continuous track values
+ * so that scrubbing over a stage boundary in either direction is seamless. */
+export function updateSunArt(group: THREE.Group, sample: StellarSample | null) {
+  const art = solarArt.get(group);
+  if (!art) return;
+  const temperature = sample?.temperature ?? 5772;
+  const radius = sample?.radius ?? 1;
+  const red = THREE.MathUtils.smoothstep(5772 - temperature, 0, 2800);
+  const blue = THREE.MathUtils.smoothstep(Math.log(temperature / 5772), 0, Math.log(4));
+  const expanded = THREE.MathUtils.smoothstep(Math.log(radius), 0, Math.log(110));
+  const compact = 1 - THREE.MathUtils.smoothstep(radius, 0.1, 0.4);
+  art.envelope.set(expanded, compact);
+  art.core
+    .lerpColors(present[0], cool[0], red)
+    .lerp(dwarf, compact)
+    .lerp(oldDwarf, compact * red)
+    .lerp(hot[0], blue);
+  art.fire.lerpColors(present[1], cool[1], red).lerp(hot[1], blue);
+  art.glow.lerpColors(present[2], cool[2], red).lerp(hot[2], blue);
+  // Compress the luminosity range to keep surface details visible at both
+  // giant-branch maximum and late in the white dwarf's cooling curve.
+  const exposure = THREE.MathUtils.clamp(1 + 0.15 * Math.log10(sample?.luminosity ?? 1), 0.38, 1.38);
+  art.sunlight.set(1 - 0.29 * blue, 1 - 0.26 * red - 0.12 * blue, 1 - 0.48 * red).multiplyScalar(exposure);
+}
+
 export function updateBodyArt(bodies: readonly LitBody[], simTime: number) {
-  clock.value = simTime;
   const stars = bodies.filter((b) => b.bodyClass === 'star' || b.bodyClass === 'blackhole');
+  // Preserve local texture coordinates when adding the 32-bit shader clock
+  // to noise fields even billions of years from the epoch.
+  const elapsed = Math.abs(simTime) - 8192;
+  clock.value =
+    elapsed > 0 && stars.some((s) => solarArt.has(s.group))
+      ? Math.sign(simTime) * (8192 + 16 * Math.log1p(elapsed / 16))
+      : simTime;
   // Choose the brightest apparent source independently for each body.
   // This also avoids shader recompilation when the number of stars changes.
   for (const b of bodies) {
     smallWorldSpin.get(b.group)?.(simTime * DAYS_PER_UNIT);
     if (b.bodyClass === 'star' || b.bodyClass === 'blackhole') continue;
-    const direction = lighting.get(b.group);
-    if (!direction) continue;
+    const light = lighting.get(b.group);
+    if (!light) continue;
+    const { direction, tint } = light;
     direction.copy(fallback);
+    tint.value = white;
     let max = 0;
     for (const s of stars) {
       const distance = s.pos.distanceToSquared(b.pos);
@@ -804,6 +893,7 @@ export function updateBodyArt(bodies: readonly LitBody[], simTime: number) {
       if (intensity > max) {
         max = intensity;
         direction.subVectors(s.pos, b.pos).normalize();
+        tint.value = solarArt.get(s.group)?.sunlight ?? white;
       }
     }
   }
@@ -811,6 +901,7 @@ export function updateBodyArt(bodies: readonly LitBody[], simTime: number) {
 
 export function disposeBodyArt(group: THREE.Group) {
   if (!lighting.delete(group)) return;
+  solarArt.delete(group);
   surfaceMaps.get(group)?.dispose();
   surfaceMaps.delete(group);
   smallWorldSpin.delete(group);

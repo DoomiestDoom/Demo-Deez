@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { CalendarDays, Radio } from 'lucide-react';
+import { CalendarDays, Radio, Sun } from 'lucide-react';
 import {
   START_DATE,
   dayOf,
@@ -95,6 +95,7 @@ export function DateForm({
 
 export function SolarDate({
   evolve,
+  watch,
   engine,
   days,
   reference,
@@ -102,6 +103,7 @@ export function SolarDate({
 }: {
   engine: OrbitalEngine;
   evolve: (day: number) => void;
+  watch?: () => void;
   days: number;
   reference: boolean;
   close: () => void;
@@ -119,7 +121,7 @@ export function SolarDate({
           <>
             <p className="note">
               {day > FUTURE_ANCHOR_END
-                ? 'Kepler estimate · Fixed orbits continue from the last JPL positions. Future interactions and stellar evolution are omitted.'
+                ? 'The Sun changes size and loses mass. Planetary orbits widen. Planets are removed when the Sun reaches their closest approach. Tides could change Earth’s fate.'
                 : day > MAX_DAY
                   ? 'JPL + gravity · The Sun, eight planets and Moon interact between JPL reference dates. Other moons and small bodies use approximate orbits.'
                   : 'JPL DE440s · The simulation follows the Sun, eight planets and Moon under mutual gravity. Times use barycentric dynamical time (TDB).'}
@@ -141,6 +143,11 @@ export function SolarDate({
           </>
         )}
       </DateForm>
+      {reference && watch && (
+        <button type="button" className="secondary solar-watch" onClick={watch}>
+          <Sun /> Watch Sun evolve
+        </button>
+      )}
       <p className="note">Go to date pauses the simulation. Now starts real-time playback.</p>
     </Panel>
   );

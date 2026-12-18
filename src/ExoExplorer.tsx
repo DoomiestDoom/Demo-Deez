@@ -51,7 +51,16 @@ import {
 } from './engine/multipleSystems';
 import type { ExoScene, FocusBody } from './engine/exoScene';
 import type { OrbitalEngine } from './engine/orbitalEngine';
-import { solarClock, LAST_DAY, validDay, YEAR_RATES, yearRateLabel } from './engine/calendar';
+import {
+  solarClock,
+  LAST_DAY,
+  MAX_DAY,
+  validDay,
+  YEAR_RATES,
+  DEEP_RATES,
+  yearRateLabel,
+} from './engine/calendar';
+import { visitEvolution, type VisitEpoch } from './engine/exoEvolution';
 import { ExoGravity, gravityUnavailable } from './engine/exoGravity';
 import { DateForm } from './SolarDate';
 import { AU_KM } from './engine/solarData';
@@ -422,11 +431,13 @@ function Data({
   focus,
   days,
   gravity,
+  projection,
 }: {
   system: VisitSystem;
   focus: FocusBody;
   days: number;
   gravity?: ExoGravity;
+  projection?: VisitEpoch;
 }) {
   const h = system.host;
   const p = typeof focus === 'string' ? null : focus;
@@ -442,10 +453,11 @@ function Data({
     );
   const o = system.orbits.find((o) => o.planet === p);
   const epoch = SYSTEM_EPOCH_JD + days;
-  const uncertainty = o && !gravity ? phaseUncertainty(o, epoch) : null;
+  const projected = p ? projection?.planets.get(p) : undefined;
+  const uncertainty = o && !gravity && !projected ? phaseUncertainty(o, epoch) : null;
   const livePlanet = p && gravity?.byKey.get(p);
   const liveHost = p && (model?.parent.get(p)?.anchor ?? gravity?.byKey.get('star')?.position);
-  const fit = o && orbitPosition(o, epoch);
+  const fit = projected?.relative ?? (o && orbitPosition(o, epoch));
   const relative = livePlanet && liveHost && livePlanet.position.clone().sub(liveHost);
   const separation = relative?.length() ?? fit?.length() ?? null;
   const row = (label: string, v: string) => (
@@ -463,11 +475,14 @@ function Data({
             {model && row('Orbits', model.parent.get(p)!.name)}
             {row('Radius', value(p.radius, ' R⊕'))}
             {row(massLabel, value(p.mass, ' M⊕'))}
-            {row('Equilibrium temp.', value(p.temperature, ' K'))}
-            {row('Period' + (o?.periodDerived ? ' ≈' : ''), value(o?.period ?? p.period, ' d'))}
+            {row(projected ? 'Catalog temp.' : 'Equilibrium temp.', value(p.temperature, ' K'))}
+            {row(
+              'Period' + (o?.periodDerived ? ' ≈' : ''),
+              value(projected?.period ?? o?.period ?? p.period, ' d'),
+            )}
             {row(
               o ? 'Semimajor axis' + (o.axisDerived ? ' ≈' : '') : 'Reported separation',
-              value(o?.axis ?? p.axis, ' AU'),
+              value(projected?.axis ?? o?.axis ?? p.axis, ' AU'),
             )}
             {row('Eccentricity', value(model?.data.planets?.[p.name]?.ecc ?? p.ecc, ''))}
             {row('Inclination', value(model?.data.planets?.[p.name]?.inc ?? p.inc, '°'))}
@@ -476,24 +491,38 @@ function Data({
             {o &&
               row(
                 'Phase',
-                o.phase === 'elements'
-                  ? 'Orbital elements'
-                  : o.phase === 'transit'
-                    ? 'Transit or conjunction'
-                    : o.phase === 'periapsis'
-                      ? 'Periapsis epoch'
-                      : 'Illustrative',
+                projected
+                  ? 'Illustrative'
+                  : o.phase === 'elements'
+                    ? 'Orbital elements'
+                    : o.phase === 'transit'
+                      ? 'Transit or conjunction'
+                      : o.phase === 'periapsis'
+                        ? 'Periapsis epoch'
+                        : 'Illustrative',
               )}
             {uncertainty !== null && row('Phase error ≈', n(uncertainty * 100, 2) + '% of cycle')}
           </>
         ) : (
           <>
-            {row('Spectrum', h.spectral ?? 'Unknown')}
-            {row('Temperature', value(h.temperature, ' K'))}
-            {row('Radius', value(h.radius, ' R☉'))}
-            {row('Mass', value(h.mass, ' M☉'))}
-            {!!h.planets.length && row('Modeled orbits', system.orbits.length + ' of ' + h.planets.length)}
-            {!!system.orbits.length && row('Stellar motion', system.reflexCount + ' mass terms')}
+            {projection ? row('Stage', projection.star.stage) : row('Spectrum', h.spectral ?? 'Unknown')}
+            {row('Temperature', value(projection?.star.temperature ?? h.temperature, ' K'))}
+            {row('Radius', value(projection?.star.radius ?? h.radius, ' R☉'))}
+            {row('Mass', value(projection?.star.mass ?? h.mass, ' M☉'))}
+            {!!h.planets.length &&
+              row('Modeled orbits', (projection?.active ?? system.orbits.length) + ' of ' + h.planets.length)}
+            {!!system.orbits.length &&
+              row('Stellar motion', (projection?.reflexCount ?? system.reflexCount) + ' mass terms')}
+            {projection &&
+              [...projection.planets].map(
+                ([planet, state]) =>
+                  state.unavailable && (
+                    <div key={planet.name}>
+                      <dt>{planet.name}</dt>
+                      <dd>{state.unavailable}</dd>
+                    </div>
+                  ),
+              )}
           </>
         )}
       </dl>
@@ -579,6 +608,7 @@ export function ExoExplorer({
 }: Props) {
   const [[to, from], route] = useState<[Destination, Destination?]>([first]);
   const system = useMemo(() => assembleVisit(to.host), [to]);
+  const evolution = useMemo(() => visitEvolution(system), [system]);
   const { host: h, hierarchy: model } = system;
   const [region, setRegion] = useState(() => startingScope(system)?.label);
   const [centers, mark] = useState(true);
@@ -588,10 +618,12 @@ export function ExoExplorer({
   const previewing = preview !== null;
   const offset = period * (preview ?? 0);
   const noTracks = !model && system.orbits.length === 0;
+  const hasClock = !noTracks || !!evolution;
   const [focus, select] = useState<FocusBody>(initialFocus ?? first.planet ?? (noTracks ? 'star' : null));
   const [days, setDays] = useState(initialDays);
   const [playing, play] = useState(false);
   const [gravity, setGravity] = useState<ExoGravity>();
+  const projection = !gravity ? evolution?.(days) : undefined;
   const [limited, setLimited] = useState(false);
   const unavailable = gravityUnavailable(system);
   const tracers = system.orbits.filter((o) => !o.massUsed).length;
@@ -664,9 +696,13 @@ export function ExoExplorer({
   };
   const target = typeof focus === 'string' ? null : focus;
   const orbit = system.orbits.find((o) => o.planet === target);
+  const trackedOrbit =
+    projection &&
+    (target ? orbit : system.orbits.find((o) => !projection.planets.get(o.planet)?.unavailable));
+  const trackedState = trackedOrbit && projection?.planets.get(trackedOrbit.planet);
   const title = model?.data.name ?? h.name;
   const selectedName = target?.name ?? (typeof focus === 'string' && model ? focus : title);
-  const live = !stopped && !noTracks && playing && !previewing;
+  const live = !stopped && hasClock && playing && !previewing;
   const distanceLy = useMemo(() => {
     const end = coordinates(to),
       start = from ? coordinates(from) : null;
@@ -677,6 +713,7 @@ export function ExoExplorer({
       to,
       from,
       system,
+      evolution,
       days,
       gravity,
       focus,
@@ -731,7 +768,7 @@ export function ExoExplorer({
         else if (focus && !noTracks) choose(null);
         else back();
       }
-      if (e.key === ' ' && !panel && !noTracks && e.target === document.body && !stopped) {
+      if (e.key === ' ' && !panel && hasClock && e.target === document.body && !stopped) {
         e.preventDefault();
         play(!playing);
       }
@@ -777,9 +814,10 @@ export function ExoExplorer({
                       ? 'Some phases illustrative'
                       : '';
   const toggleGravity = () => {
-    if (unavailable || !visit.current) return;
+    if (projection || unavailable || !visit.current) return;
     const day = visit.current.options.days;
     if (gravity) model?.root.center.setScalar(0);
+    if (!gravity && rate > rates.at(-1)![0]) speed(initialSpeed(system, scope));
     setDays(day);
     setLimited(false);
     setGravity(gravity ? undefined : new ExoGravity(system, SYSTEM_EPOCH_JD + day));
@@ -844,7 +882,7 @@ export function ExoExplorer({
             <p>
               {focus ? title + ' · ' : model ? model.data.stars.length + ' stars · ' : ''}
               {distance(to)}
-              {!focus && h.planets.length ? ' · ' + count(h) : ''}
+              {!focus && h.planets.length ? ' · ' + count(h) + (projection ? ' in catalog' : '') : ''}
             </p>
             <div className="exo-title-buttons">
               <button aria-expanded={panel === 'info'} onClick={() => menu(panel === 'info' ? null : 'info')}>
@@ -864,7 +902,7 @@ export function ExoExplorer({
                   {trueSize ? 'True sizes' : 'Enlarged bodies'}
                 </button>
               )}
-              {!noTracks && !previewing && !unavailable && (
+              {!noTracks && !previewing && !unavailable && !projection && (
                 <button className="gravity-button" aria-pressed={!!gravity} onClick={toggleGravity}>
                   <i aria-hidden="true" /> Mutual gravity
                 </button>
@@ -911,7 +949,29 @@ export function ExoExplorer({
                 )}
               </div>
             )}
-            {warning && <div className="exo-warning">{warning}</div>}
+            {projection && (
+              <div className="exo-age">
+                {projection.star.stage} · {n(projection.star.age, 5)} Gyr · {n(projection.star.radius, 3)} R☉
+                {projection.ended && ' · End of track'}
+                {!!projection.engulfed && ' · ' + projection.engulfed + ' engulfed'}
+                {!!projection.uncertain && ' · ' + projection.uncertain + ' uncertain'}
+                {trackedOrbit && trackedState && !trackedState.unavailable && trackedState.scale > 1.001 && (
+                  <div title="Semimajor axis today and at the selected date">
+                    {trackedOrbit.planet.name} · {n(trackedOrbit.axis)} → {n(trackedState.axis)} AU
+                  </div>
+                )}
+              </div>
+            )}
+            {days > MAX_DAY && !projection ? (
+              <div className="exo-warning">
+                {gravity ? 'Stellar evolution off during mutual gravity' : 'No dated single-star model'}
+              </div>
+            ) : (
+              warning &&
+              (!projection || (target && (!orbit || target.controversial))) && (
+                <div className="exo-warning">{warning}</div>
+              )
+            )}
           </div>
           {focus && panel !== 'info' && (
             <aside key={selectedName} className="exo-card surface">
@@ -923,7 +983,7 @@ export function ExoExplorer({
                   </button>
                 )}
               </div>
-              <Data gravity={gravity} system={system} focus={focus} days={days} />
+              <Data projection={projection} gravity={gravity} system={system} focus={focus} days={days} />
             </aside>
           )}
           <div className="mw-bottom exo-bottom">
@@ -976,18 +1036,22 @@ export function ExoExplorer({
                   <Sun /> Star
                 </button>
               )}
-              {h.planets.map((p) => (
-                <button
-                  key={p.name}
-                  title={p.name}
-                  aria-label={'Visit ' + p.name}
-                  aria-pressed={p === focus}
-                  onClick={() => choose(p)}
-                >
-                  <i style={{ backgroundColor: tint(p) }} />
-                  {model ? p.name.split(' ').at(-1) : short(p, h)}
-                </button>
-              ))}
+              {h.planets.map((p) => {
+                const lost = projection?.planets.get(p)?.unavailable;
+                return (
+                  <button
+                    key={p.name}
+                    disabled={!!lost}
+                    title={lost ? p.name + ' · ' + lost : p.name}
+                    aria-label={lost ? p.name + ' · ' + lost : 'Visit ' + p.name}
+                    aria-pressed={p === focus}
+                    onClick={() => choose(p)}
+                  >
+                    <i style={{ backgroundColor: tint(p) }} />
+                    {model ? p.name.split(' ').at(-1) : short(p, h)}
+                  </button>
+                );
+              })}
             </div>
             {previewing && (
               <div className="orbit-preview surface">
@@ -1021,7 +1085,7 @@ export function ExoExplorer({
                 </button>
               </div>
             )}
-            {!noTracks && !previewing && (
+            {hasClock && !previewing && (
               <div className="mw-playback exo-clock surface">
                 <button
                   className={days > 1e10 ? 'mw-calendar deep-time' : 'mw-calendar'}
@@ -1034,7 +1098,7 @@ export function ExoExplorer({
                 </button>
                 <button className="mw-play" disabled={stopped} onClick={() => play(!playing)}>
                   {live ? <Pause /> : <Play />}
-                  {live ? 'Pause' : 'Play orbits'}
+                  {live ? 'Pause' : noTracks || projection?.active === 0 ? 'Play' : 'Play orbits'}
                 </button>
                 <label className="mw-select">
                   <select
@@ -1050,12 +1114,21 @@ export function ExoExplorer({
                         {s}
                       </option>
                     ))}
+                    {evolution && !gravity && (
+                      <optgroup label="Stellar evolution">
+                        {DEEP_RATES.map((y) => (
+                          <option key={y} value={y * 365.25}>
+                            {yearRateLabel(y, true)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                   </select>
                   <ChevronDown />
                 </label>
               </div>
             )}
-            {rate < 1 && days < 1e10 && !noTracks && !previewing && <small>{solarClock(days)} TDB</small>}
+            {rate < 1 && days < 1e10 && hasClock && !previewing && <small>{solarClock(days)} TDB</small>}
           </div>
         </>
       )}
@@ -1067,7 +1140,16 @@ export function ExoExplorer({
               <X />
             </button>
           </div>
-          <h3>{gravity ? 'Mutual gravity' : 'Fitted orbits'}</h3>
+          <h3>{gravity ? 'Mutual gravity' : projection ? 'Stellar evolution' : 'Fitted orbits'}</h3>
+          {evolution && (
+            <p>
+              After 2149 the clock follows a single-star model using the estimated age today. Slow mass loss
+              expands orbits. A planet leaves the model when its closest approach enters the star or when the
+              wind changes too fast for the approximation. Orbital phases are illustrative. Tides and
+              interactions between planets are omitted. The star holds its final modeled state at the end of
+              the track. Mutual gravity uses fixed stellar properties.
+            </p>
+          )}
           {gravity && (
             <p>
               Run started on {solarDate((gravity.start - SYSTEM_EPOCH_JD) / DAYS_PER_UNIT)}. The lines trace
@@ -1076,7 +1158,7 @@ export function ExoExplorer({
               off to return to the fits at the current date.
             </p>
           )}
-          {unavailable ? (
+          {projection ? null : unavailable ? (
             <p>Mutual gravity unavailable. {unavailable}</p>
           ) : (
             <>
@@ -1092,12 +1174,17 @@ export function ExoExplorer({
               </p>
             </>
           )}
-          <Data gravity={gravity} system={system} focus={focus} days={days + offset} />
+          <Data
+            projection={projection}
+            gravity={gravity}
+            system={system}
+            focus={focus}
+            days={days + offset}
+          />
           <h3>About this model</h3>
           <p>
-            Dates use an independent clock. With gravity off, the fitted orbits repeat with fixed periods and
-            include the host’s response to modeled planet masses. Unknown nodes share an axis. Timing
-            uncertainty grows over time.
+            Dates use an independent clock. Fitted orbits include the host’s response to modeled planet
+            masses. Unknown nodes share an axis. Timing uncertainty grows over time.
           </p>
           <p>
             The 3D sky uses catalog stars with known distances. Flight duration is compressed.
@@ -1123,8 +1210,10 @@ export function ExoExplorer({
             {() => (
               <p className="note">
                 {gravity
-                  ? 'Choosing a date starts a new gravity run from the fitted orbits at that date.'
-                  : 'Orbit fits become less certain far from the observations.'}{' '}
+                  ? 'Choosing a date restarts mutual gravity with fixed stellar properties.'
+                  : evolution
+                    ? 'After 2149, the star and its orbits follow an approximate evolution model.'
+                    : 'No dated single-star model is available. Orbit fits become less certain far from the observations.'}{' '}
                 The Solar System clock is independent.
               </p>
             )}

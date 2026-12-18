@@ -305,6 +305,8 @@ export class FlightView {
       }
     };
     const span = flightSpan(scope, day).days;
+    // A planet can leave the active roster while the clock is running.
+    for (const trail of this.trails) trail.line.visible = false;
     const focal = 0.5 * height * camera.projectionMatrix.elements[5];
     for (const body of bodies) {
       const i = body.solarIndex!;

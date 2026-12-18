@@ -10,6 +10,16 @@ import {
 import { MAX_DAY } from './calendar.ts';
 import { AU_KM, SOLAR_DATA } from './solarData.ts';
 import { KM_PER_UNIT } from './solar.ts';
+import {
+  FUTURE_ANCHOR_END,
+  solarAge,
+  solarSample,
+  solarWindTrack,
+  watchDay,
+  watchStart,
+  watchTrack,
+} from './liveSun.ts';
+import { windOrbit } from './windOrbit.ts';
 import { CHARON_GM, PLUTO_GM, plutoPosition, plutoBarycenter, isPlutoDate } from './pluto.ts';
 import catalog from './tnoSatellites.json' with { type: 'json' };
 import solutions from './tnoOrbits.json' with { type: 'json' };
@@ -136,9 +146,36 @@ export function catalogOrbit(entry: CatalogEntry, day: number) {
   return plutoOrbit;
 }
 
-// In system views the ephemeris origin is the six-body center of mass. In a
-// wide view the marker also follows that center, at the selected calendar date.
-export function catalogPosition(entry: CatalogEntry, day: number, out = new Vector3()) {
+// All belt objects are test particles, so they share the same integrated
+// mean-motion factor. Use a period longer than the calendar here and reduce
+// by each object's own period in orbitAt rather than building thousands of
+// identical mass histories. Only the displayed phase is slowed during Watch.
+const beltClock = windOrbit(solarWindTrack, solarWindTrack.points[0], 0, 1e20);
+const watchClock = windOrbit(watchTrack, watchTrack.points[0], 0, 1e20);
+export interface BeltMotion {
+  phaseDay: number;
+  scale: number;
+}
+export function beltMotion(day: number, reference: boolean, watchSun: boolean): BeltMotion | undefined {
+  if (!reference || day <= FUTURE_ANCHOR_END) return;
+  const phase = watchSun
+    ? watchClock(watchDay(solarAge(day)) - watchStart)
+    : beltClock(day - FUTURE_ANCHOR_END);
+  return {
+    phaseDay: FUTURE_ANCHOR_END + phase.phaseDays,
+    scale: solarWindTrack.points[0].mass / solarSample(day).mass,
+  };
+}
+
+// Transform only the heliocentric orbit. All moon orbits, including those
+// about the Pluto barycenter, remain local to their own host.
+export function catalogPosition(
+  entry: CatalogEntry,
+  day: number,
+  out = new Vector3(),
+  belt?: BeltMotion,
+): Vector3 {
+  if (belt && !entry.moonId) return catalogPosition(entry, belt.phaseDay, out).multiplyScalar(belt.scale);
   if (entry.name === 'Pluto') {
     if (day > MAX_DAY) return orbitAt(catalogOrbit(entry, day), day - MAX_DAY, out);
     if (isPlutoDate(day)) return plutoBarycenter(day, out).divideScalar(KM_PER_UNIT);

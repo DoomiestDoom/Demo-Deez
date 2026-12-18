@@ -22,8 +22,15 @@ export const REAL_TIME = 1 / (DAYS_PER_SECOND * 86400);
 export const ONE_HOUR = 1 / (DAYS_PER_SECOND * 24);
 export const ONE_YEAR = 365.25 / DAYS_PER_SECOND;
 export const YEAR_RATES = [1, 10, 100, 1000, 10000];
+export const DEEP_RATES = [1e5, 1e6, 1e7, 1e8, 1e9];
 export const yearRateLabel = (years: number, compact = false) =>
-  (compact && years >= 1000 ? years / 1000 + 'k' : years.toLocaleString('en-US')) + ' yr/s';
+  (years >= 1e9
+    ? years / 1e9 + 'B'
+    : years >= 1e6
+      ? years / 1e6 + 'M'
+      : compact && years >= 1000
+        ? years / 1000 + 'k'
+        : years.toLocaleString('en-US')) + ' yr/s';
 
 // Carry sub-frame increments at epochs where a tick is smaller than one
 // representable interval. A date jump starts a new clock.

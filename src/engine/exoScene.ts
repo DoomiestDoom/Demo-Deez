@@ -1,5 +1,6 @@
 import { LAST_DAY, PlaybackClock } from './calendar';
 import { type ExoGravity, placeGravityCenters } from './exoGravity';
+import type { VisitEvolution, VisitEpoch } from './exoEvolution';
 import { GravityTrails } from './gravityTrails';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -24,6 +25,7 @@ export type VisitOptions = {
   from?: Destination;
   system: VisitSystem;
   gravity?: ExoGravity;
+  evolution?: VisitEvolution;
   scope?: Scope;
   offset: number;
   centers: boolean;
@@ -41,6 +43,7 @@ export type VisitOptions = {
 type Body = {
   art: ExoArt;
   orbit?: ExoOrbit;
+  lost?: boolean;
   group?: Group;
   focus: Exclude<FocusBody, null>;
   label: HTMLSpanElement;
@@ -75,6 +78,8 @@ export class ExoScene {
   private sky: TravelSky;
   private labels = document.createElement('div');
   private bodies: Body[] = [];
+  private star?: ReturnType<typeof makeStar>;
+  private epoch?: VisitEpoch;
   private tracks: { line: ReturnType<typeof makePath>; group: Group; kind: Scope['kind']; radius: number }[] =
     [];
   private lights: StarLight[] = [];
@@ -179,7 +184,10 @@ export class ExoScene {
         this.scene.add(line);
         this.tracks.push({ line, group, kind: 'pair', radius: Math.abs(scale) * path.axis * (1 + path.ecc) });
       }
-    } else add('star', makeStar(h), h.radius ? h.radius * sunAU : null);
+    } else {
+      this.star = makeStar(h);
+      add('star', this.star, h.radius ? h.radius * sunAU : null);
+    }
     for (const p of h.planets)
       add(
         p,
@@ -284,11 +292,18 @@ export class ExoScene {
       );
     }
     let overview = this.frameRadius * 1.6;
+    if (this.epoch) {
+      // When the last orbit disappears, fit the star itself on narrow phones.
+      overview = Math.max(
+        overview,
+        (this.physicalRadius(this.bodies[0]) * focal) / (0.28 * Math.min(freeW, freeH)),
+      );
+    }
     const paths = this.tracks.length
       ? this.tracks
           .filter((t) => !scope || (t.group === scope.group && t.kind === scope.kind))
           .map((t) => t.line)
-      : this.bodies.map((b) => b.path);
+      : this.bodies.map((b) => (b.lost ? undefined : b.path));
     const frameCenter = scope
       ? scope.kind === 'pair'
         ? scope.group.anchor
@@ -298,7 +313,12 @@ export class ExoScene {
       if (!path) continue;
       const track = path.geometry.getAttribute('position');
       for (let i = 0; i < track.count; i++) {
-        point.fromBufferAttribute(track, i).add(path.position).sub(frameCenter).applyMatrix4(inverse);
+        point
+          .fromBufferAttribute(track, i)
+          .multiply(path.scale)
+          .add(path.position)
+          .sub(frameCenter)
+          .applyMatrix4(inverse);
         overview = Math.max(
           overview,
           point.z + 2.26 * focal * Math.max(Math.abs(point.x) / freeW, Math.abs(point.y) / freeH),
@@ -349,6 +369,54 @@ export class ExoScene {
     return b.radius ?? (typeof b.focus === 'string' ? sunAU : earthAU);
   }
 
+  private updateStar(epoch?: VisitEpoch) {
+    if (!this.star || (!epoch && !this.epoch)) return;
+    const primary = this.bodies[0];
+    const opt = this.options;
+    const oldRadius = this.physicalRadius(primary);
+    const oldFrame = this.frameRadius;
+    const sample = epoch?.star;
+    const previous = this.epoch;
+    this.epoch = epoch;
+    const radius = sample?.radius ?? opt.system.host.radius;
+    primary.radius = radius ? radius * sunAU : null;
+    if (!sample) this.star.resetSurface();
+    else if (sample.age !== previous?.star.age)
+      this.star.setSurface(sample.temperature, sample.radius, sample.stage === 'White dwarf');
+    const r = this.physicalRadius(primary);
+    this.frameRadius = r * (epoch ? 4 : 2);
+    for (const body of this.bodies) {
+      if (!body.orbit) continue;
+      const state = epoch?.planets.get(body.orbit.planet);
+      body.lost = !!state?.unavailable;
+      const scale = state?.scale ?? 1;
+      body.path!.scale.setScalar(scale);
+      if (!body.lost) {
+        this.frameRadius = Math.max(this.frameRadius, body.orbit.axis * (1 + body.orbit.ecc) * scale);
+      } else if (opt.focus === body.focus) {
+        // Return to the system immediately, before the camera can fly into the star.
+        opt.focus = null;
+        opt.choose(null);
+        this.reset();
+      }
+    }
+    if ((previous?.active === 0) !== (epoch?.active === 0) && !opt.focus) this.reset();
+    // Follow changing distances without snapping the user's viewing angle.
+    const factor = opt.focus === 'star' ? r / oldRadius : !opt.focus ? this.frameRadius / oldFrame : 1;
+    if (factor !== 1 && this.lastFocus === opt.focus) {
+      const target = this.controls.target;
+      this.camera.position.sub(target).multiplyScalar(factor).add(target);
+      this.controls.minDistance *= factor;
+      this.controls.maxDistance *= factor;
+      this.targetOffset.multiplyScalar(factor);
+      this.view?.end.multiplyScalar(factor);
+    }
+    if (!opt.focus)
+      this.controls.minDistance = epoch
+        ? Math.max(1.23 * r, epoch.host.length() + r)
+        : Math.max(1e-10, this.targetOffset.length() * 0.00002);
+  }
+
   resume(now: number) {
     if (!this.last) return;
     const paused = now - this.last;
@@ -386,10 +454,13 @@ export class ExoScene {
     this.last = now;
     const jd = SYSTEM_EPOCH_JD + opt.days + opt.offset;
     const { hierarchy } = system;
+    const epoch = !gravity && !hierarchy ? opt.evolution?.(opt.days) : undefined;
+    this.updateStar(epoch);
     if (gravity) {
       if (hierarchy) placeGravityCenters(system, gravity);
       else this.host.copy(gravity.byKey.get('star')!.position);
     } else if (hierarchy) hierarchy.update(jd);
+    else if (epoch) this.host.copy(epoch.host);
     else hostPosition(system, jd, this.host);
     const center = scope
       ? scope.kind === 'pair'
@@ -409,12 +480,14 @@ export class ExoScene {
     for (const body of this.bodies) {
       const anchor = body.group?.anchor ?? this.host;
       const integrated = gravity?.byKey.get(body.focus);
+      const state = body.orbit && epoch?.planets.get(body.orbit.planet);
       if (integrated) body.position.copy(integrated.position);
+      else if (state) body.position.copy(state.relative).add(anchor);
       else if (body.orbit) orbitPosition(body.orbit, jd, body.position).add(anchor);
       else body.position.copy(anchor);
       if (body.path && !hierarchy) {
         body.path.position.copy(this.host);
-        body.path.visible = !gravity && opt.lines && !focus;
+        body.path.visible = !body.lost && !gravity && opt.lines && !focus;
       }
     }
     const w = this.canvas.clientWidth,
@@ -481,7 +554,7 @@ export class ExoScene {
       const active = b === focus;
       const star = typeof b.focus === 'string';
       const node = b.art.group;
-      node.visible = isolated ? active : star || !!b.orbit;
+      node.visible = isolated ? active : star || (!!b.orbit && !b.lost);
       if (!focus && scope && b.group) {
         if (scope.kind === 'planets') node.visible = node.visible && scope.group === b.group;
         else

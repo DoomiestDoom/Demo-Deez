@@ -1,12 +1,24 @@
 import { Vector3 } from 'three';
+import {
+  FUTURE_ANCHOR_END,
+  isEngulfed,
+  solarAge,
+  solarHistory,
+  solarSample,
+  solarWindTrack,
+  watchDay,
+  watchStart,
+  watchTrack,
+} from './liveSun.ts';
 import { gravity, type Particle } from './physics.ts';
-import { BASE_G, KM_PER_UNIT, SPEED_KMS } from './solar.ts';
+import { BASE_G, KM_PER_UNIT, SPEED_KMS, SUN_MASS } from './solar.ts';
 import { SOLAR_DATA } from './solarData.ts';
 import { solarFrame } from './solarRotation.ts';
+import { windOrbit } from './windOrbit.ts';
 import anchors from './futureAnchors.json' with { type: 'json' };
 
 const { first, stride, count } = anchors;
-export const FUTURE_ANCHOR_END = first + stride * (count - 1);
+export { FUTURE_ANCHOR_END };
 const seconds = 86400;
 const size = 60; // 10 × [position in km, velocity in km/s], in scene axes
 const gm = SOLAR_DATA.map((s) => s.gm);
@@ -201,10 +213,10 @@ function read(index: number, day: number, pos: Vector3, vel: Vector3) {
   }
 }
 
-// Past the last kernel record freeze the instantaneous osculating ellipses.
-// Express each planet relative to the interior system's mass center. The
-// Earth-Moon pair is represented by its own inner binary and its barycenter.
-function ellipse(r: Vector3, v: Vector3, mu: number) {
+// Start from the final JPL osculating elements. Each planet orbits the
+// interior system's mass center. The Earth-Moon inner binary keeps its own
+// gravitational parameter and does not expand with the Sun's mass loss.
+function ellipse(r: Vector3, v: Vector3, mu: number, index: number) {
   const a = 1 / (2 / r.length() - v.lengthSq() / mu);
   const h = r.clone().cross(v).normalize();
   const axis = v.clone().cross(r.clone().cross(v)).divideScalar(mu).sub(r.clone().normalize());
@@ -218,25 +230,44 @@ function ellipse(r: Vector3, v: Vector3, mu: number) {
   const cycle = (2 * Math.PI) / (n * seconds);
   p.multiplyScalar(a);
   q.multiplyScalar(b);
-  return (days: number, pos: Vector3, vel: Vector3) => {
-    const M = mean + (days % cycle) * n * seconds;
+  // Engulfed material remains inside the outer orbits. Its separate
+  // contribution to the Sun's reflex motion ends on contact (below).
+  const restMass = (mu - gm[0]) / gm[0];
+  const evolve = index === 9 ? null : windOrbit(solarWindTrack, solarWindTrack.points[0], restMass, cycle);
+  const preview = index === 9 ? null : windOrbit(watchTrack, watchTrack.points[0], restMass, cycle);
+  const contact = solarHistory.planets[index - 1]?.engulfed;
+  // Put the inner planet at perihelion as the photosphere reaches it.
+  const watchMean =
+    preview && Number.isFinite(contact)
+      ? -preview(watchDay(contact) - watchStart).phaseDays * n * seconds
+      : mean;
+  return (days: number, watch: number | undefined, pos: Vector3, vel: Vector3) => {
+    const state = evolve?.(days);
+    const scale = state?.scale ?? 1;
+    const phase =
+      watch === undefined
+        ? (state?.phaseDays ?? days % cycle)
+        : (preview?.(watch).phaseDays ?? watch % cycle);
+    const M = (watch === undefined ? mean : watchMean) + phase * n * seconds;
     let u = M;
     for (let i = 0; i < 6; i++) u -= (u - e * Math.sin(u) - M) / (1 - e * Math.cos(u));
     const c = Math.cos(u),
       s = Math.sin(u),
-      rate = n / (1 - e * c);
+      rate = n / (scale * (1 - e * c));
     pos
       .copy(p)
       .multiplyScalar(c - e)
-      .addScaledVector(q, s);
+      .addScaledVector(q, s)
+      .multiplyScalar(scale);
     vel
       .copy(p)
       .multiplyScalar(-s * rate)
-      .addScaledVector(q, c * rate);
+      .addScaledVector(q, c * rate)
+      .addScaledVector(pos, (state?.expansionPerDay ?? 0) / seconds);
   };
 }
 
-function freeze() {
+function evolvingSystem() {
   const data = anchor(count - 1);
   const p = gm.map((_, i) => new Vector3().fromArray(data, 6 * i));
   const v = gm.map((_, i) => new Vector3().fromArray(data, 6 * i + 3));
@@ -251,15 +282,17 @@ function freeze() {
       const fraction = masses[i] / masses[j];
       p[j].addScaledVector(r, fraction);
       v[j].addScaledVector(u, fraction);
-      return { i, j, fraction, solve: ellipse(r, u, masses[j]) };
+      return { i, j, solve: ellipse(r, u, masses[j], i) };
     })
     .reverse();
   const center = p[0].clone(),
     velocity = v[0].clone();
-  let last = NaN;
-  return (index: number, day: number, pos: Vector3, vel: Vector3) => {
-    if (last !== day) {
+  let last = NaN,
+    lastWatch = false;
+  return (index: number, day: number, pos: Vector3, vel: Vector3, illustrative: boolean) => {
+    if (last !== day || lastWatch !== illustrative) {
       const dt = day - FUTURE_ANCHOR_END;
+      const watch = illustrative ? watchDay(solarAge(day)) - watchStart : undefined;
       // Smooth away the residual from unmodeled masses over the first year.
       const duration = 365.25 * seconds,
         x = Math.min(1, dt / 365.25);
@@ -271,33 +304,60 @@ function freeze() {
         .copy(center)
         .multiplyScalar((6 * x * (x - 1)) / duration)
         .addScaledVector(velocity, (1 - x) * (1 - 3 * x));
-      for (const { i, j, fraction, solve } of links) {
-        solve(dt, p[i], v[i]);
+      // Rebuild Jacobi weights from the surviving bodies. Unpack the
+      // outermost link first, leaving a progressively smaller inner system.
+      const active: number[] = gm.map((m, i) => (isEngulfed(i, day) ? 0 : m));
+      active[0] = gm[0] * solarSample(day).mass;
+      active[3] += active[9];
+      for (let i = 1; i <= 8; i++) active[0] += active[i];
+      for (const { i, j, solve } of links) {
+        if (!active[i]) {
+          p[i].copy(p[j]);
+          v[i].copy(v[j]);
+          continue;
+        }
+        const fraction = active[i] / active[j];
+        active[j] -= active[i];
+        solve(dt, watch, p[i], v[i]);
         p[j].addScaledVector(p[i], -fraction);
         v[j].addScaledVector(v[i], -fraction);
         p[i].add(p[j]);
         v[i].add(v[j]);
       }
       last = day;
+      lastWatch = illustrative;
     }
     pos.copy(p[index]);
     vel.copy(v[index]);
   };
 }
-let fallback: ReturnType<typeof freeze> | undefined;
+let fallback: ReturnType<typeof evolvingSystem> | undefined;
 
-export function futureState(index: number, day: number, pos = new Vector3(), vel = new Vector3()) {
+export function futureState(
+  index: number,
+  day: number,
+  pos = new Vector3(),
+  vel = new Vector3(),
+  illustrative = false,
+) {
   if (!Number.isFinite(day) || day < first || !Number.isInteger(index) || index < 0 || index > 9)
     throw new RangeError('Invalid future Solar System state');
   if (day <= FUTURE_ANCHOR_END) read(index, day, pos, vel);
-  else (fallback ??= freeze())(index, day, pos, vel);
+  else (fallback ??= evolvingSystem())(index, day, pos, vel, illustrative);
   pos.divideScalar(KM_PER_UNIT);
   vel.divideScalar(SPEED_KMS);
   return { pos, vel };
 }
 
-export function setFuture(bodies: Particle[], day: number) {
+export function setFuture(bodies: Particle[], day: number, illustrative = false) {
   if (bodies.length !== 10) throw new RangeError('Expected the ten Solar System bodies');
-  for (const body of bodies) futureState(body.solarIndex!, day, body.pos, body.vel);
-  gravity(bodies, BASE_G);
+  const active: Particle[] = [];
+  for (const body of bodies) {
+    const i = body.solarIndex!;
+    futureState(i, day, body.pos, body.vel, illustrative);
+    if (i === 0) body.mass = SUN_MASS * solarSample(day).mass;
+    if (isEngulfed(i, day)) body.acc.set(0, 0, 0);
+    else active.push(body);
+  }
+  gravity(active, BASE_G);
 }

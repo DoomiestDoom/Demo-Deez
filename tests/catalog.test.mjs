@@ -10,6 +10,14 @@ import { SOLAR_DATA } from '../src/engine/solarData.ts';
 import { LAST_DAY, MAX_DAY } from '../src/engine/calendar.ts';
 import { moonState } from '../src/engine/barycenters.ts';
 import { hasMajorOrbit } from '../src/engine/majorMoons.ts';
+import { beltMotion, catalogOrbit, catalogPosition } from '../src/engine/tnoSystems.ts';
+import {
+  ageDay,
+  FUTURE_ANCHOR_END,
+  solarHistory,
+  solarSample,
+  WATCH_SECONDS,
+} from '../src/engine/liveSun.ts';
 
 function ecliptic([x, y, z]) {
   return new Vector3(x, z, -y).multiplyScalar(UNITS_PER_AU);
@@ -92,6 +100,41 @@ test('belt landmarks agree with independent JPL Horizons vectors at the epoch', 
       const diameter = sizes.get(row.name);
       assert.equal(row.radiusKm, diameter === null ? null : diameter / 2, row.name);
     }
+  }
+});
+
+test('solar winds widen belt orbits and slow their motion without stretching moon systems', () => {
+  const day = ageDay(15);
+  assert.equal(beltMotion(0, true, true), undefined);
+  assert.equal(beltMotion(FUTURE_ANCHOR_END, true, false), undefined);
+  assert.equal(beltMotion(day, false, false), undefined);
+  const motion = beltMotion(day, true, false);
+  const mass = solarSample(day).mass;
+  assert.ok(motion.scale > 1.8 && Math.abs(motion.scale * mass - 1) < 1e-12);
+  const io = catalogEntries(5).find((m) => m.name === 'Io');
+  assert.deepEqual(catalogPosition(io, day, undefined, motion), catalogPosition(io, day));
+  for (const name of ['Ceres', 'Pluto', 'Sedna']) {
+    const entry = catalogEntries(name === 'Ceres' ? 'main' : 'kuiper').find((m) => m.name === name);
+    const orbit = catalogOrbit(entry, day);
+    const position = catalogPosition(entry, day, undefined, motion);
+    const ratio = (position.length() * KM_PER_UNIT * mass) / orbit.axisKm;
+    assert.ok(Math.abs(ratio - 1) <= orbit.eccentricity, name);
+    // The remnant's mass is constant. One expanded period closes the orbit.
+    const next = day + orbit.periodDays / mass ** 2;
+    const end = catalogPosition(entry, next, undefined, beltMotion(next, true, false));
+    assert.ok(position.distanceTo(end) / position.length() < 5e-6, name);
+  }
+});
+
+test('Watch keeps the true belt scale and advances smoothly at the displayed planet pace', () => {
+  const dayAt = (t) => ageDay(solarHistory.timeline.ageAt(t));
+  for (const t of [0.4, 0.58, 0.75, 0.93]) {
+    const day = dayAt(t);
+    const watch = beltMotion(day, true, true);
+    assert.equal(watch.scale, beltMotion(day, true, false).scale);
+    const next = beltMotion(dayAt(t + 1 / (60 * WATCH_SECONDS)), true, true);
+    const step = next.phaseDay - watch.phaseDay;
+    assert.ok(Math.abs(step - 40 / (60 * watch.scale ** 2)) < 0.002, t);
   }
 });
 

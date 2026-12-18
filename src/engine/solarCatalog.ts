@@ -4,7 +4,7 @@ import { createBodyArt, disposeBodyArt, updateBodyArt } from './bodyArt';
 import type { CelestialBody } from './orbitalEngine';
 import type { CatalogFocus, CatalogGroup, EngineSettings } from '../types';
 import { KM_PER_UNIT, UNITS_PER_AU, DAYS_PER_UNIT } from './solar';
-import { catalogOrbit, catalogPosition, systemFor } from './tnoSystems';
+import { beltMotion, catalogOrbit, catalogPosition, systemFor } from './tnoSystems';
 import { plutoPosition } from './pluto';
 import { CenterView } from './centerView';
 import { solarCenter, type SolarCenter } from './solarCenter';
@@ -127,7 +127,14 @@ export class SolarCatalog {
     this.open = open;
   }
 
-  target(focus: CatalogFocus, bodies: CelestialBody[], days: number, aspect: number, reference: boolean) {
+  target(
+    focus: CatalogFocus,
+    bodies: CelestialBody[],
+    days: number,
+    aspect: number,
+    reference: boolean,
+    watchSun = false,
+  ) {
     const { group } = focus;
     const host = hostOf(group, bodies);
     if (!host) return null;
@@ -169,19 +176,21 @@ export class SolarCatalog {
       };
     }
     if (group === 3) return null;
+    const moon = typeof group === 'number';
+    const belt = moon ? undefined : beltMotion(days, reference, watchSun);
+    const scale = belt?.scale ?? 1;
     if (focus.system) {
       const system = group === 'kuiper' && systemFor(focus.name);
-      return system ? systemTarget(system, focus, host.pos, days, aspect) : null;
+      return system ? systemTarget(system, focus, host.pos, days, aspect, belt) : null;
     }
     const list = catalogEntries(group);
     const item = focus.name ? list.find((m) => m.name === focus.name) : null;
     if (focus.name && !item) return null;
     const center = host.pos.clone().add(centerOffset(group, days));
-    const moon = typeof group === 'number';
     const close = !!(item?.radiusKm && focus.closeUp);
     let span: number;
     if (close && item) {
-      center.add(catalogPosition(item, days));
+      center.add(catalogPosition(item, days, this.positions, belt));
       if (item.name === 'Pluto') center.addScaledVector(plutoPosition(999, days), 1 / KM_PER_UNIT);
       span = (item.radiusKm! / KM_PER_UNIT) * 12;
     } else {
@@ -189,7 +198,7 @@ export class SolarCatalog {
         // Frame both ends of eccentric orbits like Sedna's, whose far end
         // is over thirteen times farther from the Sun than its near end.
         const orbit = catalogOrbit(item, days);
-        center.addScaledVector(orbit.p, -orbit.eccentricity);
+        center.addScaledVector(orbit.p, -orbit.eccentricity * scale);
         span = orbit.axisKm / KM_PER_UNIT;
       } else if (item) span = (item.axisKm * (1 + item.eccentricity)) / KM_PER_UNIT;
       else if (moon)
@@ -197,7 +206,7 @@ export class SolarCatalog {
           (focus.wide ? Math.max(...list.map((e) => e.axisKm * (1 + e.eccentricity))) : moonSpan[group]) /
           KM_PER_UNIT;
       else span = aliases[group] * UNITS_PER_AU;
-      span *= moon ? 4.15 : 3.65;
+      span *= moon ? 4.15 : 3.65 * scale;
     }
     const view = new THREE.Vector3(-0.32, 0.58, 0.75).normalize();
     if (close) {
@@ -295,6 +304,7 @@ export class SolarCatalog {
     camera: THREE.PerspectiveCamera,
     range: number,
     settings: EngineSettings,
+    reference = false,
   ) {
     this.root.visible = true;
     const width = this.labels.clientWidth,
@@ -324,6 +334,7 @@ export class SolarCatalog {
           }
       }
     } else if (this.measurement || this.frame) this.clearMeasurement();
+    const belts = beltMotion(days, reference, settings.watchSun);
     if (focus?.system) {
       const system = systemFor(focus.name);
       const sun = hostOf('kuiper', bodies);
@@ -333,7 +344,7 @@ export class SolarCatalog {
           for (const layer of this.layers.values()) layer.points.visible = false;
           this.local = new TnoView(system, this.root, this.labels, this.open);
         }
-        this.local.update(bodies, sun, days, focus, camera, settings, width, height);
+        this.local.update(bodies, sun, days, focus, camera, settings, width, height, belts);
         return;
       }
     }
@@ -362,6 +373,9 @@ export class SolarCatalog {
       }
       const { points, list } = layer;
       const origin = moon ? host.group.position : host.pos;
+      const belt = moon ? undefined : belts;
+      const scale = belt?.scale ?? 1;
+      const phaseDay = belt?.phaseDay ?? days;
       if (moon) {
         // Do not let an enlarged disk obscure close-in satellites.
         if (selected || range < 3) {
@@ -370,6 +384,7 @@ export class SolarCatalog {
         }
       }
       points.position.copy(origin);
+      points.scale.setScalar(scale);
       points.visible = !focus?.closeUp && (!moon || distance > host.radius * 2) && !this.frame?.pair;
       points.material.uniforms.pixel.value = Math.min(devicePixelRatio, 2);
       points.material.uniforms.intensity.value = selected
@@ -382,17 +397,17 @@ export class SolarCatalog {
       // On very wide orbits the belts collapse to a handful of pixels.
       // Compensate for additive blending as their projected area shrinks.
       if (!moon) points.material.uniforms.intensity.value *= Math.min(1, (9000 / range) ** 2);
-      if (points.visible && (moon || Math.abs(layer.lastDay - days) > (group === 'main' ? 0.04 : 0.3))) {
+      if (points.visible && (moon || Math.abs(layer.lastDay - phaseDay) > (group === 'main' ? 0.04 : 0.3))) {
         const pos = points.geometry.getAttribute('position');
         for (let i = 0; i < list.length; i++) {
-          const p = catalogPosition(list[i], days, this.positions);
+          const p = catalogPosition(list[i], phaseDay, this.positions);
           pos.setXYZ(i, p.x, p.y, p.z);
         }
         pos.needsUpdate = true;
-        layer.lastDay = days;
+        layer.lastDay = phaseDay;
       }
 
-      const overview = group === 'kuiper' && !focus && range > 55 * UNITS_PER_AU;
+      const overview = group === 'kuiper' && !focus && range > 55 * UNITS_PER_AU * scale;
       if (
         !overview &&
         !selected &&
@@ -405,7 +420,7 @@ export class SolarCatalog {
         this.details(group, item, list, days);
       if (this.art && item) {
         const obj = this.art.group;
-        obj.position.copy(catalogPosition(item, days)).add(origin);
+        catalogPosition(item, days, obj.position, belt).add(origin);
         if (item.name === 'Pluto') obj.position.addScaledVector(plutoPosition(999, days), 1 / KM_PER_UNIT);
         // Approximate synchronous orientation for large regular satellites.
         if (moon && item.periodDays < 40) {
@@ -444,6 +459,7 @@ export class SolarCatalog {
         if (line) {
           const pair = this.frame?.pair === entry ? this.frame : undefined;
           line.position.copy(pair?.center ?? origin);
+          if (!moon) line.scale.setScalar(scale);
           line.visible = settings.showOrbits && !focus?.closeUp;
           if (line.visible && moon) {
             const state = moonState(group, entry, days);
@@ -462,7 +478,7 @@ export class SolarCatalog {
         }
         button.hidden = true;
         if (!settings.showLabels || focus?.closeUp || (overview && entry.name !== 'Pluto')) continue;
-        const p = catalogPosition(entry, days, this.positions).add(origin).project(camera);
+        const p = catalogPosition(entry, days, this.positions, belt).add(origin).project(camera);
         const markerX = ((p.x + 1) * width) / 2;
         let y = ((1 - p.y) * height) / 2 + 18;
         // Nudge the overview label past the side controls without moving

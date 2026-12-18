@@ -207,6 +207,13 @@ test('dated catalog views retain the camera target, filtered layers and speed', 
   assert.deepEqual(await readSharedSnapshot(link(saved)), saved);
   const future = { ...saved, simTime: 4.9e12, settings: { ...saved.settings, timeScale: 913125 } };
   assert.deepEqual(await readSharedSnapshot(link(future)), future);
+  const deep = {
+    ...future,
+    simTime: 4e10,
+    settings: { ...future.settings, timeScale: 91312500000, watchSun: true },
+  };
+  assert.deepEqual(await readSharedSnapshot(link(deep)), deep);
+  await assert.rejects(readSharedSnapshot(link({ ...deep, reference: false })));
   const moon = captureSnapshot({
     ...state,
     catalog: { group: 'kuiper', name: 'Pluto', system: true, satellite: 'Hydra', wide: true, closeUp: true },

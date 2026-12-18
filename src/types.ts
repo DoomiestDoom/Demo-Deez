@@ -84,6 +84,7 @@ export interface EngineSettings {
   bodyClass: BodyClass;
   gravityG: number;
   timeScale: number;
+  watchSun: boolean;
   paused: boolean;
   collisionMode: CollisionMode;
   reverse: boolean;
@@ -109,6 +110,7 @@ export const defaults: EngineSettings = {
   bodyClass: 'planet',
   gravityG: 1,
   timeScale: 1,
+  watchSun: false,
   paused: false,
   reverse: false,
   collisionMode: 'merge',

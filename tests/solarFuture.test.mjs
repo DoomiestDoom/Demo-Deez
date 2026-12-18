@@ -4,8 +4,29 @@ import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { MAX_DAY, PlanetCalendar, isoDay } from '../src/engine/calendar.ts';
 import { alignSolarFrame } from '../src/engine/solarCenter.ts';
-import { solarBodies, KM_PER_UNIT, SPEED_KMS, DAYS_PER_UNIT } from '../src/engine/solar.ts';
+import {
+  solarBodies,
+  BASE_G,
+  KM_PER_UNIT,
+  SPEED_KMS,
+  DAYS_PER_UNIT,
+  SUN_MASS,
+  UNITS_PER_AU,
+} from '../src/engine/solar.ts';
 import { FUTURE_ANCHOR_END, futureModel, futureState, setFuture } from '../src/engine/solarFuture.ts';
+import {
+  ageDay,
+  advanceSun,
+  solarEnd,
+  DAYS_PER_GYR,
+  isEngulfed,
+  solarAge,
+  solarHistory,
+  solarSample,
+  WATCH_SECONDS,
+} from '../src/engine/liveSun.ts';
+import { solarAU } from '../src/engine/stellarEvolution.ts';
+import { windOrbit } from '../src/engine/windOrbit.ts';
 
 const bodies = () => solarBodies().map((b) => ({ ...b, acc: new Vector3() }));
 const calendar = new PlanetCalendar(readFileSync(new URL('../src/engine/planetEpochs.bin', import.meta.url)));
@@ -91,18 +112,29 @@ test('position and velocity remain continuous at the clock, blend, record and Ke
 });
 
 test('far jumps keep a bound Earth-Moon pair and Sun reflex, independent of request order', () => {
-  const system = bodies(),
-    mass = system.reduce((a, b) => a + b.mass, 0);
+  const system = bodies();
   const saved = futureState(3, MAX_DAY + 12345);
-  for (const day of [365.25e9, Number.MAX_SAFE_INTEGER, 1e7, 365.25e11]) {
+  for (const day of [
+    365.25e9,
+    Number.MAX_SAFE_INTEGER,
+    1e7,
+    ageDay(11.6),
+    ageDay(solarHistory.peak.age),
+    365.25e11,
+  ]) {
     setFuture(system, day);
     assert.match(futureModel(day), /Kepler/);
+    const sun = solarSample(day);
+    assert.equal(system[0].mass, SUN_MASS * sun.mass);
+    const active = system.filter((b) => !isEngulfed(b.solarIndex, day));
+    const mass = active.reduce((a, b) => a + b.mass, 0);
     const distance = system[3].pos.distanceTo(system[9].pos) * KM_PER_UNIT;
     assert.ok(distance > 330000 && distance < 450000);
     const center = new Vector3(),
       speed = new Vector3();
-    for (const b of system) {
-      assert.ok(Number.isFinite(b.acc.length()) && b.pos.length() < 660);
+    for (const b of active) {
+      // Neptune expands from ~30 to ~55 AU around the remnant.
+      assert.ok(Number.isFinite(b.acc.length()) && b.pos.length() < 660 / sun.mass);
       center.addScaledVector(b.pos, b.mass / mass);
       speed.addScaledVector(b.vel, b.mass / mass);
     }
@@ -113,4 +145,128 @@ test('far jumps keep a bound Earth-Moon pair and Sun reflex, independent of requ
   assert.throws(() => futureState(11, MAX_DAY + 1));
   assert.throws(() => futureState(3, Infinity));
   assert.throws(() => setFuture([], MAX_DAY + 1));
+});
+
+test('wind phase integrates squared total mass across knots and the fixed remnant', () => {
+  // M(t) = 2^(-t/100), with 0.25 solar masses in the companion.
+  const points = [0, 100, 200].map((t) => ({ age: t / DAYS_PER_GYR, mass: 2 ** (-t / 100) }));
+  const period = 7;
+  const phase = windOrbit({ points }, points[0], 0.25, period);
+  const k = -Math.LN2 / 100;
+  for (const day of [0, 34, 99.99, 100, 100.01, 199, 200, 1000, 80]) {
+    const t = Math.min(day, 200);
+    const integrated =
+      (Math.expm1(2 * k * t) / (2 * k) +
+        (0.5 * Math.expm1(k * t)) / k +
+        0.25 ** 2 * t +
+        (day - t) * 0.5 ** 2) /
+      1.25 ** 2;
+    const { scale, phaseDays } = phase(day);
+    assert.ok(Math.abs(scale - 1.25 / (2 ** (-t / 100) + 0.25)) < 1e-12);
+    assert.ok(Math.abs(phaseDays - (integrated % period)) < 1e-11);
+  }
+  const backwards = windOrbit({ points }, points[1], 0.25, period);
+  assert.equal(backwards(0).phaseDays, 0);
+  assert.ok(Math.abs(backwards(-100).scale - 0.75 / 1.25) < 1e-12);
+});
+
+test('the white dwarf slows and widens planetary orbits, with gravity from the surviving masses', () => {
+  const system = bodies();
+  const day = ageDay(14);
+  setFuture(system, day);
+  assert.equal(solarSample(day).stage, 'White dwarf');
+  const sun = system[0],
+    earth = system[3];
+  const radius = earth.pos.distanceTo(sun.pos) / UNITS_PER_AU;
+  const speed = earth.vel.distanceTo(sun.vel) * SPEED_KMS;
+  assert.ok(radius > 1.78 && radius < 1.9);
+  assert.ok(speed > 15 && speed < 17);
+  const expected = new Vector3();
+  for (const b of system.slice(3)) {
+    const r = b.pos.clone().sub(sun.pos);
+    expected.addScaledVector(r, (BASE_G * b.mass) / r.length() ** 3);
+  }
+  assert.ok(sun.acc.distanceTo(expected) < 1e-15);
+  for (const epoch of [ageDay(11.66768), day]) {
+    const { vel } = futureState(5, epoch);
+    const difference = futureState(5, epoch + 0.25).pos.sub(futureState(5, epoch - 0.25).pos);
+    assert.ok(difference.multiplyScalar(DAYS_PER_UNIT / 0.5).distanceTo(vel) * SPEED_KMS < 1e-5);
+  }
+});
+
+test('Watch reaches perihelion at contact, losses persist through contraction and rewind restores planets', () => {
+  const system = bodies();
+  for (const i of [1, 2]) {
+    const contact = ageDay(solarHistory.planets[i - 1].engulfed);
+    assert.equal(solarAge(contact), solarHistory.planets[i - 1].engulfed);
+    const before = contact - 1;
+    assert.equal(isEngulfed(i, before), false);
+    const normal = futureState(i, before);
+    setFuture(system, before, true);
+    const r = system[i].pos.clone().sub(system[0].pos);
+    const v = system[i].vel.clone().sub(system[0].vel);
+    const surface = solarSample(before).radius * solarAU * UNITS_PER_AU;
+    assert.ok(Math.abs(r.length() / surface - 1) < 0.005);
+    assert.ok(Math.abs(r.normalize().dot(v.normalize())) < 1e-6);
+    assert.deepEqual(futureState(i, before), normal);
+    for (const day of [contact, ageDay(15)]) {
+      assert.equal(isEngulfed(i, day), true);
+      setFuture(system, day);
+      assert.deepEqual(system[i].pos, system[0].pos);
+      assert.equal(system[i].acc.length(), 0);
+    }
+    setFuture(system, FUTURE_ANCHOR_END);
+    assert.equal(system[0].mass, SUN_MASS);
+    assert.ok(system[i].acc.length() > 0);
+  }
+});
+
+test('Watch keeps advancing through the rapid wind and slows down around the remnant', () => {
+  const { timeline } = solarHistory;
+  const start = timeline.position(6);
+  const end = timeline.position(14);
+  const frame = 1 / (60 * WATCH_SECONDS);
+  const earth = (u) => {
+    const day = ageDay(timeline.ageAt(u));
+    const body = (i) => futureState(i, day, undefined, undefined, true).pos;
+    return body(3).sub(body(0));
+  };
+  let previous = earth(start);
+  const pole = previous
+    .clone()
+    .cross(earth(start + frame))
+    .normalize();
+  for (let u = start + frame; u <= end; u += frame) {
+    const next = earth(u);
+    const angle = previous.angleTo(next);
+    assert.ok(angle > 0.003 && angle < 0.013);
+    assert.ok(previous.cross(next).dot(pole) > 0);
+    previous = next;
+  }
+  const initial = earth(start).angleTo(earth(start + frame));
+  const final = earth(end).angleTo(earth(end + frame));
+  assert.ok(Math.abs(final / initial - solarSample(ageDay(14)).mass ** 2) < 0.02);
+});
+
+test('adaptive solar playback visits both contacts in order, ends on the remnant and can seek back', () => {
+  let day = 0;
+  const counts = [];
+  let nearPeak = 0;
+  const stages = new Set();
+  for (let frame = 0; frame < 1500 && day < solarEnd; frame++) {
+    const next = advanceSun(day, 0.1);
+    assert.ok(next > day);
+    stages.add(solarSample(next).stage);
+    if (solarSample(next).radius > 0.9 * solarHistory.peak.radius) nearPeak++;
+    const n = solarBodies().filter((b) => !isEngulfed(b.solarIndex, next)).length;
+    if (n !== counts.at(-1)) counts.push(n);
+    day = next;
+  }
+  assert.equal(day, solarEnd);
+  assert.ok(nearPeak >= 10);
+  assert.deepEqual(counts, [10, 9, 8]);
+  assert.ok(stages.has('Red giant') && stages.has('White dwarf'));
+  assert.equal(advanceSun(day, 60), solarEnd);
+  assert.equal(advanceSun(0, 60), advanceSun(0, 0.12));
+  assert.equal(isEngulfed(1, 0), false);
 });

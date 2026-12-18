@@ -3,7 +3,7 @@ import { AU_KM, SOLAR_DATA, SOLAR_EPOCH } from './solarData.ts';
 
 export const BASE_G = 28;
 export const UNITS_PER_AU = 20;
-const SUN_MASS = 460;
+export const SUN_MASS = 460;
 const SECONDS_PER_DAY = 86400;
 const KM_PER_UNIT = AU_KM / UNITS_PER_AU;
 // Equate GM in scene units to JPL's solar GM in km³/s². Every planet uses

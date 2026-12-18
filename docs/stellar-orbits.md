@@ -31,4 +31,10 @@ For bolometric luminosity L in solar units and a in AU, orbit-mean irradiation r
 
 The timeline blends elapsed time with changes in log luminosity, radius and mass so even short phases can be visited. The marker on the selected face-on ellipse follows Kepler’s equation on a separate demonstration clock. One reference revolution takes nine seconds of playback and winds lengthen that period by the factor above. The other ellipses show relative sizes, with their apsides aligned for comparison. The dashed line is the selected orbit at the reference age. Very small disks and planet markers are enlarged. The star portrait uses compressed radius scaling and temperature-dependent colors. It is an illustration.
 
-The regular calendar, sandbox and mutual-gravity integrations remain independent. The preview leaves the calendar and camera in place. It does not extrapolate exact planetary phases over billions of years.
+## Evolution on the simulation clock
+
+[Satellite and planet motion in the Solar System](solarFuture.md) uses the last JPL anchor. Visits to eligible single-star systems switch to their dated tracks after 2149. We require a usable stellar mass, a compatible age of at most 13.8 Gyr and a track that passes the surface-property checks above. Multiple systems and mutual-gravity runs stay on their original orbit models. The comparison view leaves the clock alone unless the user chooses **View in simulation**.
+
+The [wind integrator](../src/engine/windOrbit.ts) accumulates the reference-orbit time integral of `1 / f²`. Inside a stellar segment, mass varies exponentially between consecutive samples in elapsed time. Expanding the square of the total mass gives a constant plus two exponentials. Their exact integrals use `expm1` for small changes. Cached phases at the segment boundaries let the user seek in either direction. Using elapsed time divided by the final period would introduce spurious phase jumps. The last stellar state is held fixed beyond the available track, with surviving planets continuing at their final periods.
+
+The visible disks can be enlarged, and the stellar light is color-tinted with compressed brightness. Neither affects the physical radius used for contact. The simulation illustrates a possible future. Long-term phases, tides and the loss of individual planets remain uncertain.

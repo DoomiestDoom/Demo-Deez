@@ -355,6 +355,34 @@ test(
     await activate('Go to date');
     await page.getByText('Kepler estimate', { exact: true }).waitFor();
     assert.equal(await page.locator('.date-button span').textContent(), '01 Jan 1000000');
+    // Exercise both the regular date jump and the watch speed in the real
+    // solar scene. The two planet losses persist through the contraction.
+    await activate('Simulation date');
+    await page.locator('input[name=year]').fill('8000000000');
+    await activate('Go to date');
+    const solarStage = page.locator('.sun-readout strong');
+    await solarStage.filter({ hasText: 'White dwarf' }).waitFor();
+    await page.getByText('Mercury and Venus engulfed', { exact: true }).waitFor();
+    await activate('Playback speed');
+    await activate('Watch Sun evolve');
+    await activate('Peak solar radius');
+    await solarStage.filter({ hasText: 'Thermal pulses' }).waitFor();
+    await button('Play').waitFor();
+    await page.getByText('1.254 AU', { exact: true }).waitFor();
+    await activate('Red giant');
+    await solarStage.filter({ hasText: 'Red giant' }).waitFor();
+    assert.equal(
+      await page
+        .locator('.sun-note')
+        .getByText(/engulfed/)
+        .count(),
+      0,
+    );
+    await activate('Rewind one checkpoint');
+    await page.getByText('Mercury and Venus engulfed', { exact: true }).waitFor();
+    await activate('Now');
+    await count(10);
+    await activate('Pause');
     await activate('Solar System');
     await page.locator('.scenes .choice').filter({ hasText: 'Orbit Challenge' }).press('Enter');
     await count(1);

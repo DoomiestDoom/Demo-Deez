@@ -423,7 +423,9 @@ export function makeStar(host: Pick<Host, 'name' | 'spectral' | 'temperature' | 
   const spectral = host.spectral?.trim().charAt(0).toUpperCase() ?? '';
   const anchor = [30000, 13000, 8600, 6800, 5600, 4500, 3100]['OBAFGKM'.indexOf(spectral)];
   const t = host.temperature ?? (spectral && anchor ? anchor : 6200);
-  return body({ star: true, seed: seed(host.name), ...stellarPalette(t, host.radius ?? 1) });
+  const radius = host.radius ?? 1;
+  const art = body({ star: true, seed: seed(host.name), ...stellarPalette(t, radius) });
+  return { ...art, resetSurface: () => art.setSurface(t, radius, false) };
 }
 
 function stellarPalette(t: number, radius: number) {

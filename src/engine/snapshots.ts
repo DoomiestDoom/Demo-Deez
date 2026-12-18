@@ -1,6 +1,7 @@
 import type { CatalogFocus, BodyClass, EngineSettings, ScenePresetId } from '../types.ts';
-import { LAST_DAY, MIN_DAY, ONE_YEAR, REAL_TIME, YEAR_RATES } from './calendar.ts';
+import { LAST_DAY, MIN_DAY, ONE_YEAR, REAL_TIME, DEEP_RATES } from './calendar.ts';
 import { DAYS_PER_UNIT } from './solar.ts';
+import { isEngulfed, solarEnd } from './liveSun.ts';
 
 type Point = [number, number, number];
 type Vector = { x: number; y: number; z: number };
@@ -63,6 +64,7 @@ export function captureSnapshot(state: LiveState): Snapshot {
     catalog: state.catalog && { name: undefined, wide: undefined, closeUp: undefined, ...state.catalog },
     settings: {
       ...state.settings,
+      watchSun: state.settings.watchSun ?? false,
       trueSize: state.settings.trueSize ?? false,
       mainBelt: state.settings.mainBelt ?? true,
       kuiperBelt: state.settings.kuiperBelt ?? true,
@@ -179,7 +181,8 @@ function parseSettings(value: unknown): EngineSettings {
     tool: choice(s.tool, ['launch', 'orbit', 'focus', 'well', 'belt', 'nova']),
     bodyClass: choice(s.bodyClass, classes),
     gravityG: scalar(s.gravityG, 0, 3),
-    timeScale: scalar(s.timeScale, REAL_TIME, ONE_YEAR * Math.max(...YEAR_RATES)),
+    timeScale: scalar(s.timeScale, REAL_TIME, ONE_YEAR * Math.max(...DEEP_RATES)),
+    watchSun: s.watchSun === undefined ? false : flag(s.watchSun),
     paused: flag(s.paused),
     collisionMode: choice(s.collisionMode, ['merge', 'shatter', 'bounce']),
     showTrails: flag(s.showTrails),
@@ -256,8 +259,10 @@ function parseSnapshot(value: unknown): Snapshot {
   );
   if (reference) {
     check(settings.gravityG === 1 && bodies.length === 10);
+    if (settings.watchSun) check(simTime >= 0 && simTime <= solarEnd / DAYS_PER_UNIT);
     check(bodies.every((b, i) => b.solarIndex === i));
-  } else check(settings.timeScale <= 5 && (preset === 'solar' || settings.timeScale >= 0.1));
+  } else
+    check(!settings.watchSun && settings.timeScale <= 5 && (preset === 'solar' || settings.timeScale >= 0.1));
   let catalog: CatalogFocus | undefined;
   if (s.catalog !== undefined && preset === 'solar') {
     check(selectedBodyId === null);
@@ -310,6 +315,12 @@ export interface SaveEntry {
 const storageKey = 'orbita:save:';
 const maxBytes = 256 * 1024;
 
+function bodyCount(snapshot: Snapshot) {
+  if (!snapshot.reference) return snapshot.bodies.length;
+  const day = snapshot.simTime * DAYS_PER_UNIT;
+  return snapshot.bodies.filter((b) => !isEngulfed(b.solarIndex!, day)).length;
+}
+
 function readSave(id: string) {
   const raw = localStorage.getItem(storageKey + id);
   check(raw && raw.length <= maxBytes);
@@ -317,7 +328,7 @@ function readSave(id: string) {
   const name = label(entry.name, 64);
   const savedAt = integer(entry.savedAt, 0, 8.64e15);
   const snapshot = parseSnapshot(entry.snapshot);
-  return { entry: { id, name, savedAt, preset: snapshot.preset, bodies: snapshot.bodies.length }, snapshot };
+  return { entry: { id, name, savedAt, preset: snapshot.preset, bodies: bodyCount(snapshot) }, snapshot };
 }
 
 export function listSaves(): SaveEntry[] {
@@ -348,7 +359,7 @@ export function saveSnapshot(name: string, state: Snapshot): SaveEntry {
   } catch {
     throw new Error('Browser storage is full or disabled. You can still share a link.');
   }
-  return { id, name, savedAt, preset: snapshot.preset, bodies: snapshot.bodies.length };
+  return { id, name, savedAt, preset: snapshot.preset, bodies: bodyCount(snapshot) };
 }
 
 export function loadSnapshot(id: string): Snapshot {

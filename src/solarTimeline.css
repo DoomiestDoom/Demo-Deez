@@ -1,0 +1,235 @@
+.app .ev-legend .ev-live,
+.app .solar-watch {
+  color: var(--amber);
+}
+.app .solar-watch {
+  font-size: 13px;
+  gap: 8px;
+  justify-content: center;
+}
+.solar-watch svg {
+  width: 16px;
+  height: 16px;
+}
+.calendar .solar-watch {
+  margin: 10px auto 0;
+  width: 100%;
+}
+.hud .speeds:has(.solar-watch) {
+  width: 206px;
+}
+.sun-time {
+  position: absolute;
+  bottom: calc(max(25px, env(safe-area-inset-bottom)) + 76px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(556px, calc(100% - 2 * var(--edge) - 112px));
+  padding: 12px 16px 11px;
+  border-color: #ffbf802d;
+  font-size: 12px;
+  color: #d5deef;
+}
+.sun-time.quiet {
+  bottom: max(25px, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.sun-time.quiet :is(.sun-progress, .sun-stops) {
+  display: none;
+}
+.sun-time.quiet .sun-note {
+  margin-top: 7px;
+}
+.sun-time :is(.sun-readout, .sun-note, .sun-stops) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.sun-readout {
+  font: 500 12px var(--mono);
+}
+.sun-readout strong,
+.sun-stops button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.sun-readout strong {
+  font:
+    700 14px 'Plus Jakarta Sans Variable',
+    sans-serif;
+  color: var(--amber);
+}
+.sun-readout strong svg {
+  width: 16px;
+  height: 16px;
+}
+.sun-progress {
+  position: relative;
+  height: 26px;
+  display: flex;
+  align-items: center;
+}
+.sun-progress input[type='range'] {
+  margin: 0;
+  width: 100%;
+  padding: 0;
+  height: 100%;
+  background: transparent;
+  cursor: pointer;
+  accent-color: var(--amber);
+  touch-action: none;
+}
+.sun-progress i {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 6px;
+  background: #fff9;
+  transform: translate(-1px, -50%);
+  pointer-events: none;
+}
+.sun-stops button {
+  height: 31px;
+  padding: 0 6px;
+  border-radius: 7px;
+  color: #e7ecf4;
+  font-weight: 600;
+}
+.sun-stops button svg {
+  width: 12px;
+  height: 12px;
+  fill: var(--amber);
+  color: var(--amber);
+}
+.sun-stops button:last-child {
+  color: var(--amber);
+}
+.sun-stops button:last-child svg {
+  fill: none;
+  width: 14px;
+  height: 14px;
+}
+.sun-stops button:is(:hover, :focus-visible) {
+  background: #ffbb731f;
+  color: var(--amber);
+}
+.sun-note {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #b7c1d1;
+}
+.sun-note span:last-child {
+  color: #89d9fa;
+}
+@media (max-width: 720px) {
+  .sun-time {
+    width: calc(100% - 2 * var(--edge));
+    padding: 10px 12px;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 64px);
+  }
+  .hud .speeds:has(.solar-watch) {
+    left: auto;
+    right: var(--edge);
+  }
+}
+@media (max-width: 530px) {
+  .sun-readout {
+    font-size: 10px;
+  }
+  .sun-readout strong {
+    font-size: 12px;
+  }
+  .sun-temperature,
+  .sun-readout strong svg,
+  .sun-stops button:last-child svg {
+    display: none;
+  }
+  .sun-stops button {
+    font-size: 11px;
+    padding: 0;
+    gap: 2px;
+  }
+  .sun-stops button svg {
+    width: 9px;
+  }
+  .sun-note {
+    font-size: 10px;
+    line-height: 1.45;
+  }
+  .sun-note span:last-child {
+    text-align: right;
+  }
+}
+@media (max-width: 385px) {
+  .sun-time {
+    padding: 8px;
+  }
+  .sun-stops button {
+    font-size: 10px;
+  }
+  .sun-readout strong {
+    font-size: 11px;
+  }
+  .sun-stops button svg {
+    display: none;
+  }
+  .sun-note {
+    font-size: 9px;
+  }
+}
+@media (max-height: 580px) {
+  .sun-time {
+    padding: 6px 10px;
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + 53px);
+    width: min(520px, calc(100% - 145px));
+  }
+  .sun-progress {
+    height: 18px;
+  }
+  .sun-stops button {
+    height: 23px;
+    font-size: 11px;
+  }
+  .sun-note {
+    margin-top: 2px;
+    font-size: 10px;
+  }
+  .sun-readout,
+  .sun-readout strong {
+    font-size: 11px;
+  }
+}
+@media (max-height: 470px) {
+  .sun-time:not(.quiet) .sun-note {
+    display: none;
+  }
+  .sun-time:not(.quiet) .sun-progress {
+    height: 16px;
+  }
+}
+@media (max-width: 565px) {
+  .sun-time:not(.quiet) {
+    bottom: calc(max(13px, env(safe-area-inset-bottom)) + 118px);
+  }
+  .sun-time + .hud .zoom {
+    bottom: calc(max(13px, env(safe-area-inset-bottom)) + 238px);
+  }
+}
+@media (max-width: 565px) and (max-height: 650px) {
+  .sun-time:not(.quiet) {
+    width: calc(100% - 2 * var(--edge));
+  }
+  .sun-time + .hud .zoom {
+    bottom: calc(max(13px, env(safe-area-inset-bottom)) + 218px);
+  }
+  .sun-time + .hud .zoom .icon {
+    height: 26px;
+  }
+}
+@media (min-width: 566px) and (max-height: 580px) {
+  .sun-time:not(.quiet) {
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + 69px);
+  }
+}

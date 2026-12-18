@@ -12,8 +12,8 @@ import {
   TnoIndex,
   type CompanionEntry,
 } from './TnoPanel';
-import { systemFor, catalogPosition } from './engine/tnoSystems';
-import { catalogEntries, catalogTitle } from './engine/catalog';
+import { systemFor, beltMotion, catalogOrbit, catalogPosition } from './engine/tnoSystems';
+import { catalogEntries, catalogTitle, type CatalogEntry } from './engine/catalog';
 import { DAYS_PER_UNIT, KM_PER_UNIT, solarDate } from './engine/solar';
 import { MAX_DAY, ONE_YEAR } from './engine/calendar';
 import { nextCrossing } from './engine/solarCenter';
@@ -22,6 +22,8 @@ import type { CatalogFocus, CatalogGroup, CenterStats, SunStats } from './types'
 import './catalog.css';
 
 interface CatalogProps {
+  reference?: boolean;
+  watchSun?: boolean;
   focus: CatalogFocus | null;
   initialCompanion?: CompanionEntry;
   select: (focus: CatalogFocus | null) => void;
@@ -107,7 +109,13 @@ function CatalogIndex({ hosts, select, browse }: CatalogProps & { browse: () => 
   );
 }
 
-function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: CatalogFocus }) {
+function CatalogGroupView({
+  focus,
+  select,
+  days,
+  reference = false,
+  watchSun = false,
+}: CatalogProps & { focus: CatalogFocus }) {
   const { group, name, wide, closeUp } = focus;
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(pageSize);
@@ -116,6 +124,10 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
   const entries = catalogEntries(group);
   const title = catalogTitle(group);
   const moons = typeof group === 'number';
+  const belt = moons ? undefined : beltMotion(days, reference, watchSun);
+  const scale = belt?.scale ?? 1;
+  const orbit = (item: CatalogEntry) => (belt ? catalogOrbit(item, days) : item);
+  const orbitPeriod = (item: CatalogEntry) => period(orbit(item).periodDays * scale ** 2);
   const entry = name && entries.find((item) => item.name === name);
   const matches = useMemo(() => {
     const term = searchKey(query);
@@ -135,7 +147,7 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
   if (entry) {
     const host = moons ? SOLAR_DATA[group].name : 'Sun';
     const system = group === 'kuiper' ? systemFor(entry.name) : undefined;
-    const distance = catalogPosition(entry, days).length() * KM_PER_UNIT;
+    const distance = catalogPosition(entry, days, undefined, belt).length() * KM_PER_UNIT;
     const length = (km: number) => (moons ? number.format(km) + ' km' : number.format(km / AU_KM) + ' AU');
     return (
       <>
@@ -177,15 +189,15 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
           </div>
           <div>
             <dt>Orbit period</dt>
-            <dd>{period(entry.periodDays)}</dd>
+            <dd>{orbitPeriod(entry)}</dd>
           </div>
           <div>
             <dt>Semimajor axis</dt>
-            <dd>{length(entry.axisKm)}</dd>
+            <dd>{length(orbit(entry).axisKm * scale)}</dd>
           </div>
           <div>
             <dt>Eccentricity</dt>
-            <dd>{entry.eccentricity.toFixed(4)}</dd>
+            <dd>{orbit(entry).eccentricity.toFixed(4)}</dd>
           </div>
           <div>
             <dt>Direction</dt>
@@ -208,15 +220,18 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
           <p className="note">No radius is listed. A marker shows the estimated position.</p>
         )}
         <p className="note">
-          {days > MAX_DAY && (entry.name === 'Pluto' || (entry.moonId && hasMajorOrbit(entry.moonId)))
-            ? 'Approximate orbit beyond the 1850–2149 fit. Elements describe the 2026 orbit.'
-            : entry.name === 'Pluto'
-              ? 'JPL DE440 system position for 1850–2149. The ellipse shows the 2026 orbit. New Horizons mosaic with illustrative color and polar fill.'
-              : entry.moonId && hasMajorOrbit(entry.moonId)
-                ? 'Position from a JPL satellite ephemeris fit for 1850–2149. Elements describe the 2026 orbit.'
-                : entry.source === 'Estimated orbit'
-                  ? 'This orbit uses estimated elements. The position is approximate.'
-                  : 'Orbit estimated from ' + entry.source + ' using fixed Keplerian elements.'}
+          {belt
+            ? 'Estimated orbit with solar mass loss.' +
+              (watchSun ? ' Orbital motion is slowed for viewing.' : '')
+            : days > MAX_DAY && (entry.name === 'Pluto' || (entry.moonId && hasMajorOrbit(entry.moonId)))
+              ? 'Approximate orbit beyond the 1850–2149 fit. Elements describe the 2026 orbit.'
+              : entry.name === 'Pluto'
+                ? 'JPL DE440 system position for 1850–2149. The ellipse shows the 2026 orbit. New Horizons mosaic with illustrative color and polar fill.'
+                : entry.moonId && hasMajorOrbit(entry.moonId)
+                  ? 'Position from a JPL satellite ephemeris fit for 1850–2149. Elements describe the 2026 orbit.'
+                  : entry.source === 'Estimated orbit'
+                    ? 'This orbit uses estimated elements. The position is approximate.'
+                    : 'Orbit estimated from ' + entry.source + ' using fixed Keplerian elements.'}
           {entry.name !== 'Pluto' && entry.radiusKm && ' Surface detail is illustrative.'}
         </p>
       </>
@@ -280,7 +295,7 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
           }}
         >
           <span className="catalog-name">{item.name}</span>
-          <span className="catalog-stat">{period(item.periodDays)}</span>
+          <span className="catalog-stat">{orbitPeriod(item)}</span>
           <ChevronRight />
         </button>
       ))}

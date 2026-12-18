@@ -46,6 +46,8 @@ import { scenes, tools, Panel, Library, Lab, ViewOptions, Help, Inspector, Build
 import { CatalogPanel } from './CatalogPanel';
 import { MilkyWay, GalaxyIcon } from './MilkyWay';
 import { SolarDate } from './SolarDate';
+import { SolarTimeline } from './SolarTimeline';
+import { ageDay, DAYS_PER_GYR, solarEnd } from './engine/liveSun';
 import { useIdleControls } from './useIdleControls';
 import { useScreensaver } from './useScreensaver';
 import { ScreensaverControls } from './ScreensaverControls';
@@ -60,6 +62,7 @@ import {
   solarClock,
   todayTDB,
   YEAR_RATES,
+  DEEP_RATES,
   yearRateLabel,
   MAX_DAY,
 } from './engine/calendar';
@@ -73,7 +76,7 @@ const offline = location.protocol === 'file:';
 const fullscreenWindow = window.matchMedia('(display-mode: fullscreen)');
 const regularSpeeds = [0.1, 0.25, 0.5, 1, 2, 3, 5];
 const solarSpeeds = [REAL_TIME, ONE_HOUR, ...regularSpeeds];
-const allSpeeds = [...solarSpeeds, ...YEAR_RATES.map((y) => y * ONE_YEAR)];
+const allSpeeds = [...solarSpeeds, ...[...YEAR_RATES, ...DEEP_RATES].map((y) => y * ONE_YEAR)];
 function speedLabel(speed: number) {
   if (speed === REAL_TIME) return 'Real time';
   if (speed === ONE_HOUR) return '1 h/s';
@@ -180,7 +183,10 @@ export default function App() {
         (stats?.solarView?.focus?.name || stats?.solarView?.focus?.center)
       ));
   const stepTour = useCallback((direction: -1 | 1) => engine.current?.stepTour(direction), []);
-  const tour = useScreensaver(!stats || error || hide || browsing, stepTour);
+  const tour = useScreensaver(
+    !stats || error || hide || browsing || (settings.watchSun && !settings.paused && !galaxy),
+    stepTour,
+  );
   const idle = useIdleControls(!stats || error || hide || browsing || tour.active);
   const timer = useRef(0);
   const event = useRef(0);
@@ -304,7 +310,14 @@ export default function App() {
       setMenu(menu === 'builder' && settings.tool === id ? null : 'builder');
     else close();
   };
-  const pause = () => change({ paused: !settings.paused });
+  const watch = () => {
+    simulation?.watchSun();
+    close();
+  };
+  const pause = () => {
+    if (settings.watchSun && settings.paused && days >= solarEnd - 1) watch();
+    else change({ paused: !settings.paused });
+  };
   const setSpeed = (timeScale: number) => {
     change({ timeScale, paused: false });
     close();
@@ -412,9 +425,10 @@ export default function App() {
   ]);
 
   const speeds = preset === 'solar' ? (stats?.solarView?.reference ? allSpeeds : solarSpeeds) : regularSpeeds;
-  const speedIdx = speeds.indexOf(settings.timeScale);
+  const speedIdx = settings.watchSun ? speeds.length : speeds.indexOf(settings.timeScale);
   const simTime = stats?.simTime ?? todayTDB() / DAYS_PER_UNIT;
   const days = simTime * DAYS_PER_UNIT;
+  const stellar = stats?.solarView?.reference && (settings.watchSun || days >= DAYS_PER_GYR / 100);
   async function installApp() {
     if (!install) return;
     try {
@@ -471,6 +485,18 @@ export default function App() {
           keepVisible={(value) => setMenu(value ? 'galaxy' : null)}
         />
       )}
+      {stellar &&
+        simulation &&
+        !galaxy &&
+        !menu &&
+        !hide &&
+        !tour.active &&
+        !finding &&
+        !evolution &&
+        !stats?.selected &&
+        tool.id === 'focus' && (
+          <SolarTimeline engine={simulation} days={days} watch={settings.watchSun} idle={idle} />
+        )}
       <div className="hud" hidden={hide || error || !!galaxy} inert={idle || tour.active}>
         <header>
           <div className="identity">
@@ -666,7 +692,9 @@ export default function App() {
         <footer>
           <div className="readings">
             {days > MAX_DAY && stats?.solarView?.reference ? (
-              <span className="future-model">{futureModel(days)}</span>
+              <span className="future-model">
+                {stellar ? (settings.watchSun ? 'Illustrative phase' : 'Stellar model') : futureModel(days)}
+              </span>
             ) : (
               <span title="Bodies integrated under mutual gravity. Catalog orbits are displayed separately.">
                 <Orbit />
@@ -724,7 +752,7 @@ export default function App() {
             <IconButton
               position="above"
               label="Faster"
-              disabled={speedIdx === speeds.length - 1}
+              disabled={speedIdx >= speeds.length - 1}
               click={() => setSpeed(speeds[Math.min(speeds.length - 1, speedIdx + 1)])}
             >
               <FastForward />
@@ -736,7 +764,7 @@ export default function App() {
               aria-expanded={menu === 'speed'}
               onClick={() => toggle('speed')}
             >
-              {speedLabel(settings.timeScale)}
+              {settings.watchSun ? 'Evolution' : speedLabel(settings.timeScale)}
               <ChevronDown />
             </button>
           </nav>
@@ -816,6 +844,8 @@ export default function App() {
           <CatalogPanel
             key={companion ? companion.host + '/' + companion.moon.name : 'catalog'}
             initialCompanion={companion}
+            reference={stats.solarView.reference}
+            watchSun={settings.watchSun}
             focus={stats.solarView.focus}
             select={(focus) => simulation.showCatalog(focus)}
             close={close}
@@ -841,6 +871,7 @@ export default function App() {
             reference={stats.solarView.reference}
             close={close}
             evolve={showSun}
+            watch={watch}
           />
         )}
         {menu === 'scenes' && (
@@ -865,15 +896,21 @@ export default function App() {
         {menu === 'speed' && (
           <Panel title="Speed" side="speeds" close={close}>
             {preset === 'solar' && <p className="note">1× advances {DAYS_PER_SECOND} days per second.</p>}
+            {stats?.solarView?.reference && (
+              <button className="choice solar-watch" aria-pressed={settings.watchSun} onClick={watch}>
+                <Sun />
+                Watch Sun evolve
+              </button>
+            )}
             {speeds.map((speed) => (
               <button
                 className="choice"
                 key={speed}
-                aria-pressed={speed === settings.timeScale}
+                aria-pressed={!settings.watchSun && speed === settings.timeScale}
                 onClick={() => setSpeed(speed)}
               >
                 {speedLabel(speed)}
-                {speed === settings.timeScale && <Check />}
+                {!settings.watchSun && speed === settings.timeScale && <Check />}
               </button>
             ))}
           </Panel>
@@ -983,6 +1020,14 @@ export default function App() {
           finding={finding}
           openFinder={openFinder}
           close={() => setEvolution(null)}
+          live={
+            !galaxy
+              ? (age) => {
+                  setEvolution(null);
+                  simulation.watchSun({ day: ageDay(age), playing: false });
+                }
+              : undefined
+          }
         />
       )}
       {finding && (

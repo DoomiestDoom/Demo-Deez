@@ -71,6 +71,25 @@ via [the offline index generator](scripts/update-belt-aliases.mjs).
 
 ## Follow stellar evolution
 
+The regular Solar System clock changes the Sun's mass, radius and appearance
+as the date advances beyond the JPL data. Try **Playback speed → Watch Sun
+evolve** or choose the same action in **Simulation date**. The camera frames
+the inner planets. You can still rotate, zoom, pause and inspect the system.
+
+- Tap **Mercury** or **Venus** to replay the approach to the Sun. **Peak**
+  pauses at the largest modeled radius. **White dwarf** shows the surviving
+  orbits after the Sun sheds its envelope. The readout tracks Earth's orbital
+  semimajor axis in AU. **Now** returns to today's system in real time.
+- The slider and Watch speed slow down near contact and compress orbital
+  motion and spin. Ordinary dates and numerical speeds use the integrated
+  orbital phase. Exact planet positions billions of years from now are
+  unknowable. Use **True sizes** to remove the visibility enlargement.
+- Visits to dated single stars with compatible masses and ages also evolve
+  on their own clocks. Try **HD 10180** at year **5050000000**. Multiple
+  systems, uncertain starting ages and mutual-gravity runs retain their
+  original models. The clock can continue past the last stellar sample
+  with the star held at that state.
+
 Choose **Evolution** (the amber Sun icon) in the Solar System or open a
 star or exoplanet and choose **Evolution** there. On the Sun, try **Peak
 radius**, compare Earth's orbit with Mercury's, then jump to **White dwarf**
@@ -86,7 +105,8 @@ and look at Jupiter. Use the star selector to compare example tracks.
   the orbit with its reference size. The portrait uses compressed sizes.
 - Open **Model** for data sources and limitations. Back or Escape restores
   the previous view and date. A far-future calendar date also offers
-  **Preview stellar evolution**. The ordinary calendar remains independent.
+  **Preview stellar evolution**. On the Sun, **View in simulation** transfers
+  the selected age from today onward to the main scene and pauses there.
 
 The offline tracks cover the Sun and 8,177 other stars. They use
 [MIST and BHAC15 models](docs/stellar-tracks.md) with solar composition,
@@ -153,7 +173,7 @@ stay visible while you browse, search or edit settings.
   (TDB). Positions are geometric, without light travel time to an observer.
 - Open **Playback speed** to choose real time, one hour per second or
   accelerated playback. **1×** is four days per second. Rates up to
-  **10,000 yr/s** are available in the unedited Solar System. Editing orbits
+  **1B yr/s** are available in the unedited Solar System. Editing orbits
   or gravity switches to sandbox evolution. Choosing a date restores the
   original system, and **Rewind** returns to the edits.
 
@@ -405,9 +425,10 @@ states with ten-body integration between them, through 6 March 17190 TDB.
 The clock shows **JPL + gravity** during this interval. Positions of most
 other moons and small bodies are approximate beyond 2149.
 
-**Kepler estimate** continues from the last reference state with fixed orbits
-and barycentric motion. It omits subsequent perturbations. Use
-**Evolution** for a separate model of stellar change and planetary response.
+**Kepler estimate** continues from the last reference state. Slow solar
+mass loss expands the orbits and changes their periods. The Sun's recoil
+accounts for the surviving planets. Subsequent perturbations are omitted.
+From 10 million years onward the playback controls include the solar timeline.
 The calendar repeats the Gregorian rules every 400 years. Its numerical limit
 is about 24 trillion years, when days stop being individually representable.
 Clock precision and physical meaning fade much earlier.

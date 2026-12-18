@@ -403,6 +403,7 @@ function HistoryPlot({ model, age, jump }: { model: Evolution; age: number; jump
 type Props = {
   engine: OrbitalEngine;
   initial: EvolutionTarget;
+  live?: (age: number) => void;
   finding: boolean;
   openFinder: () => void;
   close: () => void;
@@ -427,7 +428,7 @@ function examples(initial: EvolutionTarget) {
   return options;
 }
 
-export function StellarEvolution({ engine, initial, close, openFinder, finding }: Props) {
+export function StellarEvolution({ engine, initial, close, openFinder, finding, live }: Props) {
   const options = useMemo(() => examples(initial), [initial]);
   const [target, select] = useState(initial);
   const model = useMemo(() => evolutionFor(target), [target]);
@@ -480,6 +481,7 @@ export function StellarEvolution({ engine, initial, close, openFinder, finding }
           engine={engine}
           model={model}
           target={target}
+          live={target.system ? undefined : live}
           blocked={notes || finding}
         />
       ) : (
@@ -501,11 +503,13 @@ function EvolutionPlayback({
   engine,
   model,
   target,
+  live,
   blocked,
 }: {
   engine: OrbitalEngine;
   model: Evolution;
   target: EvolutionTarget;
+  live?: Props['live'];
   blocked: boolean;
 }) {
   const { track, reference, timeline, peak, star } = model;
@@ -735,9 +739,15 @@ function EvolutionPlayback({
         <HistoryPlot model={model} age={age} jump={jump} />
         <div className="ev-legend">
           <button onClick={() => jump(track.points[0].age)}>Start</button>
-          <span>
-            {track.source} · {star.estimatedMass ? 'Est. mass · ' : ''}Luminosity · Variable time scale
-          </span>
+          {live && age >= reference.age ? (
+            <button className="ev-live" onClick={() => live(age)}>
+              View in simulation ↗
+            </button>
+          ) : (
+            <span>
+              {track.source} · {star.estimatedMass ? 'Est. mass · ' : ''}Luminosity · Variable time scale
+            </span>
+          )}
           <button onClick={() => jump(end.age)}>{number(end.age)} Gyr</button>
         </div>
       </div>

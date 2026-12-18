@@ -1,5 +1,13 @@
 import * as THREE from 'three';
-import { catalogPosition, hasPath, localKm, pairCenter, type Member, type MoonSystem } from './tnoSystems';
+import {
+  catalogPosition,
+  hasPath,
+  localKm,
+  pairCenter,
+  type BeltMotion,
+  type Member,
+  type MoonSystem,
+} from './tnoSystems';
 import { createBodyArt, disposeBodyArt, updateBodyArt } from './bodyArt';
 import { catalogFrame } from './solarRotation';
 import { KM_PER_UNIT, DAYS_PER_UNIT } from './solar';
@@ -32,12 +40,13 @@ export function systemTarget(
   origin: THREE.Vector3,
   day: number,
   aspect: number,
+  belt?: BeltMotion,
 ) {
   const { primary, moons } = system;
   const active = focus.satellite ? moons.find((m) => m.name === focus.satellite && hasPath(m)) : primary;
   const paths = moons.filter(hasPath);
   if (!active || !paths.length) return null;
-  const look = catalogPosition(system.host, day).add(origin);
+  const look = catalogPosition(system.host, day, undefined, belt).add(origin);
   const towardSun = origin.clone().sub(look).normalize();
   const radius = (active.radiusKm ?? 0) * scale;
   let span: number, view: THREE.Vector3;
@@ -166,9 +175,10 @@ export class TnoView {
     settings: EngineSettings,
     width: number,
     height: number,
+    belt?: BeltMotion,
   ) {
     const system = this.system;
-    const origin = catalogPosition(system.host, day).add(sun.pos);
+    const origin = catalogPosition(system.host, day, undefined, belt).add(sun.pos);
     const projected = (p: THREE.Vector3) => {
       const v = p.clone().project(camera);
       const x = ((1 + v.x) * width) / 2,

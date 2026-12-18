@@ -24,7 +24,7 @@ test('the installed app requests fullscreen within its GitHub Pages scope', () =
 
 test(
   'offline keyboard and touch controls, solar calendar, moon catalog, orbit challenge and persistence',
-  { timeout: 480000 },
+  { timeout: 900000 },
   async (t) => {
     const browser = await chromium.launch({
       ...(chrome ? { executablePath: chrome } : { channel: 'chrome' }),
@@ -41,11 +41,15 @@ test(
       viewport: { width: 390, height: 844 },
     });
     const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const report = (message) => {
+      errors.push(message);
+      t.diagnostic(message);
+    };
+    page.on('pageerror', (error) => report(error.message));
     page.on('console', (message) => {
-      if (message.type() === 'error') errors.push(message.text());
+      if (message.type() === 'error') report(message.text());
     });
-    page.setDefaultTimeout(60000);
+    page.setDefaultTimeout(180000);
     const button = (name) => page.getByRole('button', { name, exact: true });
     const wake = page.locator('.wake-controls');
     const activate = (name) => button(name).press('Enter');
@@ -59,6 +63,17 @@ test(
           window.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', pointerId: -1 }));
         }
       }, 1000);
+    });
+    // Read one pixel per frame to keep the software WebGL driver from
+    // queuing seconds of work in front of the next input event.
+    await page.addInitScript(() => {
+      const pixel = new Uint8Array(4);
+      function syncFrame() {
+        const gl = document.querySelector('canvas')?.getContext('webgl2');
+        if (gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        requestAnimationFrame(syncFrame);
+      }
+      requestAnimationFrame(syncFrame);
     });
     // Present-day TDB falls on the next day for this UTC instant.
     await page.clock.setFixedTime(new Date('2028-02-28T23:59:30Z'));
@@ -132,10 +147,7 @@ test(
     await activate('10 yr/s');
     // The full range takes 18 seconds at this speed. A busy renderer can
     // reach the automatic stop before the next input. Check that stop directly.
-    await page.locator('.date-button span', { hasText: '31 Dec 2149' }).waitFor({
-      state: 'attached',
-      timeout: 120000,
-    });
+    await page.locator('.date-button span', { hasText: '31 Dec 2149' }).waitFor({ state: 'attached' });
     await page.locator('button[aria-label="Play"]').waitFor({ state: 'attached' });
     await activate('Solar System');
     await page.locator('.scenes .choice').filter({ hasText: 'Orbit Challenge' }).press('Enter');

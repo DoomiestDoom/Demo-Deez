@@ -197,6 +197,11 @@ export class OrbitOverlay {
     const width = this.root.clientWidth,
       height = this.root.clientHeight;
     const small = width < 680;
+    const midY = height / 2 - (camera.view?.enabled ? camera.view.offsetY : 0);
+    const earth = bodies.find((b) => b.solarIndex === 3);
+    const moon = bodies.find((b) => b.solarIndex === 9);
+    const lunar = earth && moon && earth.pos.distanceTo(moon.pos) < 0.2;
+    const nearEarth = lunar && earth.pos.distanceTo(camera.position) < 2;
     const occupied: { x: number; y: number; w: number }[] = [];
     const focal = height / 2 / Math.tan((camera.fov * Math.PI) / 360);
     camera.updateMatrixWorld();
@@ -207,8 +212,8 @@ export class OrbitOverlay {
         return {
           id: b.id,
           x: width / 2 - (focal * p.x) / p.z,
-          y: height / 2 + (focal * p.y) / p.z,
-          r: (-b.radius * focal) / p.z,
+          y: midY + (focal * p.y) / p.z,
+          r: (-b.displayRadius * focal) / p.z,
         };
       });
     const visible = new Set<number>();
@@ -217,7 +222,18 @@ export class OrbitOverlay {
       const minor = body.bodyClass === 'asteroid' || body.bodyClass === 'moon';
       const active = selected === id;
       let line = this.paths.get(id);
-      if (settings.showOrbits && center && center !== body && dominant && (!minor || active)) {
+      const lunarOrbit = nearEarth && body === moon;
+      const primary = lunarOrbit ? earth : center;
+      const distance = camera.position.distanceTo(body.pos);
+      const nearSurface = body.solarIndex !== undefined && distance < body.radius * 65;
+      if (
+        settings.showOrbits &&
+        primary &&
+        primary !== body &&
+        dominant &&
+        !nearSurface &&
+        (lunarOrbit || (!nearEarth && body !== moon && (!minor || active)))
+      ) {
         if (!line) {
           const geometry = new THREE.BufferGeometry();
           geometry.setAttribute(
@@ -240,17 +256,19 @@ export class OrbitOverlay {
         const material = line.material as THREE.LineBasicMaterial;
         material.color.set(active ? '#ffcc92' : '#bbcae5');
         material.opacity = active ? 0.84 : 0.33;
-        line.visible = plot(line, body, center, G);
+        line.visible = plot(line, body, primary, G);
       } else if (line) line.visible = false;
 
       let label = this.labels.get(id);
 
-      if (!settings.showLabels || (minor && !active && !body.isComet) || occupied.length >= 24) continue;
+      const inner = body.solarIndex !== undefined && body.solarIndex > 0 && body.solarIndex < 5;
+      if (!settings.showLabels || occupied.length >= 24) continue;
+      if (!active && ((minor && !lunarOrbit && !body.isComet) || (inner && distance > 550))) continue;
       const p = body.pos.clone().applyMatrix4(camera.matrixWorldInverse);
-      const size = (-body.radius * focal) / p.z;
+      const size = (-body.displayRadius * focal) / p.z;
       if (p.z >= 0 || size > height * 0.3) continue;
       const x = width / 2 - (focal * p.x) / p.z;
-      const y = height / 2 + (focal * p.y) / p.z;
+      const y = midY + (focal * p.y) / p.z;
       const w = Math.min(130, body.name.length * (small ? 5.5 : 6.5) + 12);
       if (x < w / 2 || x > width - w / 2 || y < 50 || y > height - 70) continue;
       const gap =

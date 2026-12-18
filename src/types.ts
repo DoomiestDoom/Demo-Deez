@@ -2,7 +2,8 @@ export type ToolId = 'launch' | 'orbit' | 'focus' | 'well' | 'belt' | 'nova';
 
 export type BodyClass = 'asteroid' | 'moon' | 'planet' | 'giant' | 'star' | 'blackhole';
 
-export type ScenePresetId = 'solar' | 'binary' | 'blackhole' | 'figure8' | 'trojans' | 'galaxy' | 'challenge';
+export type ScenePresetId =
+  'solar' | 'orrery' | 'binary' | 'blackhole' | 'figure8' | 'trojans' | 'galaxy' | 'challenge';
 
 export type CollisionMode = 'merge' | 'shatter' | 'bounce';
 
@@ -15,6 +16,7 @@ export interface SelectedBodyInfo {
   name: string;
   bodyClass: BodyClass;
   color: string;
+  solar?: { index?: number; periodDays: number | null; inclination: number | null };
   mass: number;
   radius: number;
   speed: number;
@@ -27,6 +29,7 @@ export interface SelectedBodyInfo {
 export interface EngineStats {
   bodies: number;
   historyLength: number;
+  solarView?: { inner: boolean; closeUp: boolean; bodies: { id: number; name: string }[] };
   preset: ScenePresetId;
   mission: { orbits: number; complete: boolean } | null;
   fps: number;
@@ -49,6 +52,7 @@ export interface EngineSettings {
   paused: boolean;
   collisionMode: CollisionMode;
   reverse: boolean;
+  trueSize: boolean;
   showOrbits: boolean;
   showLabels: boolean;
   customMass: number | null;
@@ -74,6 +78,7 @@ export const defaults: EngineSettings = {
   showGrid: false,
   showVectors: false,
   showLabels: true,
+  trueSize: false,
   showOrbits: true,
   trailLength: 120,
   soundEnabled: true,

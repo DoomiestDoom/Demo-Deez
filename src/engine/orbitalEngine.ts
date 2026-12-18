@@ -8,7 +8,7 @@ import type {
   ScenePresetId,
   SelectedBodyInfo,
 } from '../types';
-import { createBodyArt, updateBodyArt, disposeBodyArt } from './bodyArt';
+import { createBodyArt, updateBodyArt, disposeBodyArt, solarSpin } from './bodyArt';
 import { defaults } from '../types';
 import { populate, framing, pace, vertical } from './presets';
 import { captureSnapshot, RewindBuffer, type Snapshot } from './snapshots';
@@ -21,11 +21,13 @@ import {
   forecast,
   gravity,
   integrate,
+  integrateSolar,
+  SOLAR_STEP,
   merge,
   touching,
 } from './physics';
 
-const BASE_G = 28;
+import { BASE_G, DAYS_PER_UNIT, solarRadius } from './solar';
 const MAX_BODIES = 185;
 const MAX_TRAIL_POINTS = 260;
 const GRID_SIZE = 160;
@@ -48,6 +50,9 @@ export const BODY_SPECS: Record<BodyClass, BodyBlueprint> = {
 };
 
 export interface CelestialBody {
+  solarIndex?: number;
+  displayRadius: number;
+  initialRadius: number;
   paletteIdx?: number;
   starVariant?: number;
   hasRings?: boolean;
@@ -587,16 +592,35 @@ export class OrbitalEngine {
     this.camLerpTarget = { pos: framing(this.currentPreset, this.camera.aspect, preset).add(look), look };
   }
 
+  public solarRegion(inner: boolean) {
+    this.clearSelection();
+    const look = this.bodies.find((b) => b.solarIndex === 0)?.pos.clone() ?? this.computeBarycenter();
+    const offset = framing('solar', this.camera.aspect, inner ? 'inner' : 'angled');
+    this.camLerpTarget = { pos: look.clone().add(offset), look };
+  }
+
+  public lunarView() {
+    const earth = this.bodies.find((b) => b.solarIndex === 3);
+    if (!earth) return;
+    this.select(earth.id);
+    const offset = new THREE.Vector3(0, 0.72, 0.69).multiplyScalar(
+      0.34 * Math.max(1, 0.8 / this.camera.aspect),
+    );
+    this.camLerpTarget = { pos: earth.pos.clone().add(offset), look: earth.pos.clone() };
+  }
+
   public zoom(factor: number) {
     const look = this.controls.target;
     const offset = this.camera.position.clone().sub(look);
-    offset.setLength(THREE.MathUtils.clamp(offset.length() * factor, 6, 600));
+    offset.setLength(
+      THREE.MathUtils.clamp(offset.length() * factor, this.controls.minDistance, this.controls.maxDistance),
+    );
     this.camera.position.copy(look).add(offset);
     this.camLerpTarget = null;
     this.controls.update();
   }
 
-  private select(id: number) {
+  public select(id: number) {
     const body = this.bodies.find((b) => b.id === id);
     if (!body) return;
     this.selectedBodyId = id;
@@ -612,7 +636,11 @@ export class OrbitalEngine {
     const offset = this.camera.position
       .clone()
       .sub(this.controls.target)
-      .setLength(Math.max(7, body.radius * 10));
+      .setLength(
+        body.solarIndex !== undefined
+          ? body.radius * (body.hasRings ? 19 : 12) * Math.max(1, 0.8 / this.camera.aspect)
+          : Math.max(7, body.radius * 10),
+      );
     this.camLerpTarget = { pos: body.pos.clone().add(offset), look: body.pos.clone() };
   }
 
@@ -712,6 +740,7 @@ export class OrbitalEngine {
     vel: THREE.Vector3,
     opts?: {
       name?: string;
+      solarIndex?: number;
       mass?: number;
       radius?: number;
       color?: string;
@@ -770,6 +799,9 @@ export class OrbitalEngine {
 
     const body: CelestialBody = {
       id: this.nextId++,
+      solarIndex: opts?.solarIndex,
+      initialRadius: radius,
+      displayRadius: radius,
       name,
       bodyClass,
       color: accentColor,
@@ -778,7 +810,10 @@ export class OrbitalEngine {
       pos: pos.clone(),
       vel: vel.clone(),
       acc: new THREE.Vector3(),
-      spinSpeed: (Math.random() > 0.5 ? 1 : -1) * (0.35 + Math.random() * 0.9),
+      spinSpeed:
+        opts?.solarIndex !== undefined
+          ? solarSpin(opts.solarIndex)
+          : (Math.random() > 0.5 ? 1 : -1) * (0.35 + Math.random() * 0.9),
       group,
       coreMesh,
       trailLine,
@@ -822,7 +857,13 @@ export class OrbitalEngine {
     retrograde = false,
   ): THREE.Vector3 {
     const mass = this.settings.customMass ?? BODY_SPECS[this.settings.bodyClass].mass;
-    return circularVelocity(pos, attractor, mass, BASE_G * this.settings.gravityG, retrograde);
+    return circularVelocity(
+      pos,
+      attractor,
+      mass,
+      BASE_G * this.settings.gravityG,
+      this.currentPreset === 'solar' ? !retrograde : retrograde,
+    );
   }
 
   private computeBarycenter(): THREE.Vector3 {
@@ -845,7 +886,7 @@ export class OrbitalEngine {
     this.resetScene();
 
     // Ensure non-zero gravity when switching presets
-    if (this.settings.gravityG < 0.1) {
+    if (preset === 'solar' || this.settings.gravityG < 0.1) {
       this.settings.gravityG = 1.0;
       this.onSettingsSync?.({ gravityG: 1.0 });
     }
@@ -1004,7 +1045,7 @@ export class OrbitalEngine {
       const y = (Math.random() - 0.5) * 0.9;
       const pos = beltCenter.clone().add(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
       const spd = Math.sqrt((G * M) / r);
-      const dir = this.pointerShift ? -1 : 1;
+      const dir = this.pointerShift !== (this.currentPreset === 'solar') ? -1 : 1;
       const vel = baseVel
         .clone()
         .add(new THREE.Vector3(-Math.sin(a) * spd * dir, 0, Math.cos(a) * spd * dir));
@@ -1039,14 +1080,16 @@ export class OrbitalEngine {
     if (dt <= 0 || !this.bodies.length) return;
     // Keep the step small at high warp without paying for eight updates when
     // the user slows the simulation to inspect a close approach.
-    const substeps = Math.min(24, Math.ceil(dt * 480));
+    const solar = this.currentPreset === 'solar';
+    const step = solar ? integrateSolar : integrate;
+    const substeps = solar ? Math.ceil(dt / SOLAR_STEP) : Math.min(24, Math.ceil(dt * 480));
     const h = dt / substeps;
     const refresh = () => this.computeAccelerations();
     // Account for changes made between frames (including paused edits).
     this.resolveCollisions();
     refresh();
     for (let s = 0; s < substeps; s++) {
-      integrate(this.bodies, h, refresh);
+      step(this.bodies, h, refresh, BASE_G * this.settings.gravityG);
       if (this.resolveCollisions()) refresh();
     }
   }
@@ -1122,6 +1165,7 @@ export class OrbitalEngine {
         const previousRadius = survivor.radius;
         merge(survivor, absorbed);
         survivor.group.scale.multiplyScalar(survivor.radius / previousRadius);
+        survivor.displayRadius = survivor.radius;
 
         this.removeBody(absorbed);
         if (wasSelected) this.selectedBodyId = survivor.id;
@@ -1297,7 +1341,7 @@ export class OrbitalEngine {
     for (const b of this.bodies) {
       b.age += dt;
       b.group.position.copy(b.pos);
-      b.coreMesh.rotation.y += b.spinSpeed * dt;
+      b.coreMesh.rotation.y += b.spinSpeed * dt * (b.solarIndex === undefined ? 1 : DAYS_PER_UNIT);
 
       // Orient comet tail away from nearest star (or trailing velocity)
       if (b.isComet && b.tailMesh) {
@@ -1484,7 +1528,8 @@ export class OrbitalEngine {
     const ok = this.raycaster.ray.intersectPlane(this.orbitalPlane, hit);
     if (!ok) return null;
     // Clamp to reasonable sandbox bounds
-    if (hit.length() > 130) hit.setLength(130);
+    const limit = this.currentPreset === 'solar' ? 1500 : 130;
+    if (hit.length() > limit) hit.setLength(limit);
     return hit;
   }
 
@@ -1501,7 +1546,8 @@ export class OrbitalEngine {
     let bestDist = Infinity;
     for (const b of this.bodies) {
       const distToRay = this.raycaster.ray.distanceToPoint(b.pos);
-      const pickRadius = Math.max(1.3, b.radius * 1.85);
+      const tolerance = b.solarIndex === undefined ? 1.3 : this.camera.position.distanceTo(b.pos) * 0.009;
+      const pickRadius = Math.max(tolerance, b.displayRadius * 1.4);
       if (distToRay < pickRadius && distToRay < bestDist) {
         bestDist = distToRay;
         closest = b;
@@ -1665,6 +1711,13 @@ export class OrbitalEngine {
   };
 
   private aimCamera() {
+    const solar = this.currentPreset === 'solar';
+    this.controls.minDistance = solar ? 0.0005 : 6;
+    this.controls.maxDistance = solar ? 12000 : 600;
+    this.camera.far = solar ? 20000 : 1800;
+    this.camera.clearViewOffset();
+    this.camera.near = 0.1;
+    this.camera.updateProjectionMatrix();
     // Fit elongated scenes along a portrait screen.
     if (vertical(this.currentPreset, this.camera.aspect)) this.camera.up.set(0.96, 0.28, 0);
     else this.camera.up.set(0, 1, 0);
@@ -1681,8 +1734,10 @@ export class OrbitalEngine {
     const reset = vertical(this.currentPreset, this.camera.aspect) !== vertical(this.currentPreset, aspect);
     this.camera.aspect = aspect;
     this.aimCamera();
-    if (reset && !this.selectedBodyId)
-      this.camera.position.copy(framing(this.currentPreset, aspect)).add(look);
+    if (reset && !this.selectedBodyId) {
+      const inner = this.currentPreset === 'solar' && this.controls.getDistance() < fit(aspect) * 0.25;
+      this.camera.position.copy(framing(this.currentPreset, aspect, inner ? 'inner' : 'angled')).add(look);
+    }
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
   };
@@ -1719,6 +1774,12 @@ export class OrbitalEngine {
       }
     }
 
+    // The Moon orbits inside Earth's Hill sphere even though its direct
+    // acceleration toward the Sun is larger than its acceleration toward Earth.
+    if (b.solarIndex === 9) {
+      const earth = this.bodies.find((other) => other.solarIndex === 3);
+      if (earth && b.pos.distanceTo(earth.pos) < 0.2) primary = earth;
+    }
     const orbit = primary && describeOrbit(b.pos, b.vel, b.mass, primary, G);
     let orbitState: SelectedBodyInfo['orbitState'] = G > 0 && !primary ? 'Primary' : 'Free';
     if (orbit) {
@@ -1733,7 +1794,15 @@ export class OrbitalEngine {
       color: b.color,
       mass: b.mass,
       radius: b.radius,
-      speed: b.vel.length(),
+      speed: this.currentPreset === 'solar' && primary ? b.vel.distanceTo(primary.vel) : b.vel.length(),
+      solar:
+        this.currentPreset === 'solar'
+          ? {
+              index: b.solarIndex,
+              periodDays: orbit?.period ? orbit.period * DAYS_PER_UNIT : null,
+              inclination: orbit?.inclination ?? null,
+            }
+          : undefined,
       distFromPrimary: primary ? b.pos.distanceTo(primary.pos) : null,
       primaryName: primary?.name ?? null,
       eccentricity: orbit?.eccentricity ?? null,
@@ -1796,14 +1865,21 @@ export class OrbitalEngine {
         this.camLerpTarget?.look.add(delta);
         this.lastTrackedPos.copy(tracked.pos);
 
-        const apparent = tracked.radius / this.camera.position.distanceTo(tracked.pos);
-        this.selectionRing.visible = apparent < 0.035;
+        const distance = this.camera.position.distanceTo(tracked.pos);
+        this.selectionRing.visible =
+          tracked.displayRadius < distance * (tracked.solarIndex === undefined ? 0.035 : 0.015);
         this.selectionRing.position.copy(tracked.pos);
-        this.selectionRing.scale.setScalar(tracked.radius * (1.12 + Math.sin(now * 0.003) * 0.03));
+        const ringRadius = Math.max(tracked.displayRadius, distance * 0.005);
+        this.selectionRing.scale.setScalar(ringRadius * (1.12 + Math.sin(now * 0.003) * 0.03));
       } else {
         this.selectedBodyId = null;
         this.selectionRing.visible = false;
       }
+    }
+
+    if (this.currentPreset === 'solar') {
+      const tracked = this.bodies.find((body) => body.id === this.selectedBodyId);
+      this.controls.minDistance = tracked ? tracked.radius * 1.3 : 0.0005;
     }
 
     // Smooth camera preset transition
@@ -1811,10 +1887,14 @@ export class OrbitalEngine {
       const fade = this.reduceMotion ? 1 : 1 - Math.exp(-rawDt * 7.5);
       this.camera.position.lerp(this.camLerpTarget.pos, fade);
       this.controls.target.lerp(this.camLerpTarget.look, fade);
+      const { pos, look } = this.camLerpTarget;
+      const tolerance = Math.min(0.25, pos.distanceTo(look) * 0.002);
       if (
-        this.camera.position.distanceTo(this.camLerpTarget.pos) < 0.25 &&
-        this.controls.target.distanceTo(this.camLerpTarget.look) < 0.25
+        this.camera.position.distanceTo(pos) < tolerance &&
+        this.controls.target.distanceTo(look) < tolerance
       ) {
+        this.camera.position.copy(pos);
+        this.controls.target.copy(look);
         this.camLerpTarget = null;
       }
     }
@@ -1827,6 +1907,27 @@ export class OrbitalEngine {
     }
 
     this.controls.update();
+    if (this.currentPreset === 'solar') {
+      // Keep enough depth precision to focus on a true-scale Mercury and
+      // still frame Neptune's entire orbit in the overview.
+      const range = this.controls.getDistance();
+      this.camera.near = Math.min(0.5, range * 0.002);
+      // Leave room for the inspector when following a planet on a phone.
+      const width = this.container.clientWidth,
+        height = this.container.clientHeight;
+      if (this.selectedBodyId !== null && width <= 680 && height > width) {
+        this.camera.setViewOffset(width, height, 0, height * 0.13, width, height);
+      } else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+      else this.camera.updateProjectionMatrix();
+      for (const b of this.bodies) {
+        if (b.solarIndex === undefined) continue;
+        b.displayRadius = this.settings.trueSize
+          ? b.radius
+          : solarRadius(b.solarIndex, b.radius, this.camera.position.distanceTo(b.pos));
+        b.group.scale.setScalar(b.displayRadius / b.initialRadius);
+        b.trailLine.visible = this.settings.showTrails && range > 2;
+      }
+    }
     this.selectionRing.quaternion.copy(this.camera.quaternion);
     this.sky.update(this.camera);
     this.overlay.update(
@@ -1844,6 +1945,16 @@ export class OrbitalEngine {
       this.onStats({
         bodies: this.bodies.length,
         historyLength: this.history.length,
+        solarView:
+          this.currentPreset === 'solar'
+            ? {
+                inner: this.controls.getDistance() < framing('solar', this.camera.aspect).length() * 0.25,
+                closeUp: this.controls.getDistance() < 5,
+                bodies: this.bodies
+                  .filter((b) => b.solarIndex !== undefined)
+                  .map(({ id, name }) => ({ id, name })),
+              }
+            : undefined,
         preset: this.currentPreset,
         mission:
           this.currentPreset === 'challenge'

@@ -45,8 +45,8 @@ test('Figure-8 returns to its starting configuration after one period', () => {
   stars.forEach((s, i) => assert.ok(s.pos.distanceTo(initial[i]) < 0.04));
 });
 
-test('solar preset stays clear of collisions for 180 simulated seconds', () => {
-  const bodies = preset('solar');
+test('illustrative orrery stays clear of collisions for 180 simulated seconds', () => {
+  const bodies = preset('orrery');
   const ranges = bodies.map((body) => body.pos.distanceTo(bodies[0].pos));
   const collision = simulate(bodies, 180 * 480, () => {
     for (let i = 0; i < bodies.length; i++) {

@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { OrbitalEngine, BODY_SPECS } from './engine/orbitalEngine';
 import { pace } from './engine/presets';
+import { DAYS_PER_SECOND, solarDate, SPEED_KMS } from './engine/solar';
 import { readSharedSnapshot, shareUrl } from './engine/snapshots';
 import { defaults, type EngineSettings, type EngineStats, type ScenePresetId, type ToolId } from './types';
 import { scenes, tools, Panel, Library, Lab, ViewOptions, Help, Inspector, Builder } from './controls';
@@ -304,6 +305,32 @@ export default function App() {
             </button>
           </nav>
         </header>
+        {stats?.solarView && !menu && tool.id === 'focus' && (
+          <nav aria-label="Solar System scale" className="solar-scale surface">
+            <button
+              aria-pressed={!stats.solarView.closeUp && !stats.solarView.inner}
+              onClick={() => simulation?.solarRegion(false)}
+            >
+              Full system
+            </button>
+            <button
+              aria-pressed={!stats.solarView.closeUp && stats.solarView.inner}
+              onClick={() => simulation?.solarRegion(true)}
+            >
+              Inner planets
+            </button>
+            <span className="separator" />
+            <button
+              title="Change the displayed sizes. Orbital distances always use the same scale."
+              aria-label="True sizes"
+              aria-pressed={settings.trueSize}
+              onClick={() => change({ trueSize: !settings.trueSize })}
+            >
+              <Maximize />
+              {settings.trueSize ? 'True sizes' : 'Enlarged'}
+            </button>
+          </nav>
+        )}
         <nav className="tools surface" aria-label="Interaction tools">
           {tools.map(({ id, title, icon: Icon, shortcut }) => (
             <IconButton
@@ -364,9 +391,9 @@ export default function App() {
               <Orbit />
               {stats?.bodies ?? 0} {stats?.bodies === 1 ? 'body' : 'bodies'}
             </span>
-            <span title="Elapsed simulation time">
+            <span title={preset === 'solar' ? 'Simulation date (TDB)' : 'Elapsed simulation time'}>
               <Clock3 />
-              {clock(elapsed)}
+              {preset === 'solar' ? solarDate(stats?.simTime ?? 0) : clock(elapsed)}
             </span>
           </div>
           <nav className="playback surface" aria-label="Time controls">
@@ -428,7 +455,12 @@ export default function App() {
             {stats?.isAiming && stats.aimOrbitStatus ? (
               <>
                 <span className={stats.aimOrbitStatus}>{predictions[stats.aimOrbitStatus]}</span>
-                <span>Speed {stats.aimSpeed.toFixed(1)}</span>
+                <span>
+                  Speed{' '}
+                  {preset === 'solar'
+                    ? (stats.aimSpeed * SPEED_KMS).toFixed(1) + ' km/s'
+                    : stats.aimSpeed.toFixed(1)}
+                </span>
               </>
             ) : (
               <>
@@ -504,6 +536,7 @@ export default function App() {
         )}
         {menu === 'speed' && (
           <Panel title="Speed" side="speeds" close={close}>
+            {preset === 'solar' && <p className="note">1× advances {DAYS_PER_SECOND} days per second.</p>}
             {speeds.map((speed) => (
               <button
                 className="choice"
@@ -523,7 +556,7 @@ export default function App() {
         )}
         {menu === 'view' && simulation && (
           <Panel title="View options" close={close}>
-            <ViewOptions engine={simulation} {...shared} />
+            <ViewOptions engine={simulation} solarView={stats?.solarView} {...shared} />
           </Panel>
         )}
         {menu === 'lab' && stats && controls && (

@@ -5,6 +5,7 @@ type Vector = { x: number; y: number; z: number };
 
 interface BodyState {
   id: number;
+  solarIndex?: number;
   name: string;
   bodyClass: BodyClass;
   color: string;
@@ -22,7 +23,7 @@ interface BodyState {
 }
 
 export interface Snapshot {
-  version: 1;
+  version: 2;
   preset: ScenePresetId;
   settings: EngineSettings;
   simTime: number;
@@ -52,9 +53,9 @@ const point = ({ x, y, z }: Vector): Point => [x, y, z];
 // Explicitly copy vectors so even in-memory checkpoints survive later integration.
 export function captureSnapshot(state: LiveState): Snapshot {
   return {
-    version: 1,
+    version: 2,
     preset: state.preset,
-    settings: { ...state.settings },
+    settings: { ...state.settings, trueSize: state.settings.trueSize ?? false },
     simTime: state.simTime,
     mergers: state.mergers,
     nextId: state.nextId,
@@ -65,6 +66,7 @@ export function captureSnapshot(state: LiveState): Snapshot {
     target: point(state.target),
     bodies: state.bodies.map((b) => ({
       id: b.id,
+      solarIndex: b.solarIndex,
       name: b.name,
       bodyClass: b.bodyClass,
       color: b.color,
@@ -109,7 +111,16 @@ export class RewindBuffer {
 }
 
 const classes = ['asteroid', 'moon', 'planet', 'giant', 'star', 'blackhole'] as const;
-const presets = ['solar', 'binary', 'blackhole', 'figure8', 'trojans', 'galaxy', 'challenge'] as const;
+const presets = [
+  'solar',
+  'orrery',
+  'binary',
+  'blackhole',
+  'figure8',
+  'trojans',
+  'galaxy',
+  'challenge',
+] as const;
 
 function check(value: unknown): asserts value {
   if (!value) throw new Error('Invalid or incompatible simulation.');
@@ -164,6 +175,7 @@ function parseSettings(value: unknown): EngineSettings {
     showVectors: flag(s.showVectors),
     showLabels: flag(s.showLabels),
     reverse: s.reverse === undefined ? false : flag(s.reverse),
+    trueSize: s.trueSize === undefined ? false : flag(s.trueSize),
     showOrbits: flag(s.showOrbits),
     trailLength: integer(s.trailLength, 20, 260),
     soundEnabled: flag(s.soundEnabled),
@@ -177,7 +189,9 @@ function parseSettings(value: unknown): EngineSettings {
 // Rebuild only known fields. Never spread untrusted link data into engine settings.
 function parseSnapshot(value: unknown): Snapshot {
   const s = object(value);
-  check(s.version === 1 && Array.isArray(s.bodies) && s.bodies.length <= 185);
+  check((s.version === 1 || s.version === 2) && Array.isArray(s.bodies) && s.bodies.length <= 185);
+  // Older Solar System saves used a compressed orrery with different physics.
+  const preset = s.version === 1 && s.preset === 'solar' ? 'orrery' : choice(s.preset, presets);
   const nextId = integer(s.nextId, 1);
   const ids = new Set<number>();
   const bodies = s.bodies.map((item): BodyState => {
@@ -189,6 +203,7 @@ function parseSnapshot(value: unknown): Snapshot {
     check(/^#[\da-f]{6}$/i.test(color));
     return {
       id,
+      solarIndex: preset === 'solar' && b.solarIndex !== undefined ? integer(b.solarIndex, 0, 9) : undefined,
       color,
       name: label(b.name, 64),
       bodyClass: choice(b.bodyClass, classes),
@@ -218,8 +233,8 @@ function parseSnapshot(value: unknown): Snapshot {
     };
   }
   return {
-    version: 1,
-    preset: choice(s.preset, presets),
+    version: 2,
+    preset,
     settings: parseSettings(s.settings),
     simTime: scalar(s.simTime, 0),
     mergers: integer(s.mergers),

@@ -1,9 +1,12 @@
 import { Vector3 } from 'three';
+import { DAYS_PER_UNIT, KM_PER_UNIT, SPEED_KMS } from './solar.ts';
+import { solarFrame } from './solarRotation.ts';
 import type { CollisionMode } from '../types';
 
 // The live scene and the launch preview share these calculations. No render
 // objects, sound effects or clocks are needed to advance a system.
 export interface Particle {
+  solarIndex?: number;
   mass: number;
   radius: number;
   pos: Vector3;
@@ -12,6 +15,22 @@ export interface Particle {
 }
 
 const SOFTENING_SQ = 0.06;
+const earthPole = solarFrame(3).axis;
+const earthRadius = 6378.1366 / KM_PER_UNIT;
+// Earth's quadrupole field, J2 ≈ 1.08263e-3 (NASA ILRS, Cheng et al. 2008).
+// https://ilrs.cddis.eosdis.nasa.gov/lw16/docs/presentations/sci_7_Cheng.pdf
+const quadrupole = 1.5 * 1.08263e-3 * earthRadius ** 2;
+
+function lunarPerturbation(earth: Particle, moon: Particle, G: number) {
+  const r = moon.pos.clone().sub(earth.pos);
+  const d2 = r.lengthSq();
+  if (d2 <= earth.radius ** 2) return;
+  const z = r.dot(earthPole);
+  const correction = r.multiplyScalar((5 * z * z) / d2 - 1).addScaledVector(earthPole, -2 * z);
+  const scale = (G * quadrupole) / d2 ** 2.5;
+  moon.acc.addScaledVector(correction, earth.mass * scale);
+  earth.acc.addScaledVector(correction, -moon.mass * scale);
+}
 
 export function gravity(bodies: Particle[], G: number, sources = bodies.length) {
   for (const b of bodies) b.acc.set(0, 0, 0);
@@ -23,7 +42,11 @@ export function gravity(bodies: Particle[], G: number, sources = bodies.length) 
       const x = b.pos.x - a.pos.x;
       const y = b.pos.y - a.pos.y;
       const z = b.pos.z - a.pos.z;
-      const d2 = x * x + y * y + z * z + SOFTENING_SQ;
+      // Solar bodies have physical radii. Softening at the sandbox scale
+      // would noticeably change Mercury's perihelion and orbital period.
+      const softening = a.solarIndex === undefined && b.solarIndex === undefined ? SOFTENING_SQ : 0;
+      const d2 = x * x + y * y + z * z + softening;
+      if (!d2) continue;
       const f = G / (d2 * Math.sqrt(d2));
       a.acc.x += x * f * b.mass;
       a.acc.y += y * f * b.mass;
@@ -31,6 +54,8 @@ export function gravity(bodies: Particle[], G: number, sources = bodies.length) 
       b.acc.x -= x * f * a.mass;
       b.acc.y -= y * f * a.mass;
       b.acc.z -= z * f * a.mass;
+      if (a.solarIndex === 3 && b.solarIndex === 9) lunarPerturbation(a, b, G);
+      if (a.solarIndex === 9 && b.solarIndex === 3) lunarPerturbation(b, a, G);
     }
   }
 }
@@ -45,6 +70,41 @@ export function integrate(bodies: Particle[], h: number, refresh: () => void) {
   for (const body of bodies) body.vel.addScaledVector(body.acc, h * 0.5);
 }
 
+// Fourth-order symmetric composition of Verlet (Yoshida, 1990).
+// Check contacts only at full step boundaries, outside the negative substep.
+const w = 1 / (2 - Math.cbrt(2));
+export const SOLAR_STEP = 0.025 / DAYS_PER_UNIT;
+const lightSpeedSq = (299792.458 / SPEED_KMS) ** 2;
+
+// Leading Schwarzschild correction from the Sun, in heliocentric coordinates.
+// Split this small velocity-dependent term around the Newtonian step so it
+// uses endpoint velocities, never Verlet's intermediate half-step velocities.
+// https://repository.tudelft.nl/file/File_08900905-9cc8-4341-855c-8ffd3d99e688 (eq. 4.10)
+function solarKick(bodies: Particle[], dt: number, G: number) {
+  const sun = bodies.find((b) => b.solarIndex === 0);
+  if (!sun || !G) return;
+  const mu = G * sun.mass;
+  const r = new Vector3(),
+    v = new Vector3();
+  for (const b of bodies) {
+    if (b === sun) continue;
+    const distance = r.subVectors(b.pos, sun.pos).length();
+    if (distance <= sun.radius) continue;
+    v.subVectors(b.vel, sun.vel);
+    const k = (dt * mu) / (lightSpeedSq * distance ** 3);
+    b.vel.addScaledVector(r, k * ((4 * mu) / distance - v.lengthSq()));
+    b.vel.addScaledVector(v, k * 4 * r.dot(v));
+  }
+}
+
+export function integrateSolar(bodies: Particle[], h: number, refresh: () => void, G: number) {
+  solarKick(bodies, h / 2, G);
+  integrate(bodies, w * h, refresh);
+  integrate(bodies, (1 - 2 * w) * h, refresh);
+  integrate(bodies, w * h, refresh);
+  solarKick(bodies, h / 2, G);
+}
+
 export function circularVelocity(
   pos: Vector3,
   primary: Particle,
@@ -53,7 +113,8 @@ export function circularVelocity(
   retrograde = false,
 ) {
   const r = pos.clone().sub(primary.pos);
-  const d2 = r.lengthSq() + SOFTENING_SQ;
+  const d2 = r.lengthSq() + (primary.solarIndex === undefined ? SOFTENING_SQ : 0);
+  if (!d2) return primary.vel.clone();
   // For a softened force, angular velocity squared is G (M + m) / (r² + ε²)³ᐟ².
   const omega = Math.sqrt((G * (primary.mass + mass)) / (d2 * Math.sqrt(d2)));
   const tangent = new Vector3(-r.z, 0, r.x);
@@ -69,18 +130,29 @@ export function describeOrbit(pos: Vector3, vel: Vector3, mass: number, primary:
   const d = r.length();
   const mu = G * (primary.mass + mass);
   if (!d || !mu) return null;
-  const softened = Math.sqrt(d * d + SOFTENING_SQ);
+  const solar = primary.solarIndex !== undefined;
+  const softened = solar ? d : Math.sqrt(d * d + SOFTENING_SQ);
   const escape = 0.5 * v.lengthSq() >= mu / softened;
   // Match the effective central force at this radius for osculating elements.
   const effectiveMu = mu * (d / softened) ** 3;
   const h = new Vector3().crossVectors(r, v);
   const eccentricity = v.cross(h).divideScalar(effectiveMu).sub(r.divideScalar(d)).length();
-  const state = escape ? 'escape' : eccentricity < 0.15 ? 'circular' : 'elliptical';
-  return { eccentricity, state } as const;
+  const circular = eccentricity < (solar ? 1e-6 : 0.15);
+  const state = escape ? 'escape' : circular ? 'circular' : 'elliptical';
+  const inclination = h.lengthSq()
+    ? (Math.acos(Math.max(-1, Math.min(1, h.y / h.length()))) * 180) / Math.PI
+    : null;
+  const axis = 1 / (2 / d - vel.distanceToSquared(primary.vel) / mu);
+  const period = axis > 0 ? 2 * Math.PI * Math.sqrt(axis ** 3 / mu) : null;
+  return { eccentricity, state, inclination, period } as const;
+}
+
+function contactDistance(a: Particle, b: Particle) {
+  return (a.radius + b.radius) * (a.solarIndex === undefined && b.solarIndex === undefined ? 0.92 : 1);
 }
 
 export function touching(a: Particle, b: Particle) {
-  const distance = (a.radius + b.radius) * 0.92;
+  const distance = contactDistance(a, b);
   return a.pos.distanceToSquared(b.pos) < distance * distance;
 }
 
@@ -91,7 +163,7 @@ export function bounce(a: Particle, b: Particle) {
   if (distance) normal.divideScalar(distance);
   else normal.set(1, 0, 0);
   const total = a.mass + b.mass;
-  const overlap = (a.radius + b.radius) * 0.92 - distance;
+  const overlap = contactDistance(a, b) - distance;
   a.pos.addScaledVector(normal, (-overlap * b.mass) / total);
   b.pos.addScaledVector(normal, (overlap * a.mass) / total);
   const speed = Math.max(0, a.vel.dot(normal) - b.vel.dot(normal));
@@ -110,7 +182,14 @@ export function merge(survivor: Particle, absorbed: Particle) {
 }
 
 function copyParticle(b: Omit<Particle, 'acc'>): Particle {
-  return { mass: b.mass, radius: b.radius, pos: b.pos.clone(), vel: b.vel.clone(), acc: new Vector3() };
+  return {
+    solarIndex: b.solarIndex,
+    mass: b.mass,
+    radius: b.radius,
+    pos: b.pos.clone(),
+    vel: b.vel.clone(),
+    acc: new Vector3(),
+  };
 }
 
 /** Forecast up to first contact, without moving live objects or firing effects. */
@@ -131,8 +210,10 @@ export function forecast(
   if (bodies.length + 1 > limit) bodies.sort((a, b) => b.mass - a.mass);
   bodies.unshift(projectile);
   const refresh = () => gravity(bodies, G, Math.min(bodies.length, limit));
-  const steps = bodies.length <= 20 ? 5 : bodies.length <= 60 ? 3 : 2;
-  const h = Math.min(1 / 60, 1 / (24 * steps));
+  const solar = scene.some((b) => b.solarIndex !== undefined);
+  const steps = bodies.length <= 20 ? (solar ? 24 : 5) : bodies.length <= 60 ? 3 : 2;
+  const step = solar ? integrateSolar : integrate;
+  const h = solar ? SOLAR_STEP : Math.min(1 / 60, 1 / (24 * steps));
   let count = 0;
   const save = () => {
     projectile.pos.toArray(positions, 3 * count);
@@ -143,7 +224,7 @@ export function forecast(
   refresh();
   while (count < positions.length / 3) {
     for (let s = 0; s < steps; s++) {
-      integrate(bodies, h, refresh);
+      step(bodies, h, refresh, G);
       let changed = false;
       for (let i = 0; i < Math.min(limit, bodies.length); i++) {
         const a = bodies[i];

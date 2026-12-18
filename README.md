@@ -23,6 +23,23 @@ npm run dev
 Open the local URL printed by Vite. For the optimized site and standalone file,
 run `npm run build`. Use `npm run preview` to serve the site locally.
 
+## Explore the Solar System
+
+The Sun, eight planets and Moon start at **1 January 2026, 00:00 TDB**.
+At 1× speed the simulation advances four days per second of playback. The
+date on screen is the simulated date. Reset returns to the starting epoch.
+
+- **Full system** frames Neptune's orbit. Choose **Inner planets** to see
+  Mercury through Mars. Both views use a single distance scale.
+- **Enlarged** makes distant bodies visible without changing their positions,
+  gravitational pull or collision radii. Click it for **True sizes**. At this
+  scale, even Earth can be smaller than a pixel.
+- Open **View options** and choose a body for a close look. **Earth & Moon**
+  frames the lunar orbit. Click a name to see speed, radius, distance and
+  orbital estimates. Inclinations use the J2000 ecliptic as their reference.
+- **Orrery** keeps the original compressed layout and loads older Solar System
+  saves. Use it to see the eight planets together at larger apparent sizes.
+
 ## Try a first orbit
 
 Choose **Orbit Challenge** from the Solar System menu. Tap a short distance
@@ -68,12 +85,29 @@ well direction. On touch screens use the direction controls instead.
 
 ## Model and implementation
 
-The sandbox uses softened Newtonian gravity and a substepped velocity Verlet
-integrator. The Solar System uses compressed masses, distances, radii and
-playback speed chosen to keep the planets visible. The clock shows elapsed
-playback time adjusted for the speed control. The visuals, including the black
-hole, dust and gravity grid, are illustrative. The system supports 185 simulated
-bodies and recycles small bodies first when the limit is reached.
+The Solar System starts with [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/manual.html)
+positions and velocities relative to the Solar System barycenter. The
+[initial data](src/engine/solarData.ts) include the exact query settings,
+[gravitational parameters](https://ssd.jpl.nasa.gov/astro_par.html) and
+[mean radii](https://ssd.jpl.nasa.gov/planets/phys_par.html). Earth and the
+Moon move separately. Mars and the four giant planets each represent a
+planetary system at its center of mass. Their displayed radii describe the
+planets alone. [Rotation axes and rates](src/engine/solarRotation.ts) use
+[JPL's planetary constants](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc).
+Axes stay fixed at the epoch. Surface textures and atmospheres are illustrative.
+
+The [integrator](src/engine/physics.ts) advances all ten bodies together.
+It uses a fourth-order composition of velocity Verlet for Newtonian gravity,
+the leading solar relativistic correction and Earth's quadrupole term for
+the Moon. Steps span at most 36 simulated minutes. An [independent check](tests/solar.test.mjs)
+compares Sun-relative positions against Horizons on 1 January 2027. At
+that date, all eight planet positions were within 1 km and the Moon within
+5 km. Errors vary with time. Asteroids, higher-order terms and most
+individual satellites are omitted. Editing the system changes its future.
+
+The sandbox scenes use softened gravity, velocity Verlet and a playback
+clock in model units. The black hole, dust and gravity grid are illustrative.
+The engine supports 185 bodies and recycles small bodies first at the limit.
 
 Orbital paths are instantaneous two-body estimates. Trails record actual motion.
 The slingshot predicts moving bodies through the first contact using a copy of
@@ -104,6 +138,7 @@ npm run test:browser
 
 The browser test runs the standalone file offline in an isolated Chrome or
 Chromium session. Set `CHROME_BIN` if the browser is outside your PATH.
-It checks touch selection, orbit completion, rewind, reload persistence and
-snapshot import. The unit tests cover gravity, collisions, orbital stability,
+It checks true sizes, planetary readings, lunar distance, touch selection,
+orbit completion, rewind, reload persistence and snapshot import. The unit
+tests cover gravity, collisions, orbital stability, the solar ephemeris,
 the Figure Eight forecast and snapshot validation.

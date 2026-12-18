@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { BodyClass } from '../types';
 import { createEarthMask, createNoiseVolume, noiseGLSL, planetGLSL } from './celestialTextures';
+import { solarFrame } from './solarRotation';
+export { solarSpin } from './solarRotation';
 
 type Palette = [name: string, base: string, shadow: string, atmosphere: string, contrast: number];
 const planets: Palette[] = [
@@ -19,6 +21,14 @@ const giants: Palette[] = [
   ['Violet', '#dcbee8', '#643bc0', '#ba99ff', 0.65],
   ['Uranus', '#b8f4f7', '#6ab9ce', '#86e1ea', 0.14],
 ];
+// Venus has very low visible cloud contrast. Natural-color Neptune is close to
+// Uranus, with slightly more blue than its neighbor.
+// https://science.nasa.gov/image-article/apod-2012-march-1-multicolor-venus/
+// https://www.ox.ac.uk/news/2024-01-05-new-images-reveal-what-neptune-and-uranus-really-look-0
+const solarColors: Partial<Record<number, Palette>> = {
+  2: ['Venus', '#fff3d9', '#e0cda4', '#ffe9bf', 0.12],
+  8: ['Neptune', '#a4d8e6', '#659ebc', '#84c4eb', 0.17],
+};
 const stars = [
   ['#fffbd9', '#ffa83f', '#ff5d13'],
   ['#f3ffff', '#65ceff', '#2e62ff'],
@@ -30,12 +40,14 @@ const surfaceVertex = /* glsl */ `
   varying vec3 vPosition, vNormal, vEye;
   varying vec2 vUv;
   void main() {
-    vec4 world = modelMatrix * vec4(position,1.);
+    // Model-view translation is computed in double precision on the CPU.
+    // This preserves close-up detail on tiny planets far from the origin.
+    vec4 eye = modelViewMatrix * vec4(position,1.);
     vPosition = normalize(position);
-    vNormal = mat3(modelMatrix) * normal;
-    vEye = cameraPosition - world.xyz;
+    vNormal = normalize(normalMatrix * normal) * mat3(viewMatrix);
+    vEye = -eye.xyz * mat3(viewMatrix);
     vUv = uv;
-    gl_Position = projectionMatrix * viewMatrix * world;
+    gl_Position = projectionMatrix * eye;
   }
 `;
 
@@ -65,20 +77,29 @@ const starFragment = /* glsl */ `
 // Camera-facing planes for the outer atmosphere and extended star corona.
 // Center-plane depth leaves the opaque sphere and foreground objects intact.
 const billboardVertex = /* glsl */ `
-  uniform float uExtent, uFront;
+  uniform float uExtent, uFront, uFlattening;
   varying vec2 vPlane;
   varying vec3 vAxis;
   void main() {
     vec4 center = modelViewMatrix[3];
     float radius = length(modelViewMatrix[0].xyz);
-    float distance = max(radius + .01,length(center.xyz));
+    float distance = max(radius * 1.001,length(center.xyz));
     vec3 eye = -normalize(center.xyz);
     vec3 right = normalize(cross(vec3(0.,1.,0.),eye));
     vec3 up = cross(eye,right);
     center.xyz += eye * (uFront * radius);
     vPlane = position.xy * uExtent;
     float projected = radius * (distance - uFront * radius) / sqrt(distance * distance - radius * radius);
-    center.xyz += projected * (right * vPlane.x + up * vPlane.y);
+    vec3 offset = right * vPlane.x + up * vPlane.y;
+    // Match the projected polar radius of an oblate planet's atmosphere.
+    if (uFlattening > 0.) {
+      vec3 pole = normalize(modelViewMatrix[1].xyz);
+      vec3 projectedPole = pole - eye * dot(pole,eye);
+      float d2 = dot(projectedPole,projectedPole);
+      float shrink = 1. - sqrt(1. - d2 * uFlattening * (2. - uFlattening));
+      offset -= projectedPole * (dot(projectedPole,offset) * shrink / max(d2,1e-6));
+    }
+    center.xyz += projected * offset;
     vAxis = normalize(mat3(viewMatrix) * vec3(.16,.92,-.36));
     gl_Position = projectionMatrix * center;
   }
@@ -168,6 +189,7 @@ const atmosphereFragment = /* glsl */ `
 const ringFragment = /* glsl */ `
   ${noiseGLSL}
   uniform vec3 uAir, uLight;
+  uniform bool uSaturn;
   varying vec3 vPoint;
   void main() {
     float r = length(vPoint);
@@ -182,6 +204,18 @@ const ringFragment = /* glsl */ `
     density *= 1. - .35 * smoothstep(2.04,2.14,r);
     density *= 1. - .7 * (1. - smoothstep(.008,.008 + edge,abs(r - 2.32)));
     density *= 1. - smoothstep(2.4,2.45,r);
+    if (uSaturn) {
+      // Main ring boundaries and Encke gap, in km from Saturn's center.
+      // https://pds-rings.seti.org/saturn/saturn_rings_table.html
+      float km = r * 58232.;
+      float blur = max(50., .5 * fwidth(km));
+      density = .28 * smoothstep(74491. - blur,74491. + blur,km);
+      density += .71 * smoothstep(91975. - blur,91975. + blur,km);
+      density *= 1. - .92 * smoothstep(117570. - blur,117570. + blur,km);
+      density += .62 * smoothstep(122050. - blur,122050. + blur,km);
+      density *= smoothstep(161. - blur,161. + blur,abs(km - 133584.));
+      density *= 1. - smoothstep(136770. - blur,136770. + blur,km);
+    }
     vec3 color = mix(uAir, vec3(1.,.98,.96), .23 + .27 * inner) * grain;
     gl_FragColor = vec4(color * (.19 + .95 * shadow),density);
   }
@@ -304,6 +338,7 @@ function cometTail(radius: number) {
 
 interface ArtOptions {
   name?: string;
+  solarIndex?: number;
   color?: string;
   starVariant?: number;
   paletteIdx?: number;
@@ -327,7 +362,7 @@ interface LitBody {
 }
 
 const srgb = (hex: string) => new THREE.Color(hex).convertLinearToSRGB();
-const axis = new THREE.Vector3(-0.35, 1, -0.24).normalize();
+const ringAxis = new THREE.Vector3(-0.35, 1, -0.24).normalize();
 const fallback = new THREE.Vector3(-0.6, 0.75, 0.55).normalize();
 const lighting = new WeakMap<THREE.Group, THREE.Vector3>();
 const clock = { value: 0 };
@@ -341,6 +376,8 @@ export function createBodyArt(
 ): BodyArt {
   const { name, color, starVariant, paletteIdx, isComet } = options;
   const group = new THREE.Group();
+  const frame = options.solarIndex === undefined ? null : solarFrame(options.solarIndex);
+  if (frame) group.setRotationFromMatrix(frame.orientation);
   const light = fallback.clone();
   lighting.set(group, light);
   atlas ??= { volume: createNoiseVolume(), coasts: createEarthMask(), refs: 0 };
@@ -356,6 +393,10 @@ export function createBodyArt(
       new THREE.SphereGeometry(radius, 64, 40),
       new THREE.ShaderMaterial({ vertexShader: surfaceVertex, fragmentShader, uniforms }),
     );
+    if (frame) {
+      mesh.scale.set(frame.equatorial, frame.polar, frame.equatorial);
+      mesh.rotation.y = frame.meridian;
+    }
     group.add(mesh);
     return mesh;
   }
@@ -372,13 +413,18 @@ export function createBodyArt(
       new THREE.ShaderMaterial({
         vertexShader: billboardVertex,
         fragmentShader,
-        uniforms: { ...uniforms, uExtent: { value: extent }, uFront: { value: front } },
+        uniforms: {
+          ...uniforms,
+          uExtent: { value: extent },
+          uFront: { value: front },
+          uFlattening: { value: frame ? 1 - frame.polar / frame.equatorial : 0 },
+        },
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
     );
-    sheet.scale.setScalar(radius);
+    sheet.scale.setScalar(radius * (frame?.equatorial ?? 1));
     plane.boundingSphere = new THREE.Sphere(new THREE.Vector3(), extent);
     group.add(sheet);
     return sheet;
@@ -455,7 +501,8 @@ export function createBodyArt(
   const named = palette.findIndex(([key]) => key === name);
   const index =
     bodyClass === 'moon' ? 6 : named >= 0 ? named : (paletteIdx ?? seed) % (giant ? giants.length : 6);
-  const [, base, bands, air, contrast] = palette[index];
+  const colors = options.solarIndex === undefined ? undefined : solarColors[options.solarIndex];
+  const [, base, bands, air, contrast] = colors ?? palette[index];
   const accentColor = color ?? (isComet ? '#93e9ff' : air);
   const rings =
     giant && (options.hasRings ?? (index === 1 || (name !== palette[index][0] && seed % 3 === 1)));
@@ -468,12 +515,15 @@ export function createBodyArt(
     uAir: { value: srgb(accentColor) },
     uContrast: { value: contrast },
     uRings: { value: rings },
-    uAxis: { value: axis },
+    uAxis: { value: frame?.axis ?? ringAxis },
+    uSaturn: { value: options.solarIndex === 6 },
   };
   const coreMesh = sphere(planetFragment, uniforms);
-  coreMesh.rotation.order = 'ZXY';
-  coreMesh.rotation.z = rings ? 0.337 : giant ? -0.105 : -0.28;
-  coreMesh.rotation.x = rings ? -0.223 : 0.08;
+  if (!frame) {
+    coreMesh.rotation.order = 'ZXY';
+    coreMesh.rotation.z = rings ? 0.337 : giant ? -0.105 : -0.28;
+    coreMesh.rotation.x = rings ? -0.223 : 0.08;
+  }
 
   if (rings) {
     const belt = new THREE.Mesh(
@@ -494,14 +544,15 @@ export function createBodyArt(
       }),
     );
     belt.scale.setScalar(radius);
-    belt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
+    if (frame) belt.rotation.x = -Math.PI / 2;
+    else belt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), ringAxis);
     group.add(belt);
   }
 
   const tailMesh = isComet ? cometTail(radius) : undefined;
   if (tailMesh) group.add(tailMesh);
   if (bodyClass === 'moon' && accentColor !== air) illuminateDust(accentColor);
-  if (isComet || bodyClass !== 'moon') {
+  if (isComet || (bodyClass !== 'moon' && options.solarIndex !== 1)) {
     const haze = isComet ? 3 : giant ? 0.54 : contrast;
     billboard(1.65, atmosphereFragment, { ...uniforms, uHaze: { value: haze } });
   }

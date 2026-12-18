@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import type { BodyClass, ScenePresetId, CameraPreset } from '../types';
+import { DAYS_PER_SECOND, DAYS_PER_UNIT, solarBodies } from './solar.ts';
 import type { OrbitalEngine } from './orbitalEngine';
 
 export function pace(id: ScenePresetId) {
-  return id === 'solar' ? 0.045 : 0.38;
+  if (id === 'solar') return DAYS_PER_SECOND / DAYS_PER_UNIT;
+  return id === 'orrery' ? 0.045 : 0.38;
 }
 
 const distance: Record<ScenePresetId, number> = {
-  solar: 132,
+  solar: 1780,
+  orrery: 132,
   binary: 122,
   figure8: 62,
   blackhole: 102,
@@ -17,10 +20,10 @@ const distance: Record<ScenePresetId, number> = {
 };
 
 export function vertical(id: ScenePresetId, aspect: number) {
-  return aspect < 0.8 && (id === 'solar' || id === 'figure8' || id === 'galaxy');
+  return aspect < 0.8 && (id === 'solar' || id === 'orrery' || id === 'figure8' || id === 'galaxy');
 }
 
-export function framing(id: ScenePresetId, aspect: number, view: CameraPreset = 'angled') {
+export function framing(id: ScenePresetId, aspect: number, view: CameraPreset | 'inner' = 'angled') {
   const portrait = vertical(id, aspect);
   const pitch =
     view === 'top'
@@ -29,13 +32,19 @@ export function framing(id: ScenePresetId, aspect: number, view: CameraPreset = 
         ? 0.09
         : id === 'figure8'
           ? 1.12
-          : id === 'solar'
+          : id === 'solar' || id === 'orrery'
             ? portrait
               ? 0.5
               : 0.42
             : 0.62;
   const fit = Math.max(1, (portrait ? Math.max(0.98, aspect * 1.51) : 1.59) / Math.max(0.32, aspect));
-  return new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)).multiplyScalar(distance[id] * fit);
+  const offset = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch));
+  if (id === 'solar') {
+    const span = view === 'top' ? 3000 : view === 'inner' ? 105 : distance.solar;
+    const yaw = view === 'inner' ? 1.1 : portrait ? -0.42 : -0.86;
+    return offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiplyScalar(span * fit);
+  }
+  return offset.multiplyScalar(distance[id] * fit);
 }
 
 // Distances, masses and radii are compressed independently for a readable toy system.
@@ -52,7 +61,18 @@ const planets: [string, number, number, number, number, number, number][] = [
 ];
 
 export function populate(preset: ScenePresetId, G: number, spawn: OrbitalEngine['spawnBody']) {
-  if (preset === 'solar' || preset === 'challenge') {
+  if (preset === 'solar') {
+    const palettes = [0, 3, 5, 0, 1, 0, 1, 4, 2, 6];
+    for (const { pos, vel, ...body } of solarBodies()) {
+      const i = body.solarIndex;
+      spawn(i === 0 ? 'star' : i <= 4 ? 'planet' : i === 9 ? 'moon' : 'giant', pos, vel, {
+        ...body,
+        paletteIdx: palettes[i],
+        starVariant: 0,
+        hasRings: i === 6,
+      });
+    }
+  } else if (preset === 'orrery' || preset === 'challenge') {
     const sun = spawn('star', new THREE.Vector3(), new THREE.Vector3(), {
       name: 'Sun',
       mass: 460,

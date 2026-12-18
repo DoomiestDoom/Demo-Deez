@@ -28,6 +28,7 @@ import type {
   SelectedBodyInfo,
   ToolId,
 } from './types';
+import { KM_PER_UNIT, MASS_KG, SPEED_KMS, UNITS_PER_AU } from './engine/solar';
 import { BODY_SPECS, type OrbitalEngine } from './engine/orbitalEngine';
 import {
   readSharedSnapshot,
@@ -38,7 +39,8 @@ import {
 } from './engine/snapshots';
 
 export const scenes: { id: ScenePresetId; title: string; description: string; icon: LucideIcon }[] = [
-  { id: 'solar', title: 'Solar System', description: 'The Sun and eight planets', icon: Sun },
+  { id: 'solar', title: 'Solar System', description: 'JPL orbits from 1 Jan 2026', icon: Sun },
+  { id: 'orrery', title: 'Orrery', description: 'Illustrative sizes and spacing', icon: Orbit },
   { id: 'binary', title: 'Binary Stars', description: 'Two stars orbit a shared center', icon: Atom },
   { id: 'blackhole', title: 'Black Hole', description: 'A spinning disk of matter', icon: CircleDot },
   {
@@ -176,9 +178,47 @@ export function ViewOptions({
   change,
   engine,
   close,
-}: Options & Pick<ActionProps, 'engine' | 'close'>) {
+  solarView,
+}: Options & Pick<ActionProps, 'engine' | 'close'> & { solarView?: EngineStats['solarView'] }) {
   return (
     <>
+      {solarView && (
+        <>
+          <Toggle label="True sizes" value={s.trueSize} toggle={() => change({ trueSize: !s.trueSize })} />
+          <p className="note">
+            Distances are to scale.{' '}
+            {s.trueSize
+              ? 'Planets can be smaller than a pixel. Choose a body below to zoom in.'
+              : 'Bodies are enlarged for visibility. Choose a body below to zoom in.'}
+          </p>
+          <div className="segments solar-picker">
+            {solarView.bodies.map(({ id, name }) => (
+              <button
+                key={id}
+                onClick={() => {
+                  engine.select(id);
+                  engine.focusSelected();
+                  close();
+                }}
+              >
+                {name}
+              </button>
+            ))}
+            {solarView.bodies.some((b) => b.name === 'Earth') &&
+              solarView.bodies.some((b) => b.name === 'Moon') && (
+                <button
+                  className="earth-moon"
+                  onClick={() => {
+                    engine.lunarView();
+                    close();
+                  }}
+                >
+                  Earth &amp; Moon
+                </button>
+              )}
+          </div>
+        </>
+      )}
       <Toggle label="Body names" value={s.showLabels} toggle={() => change({ showLabels: !s.showLabels })} />
       <Toggle
         label="Orbital paths"
@@ -274,8 +314,10 @@ export function Lab({
       {s.soundEnabled && stats.lastNote && <p className="note">Last note · {stats.lastNote}</p>}
       <h3>Simulation</h3>
       <p className="note">
-        Sizes, distances, masses and time use model units. Orbital paths show the current two-body estimate.
-        Motion trails show where bodies have been.
+        {stats.preset === 'solar'
+          ? 'JPL Horizons positions and velocities start on 1 Jan 2026 (TDB). Earth and the Moon move separately. Mars and the giant planets each include their moons. Reset the system to restore the initial orbits and gravity.'
+          : 'Sizes, distances, masses and time use model units.'}{' '}
+        Orbital paths show the current two-body estimate. Motion trails show where bodies have been.
       </p>
       <p className="row telemetry">
         <span>{stats.fps} fps</span>
@@ -469,6 +511,52 @@ export function Library({ engine, close, notify, title }: ActionProps & { title:
   );
 }
 
+function readings(b: SelectedBodyInfo) {
+  if (b.solar) {
+    const { periodDays, inclination } = b.solar;
+    const km = (b.radius * KM_PER_UNIT).toLocaleString('en-US', { maximumFractionDigits: 1 });
+    return [
+      [
+        b.solar.index !== undefined && b.solar.index >= 4 && b.solar.index <= 8 ? 'System mass' : 'Mass',
+        (b.mass * MASS_KG).toExponential(4) + ' kg',
+      ],
+      ['Mean radius', km + ' km'],
+      [b.primaryName ? 'Orbital speed' : 'Speed', (b.speed * SPEED_KMS).toFixed(3) + ' km/s'],
+      ...(b.primaryName && b.distFromPrimary !== null
+        ? [
+            [
+              'Distance to ' + b.primaryName,
+              b.distFromPrimary < 1
+                ? Math.round(b.distFromPrimary * KM_PER_UNIT).toLocaleString('en-US') + ' km'
+                : (b.distFromPrimary / UNITS_PER_AU).toFixed(5) + ' AU',
+            ],
+          ]
+        : []),
+      ...(b.eccentricity !== null ? [['Eccentricity', b.eccentricity.toFixed(5)]] : []),
+      ...(inclination !== null ? [['Inclination', inclination.toFixed(3) + '°']] : []),
+      ...(periodDays !== null
+        ? [
+            [
+              'Est. period',
+              periodDays < 1000 ? periodDays.toFixed(2) + ' days' : (periodDays / 365.25).toFixed(2) + ' yr',
+            ],
+          ]
+        : []),
+    ];
+  }
+  return [
+    ['Mass', Number(b.mass.toPrecision(4))],
+    ['Radius', b.radius.toFixed(2)],
+    ['Speed', b.speed.toFixed(2)],
+    ...(b.primaryName
+      ? [
+          ['Distance to ' + b.primaryName, b.distFromPrimary?.toFixed(2)],
+          ['Eccentricity', b.eccentricity?.toFixed(3)],
+        ]
+      : []),
+  ];
+}
+
 export function Inspector({
   body: b,
   engine,
@@ -478,27 +566,20 @@ export function Inspector({
     <Panel title={b.name} close={close} side="inspect">
       <div className="body-type">
         <i className={'mini ' + b.bodyClass} />
-        {BODY_SPECS[b.bodyClass].label}
+        {b.solar?.index === 7 || b.solar?.index === 8 ? 'Ice giant' : BODY_SPECS[b.bodyClass].label}
         <span>{b.orbitState}</span>
       </div>
       <dl>
-        {[
-          ['Mass', Number(b.mass.toPrecision(4))],
-          ['Radius', b.radius.toFixed(2)],
-          ['Speed', b.speed.toFixed(2)],
-          ...(b.primaryName
-            ? [
-                ['Distance to ' + b.primaryName, b.distFromPrimary?.toFixed(2)],
-                ['Eccentricity', b.eccentricity?.toFixed(3)],
-              ]
-            : []),
-        ].map(([label, val]) => (
+        {readings(b).map(([label, val]) => (
           <div key={label}>
             <dt>{label}</dt>
             <dd>{val}</dd>
           </div>
         ))}
       </dl>
+      {b.solar?.index !== undefined && b.solar.index >= 4 && b.solar.index <= 8 && (
+        <p className="note">Mass and orbit include moons. Radius is for the planet alone.</p>
+      )}
       <div className="row">
         <button className="secondary" onClick={() => engine.nudgeSelectedVelocity(1.1)}>
           <ArrowUpRight />

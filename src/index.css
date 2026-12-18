@@ -1287,3 +1287,72 @@ summary {
   color: var(--amber);
   background: #ffb8661c;
 }
+
+.solar-scale {
+  position: absolute;
+  top: var(--top);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.solar-scale button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  height: 34px;
+  border-radius: 11px;
+  color: #c2cad8;
+}
+.solar-scale button[aria-pressed='true'] {
+  background: #ffb8661c;
+  color: var(--amber);
+}
+.solar-scale button:hover {
+  color: var(--ink);
+}
+.solar-scale svg {
+  width: 14px;
+  height: 14px;
+}
+.solar-scale .separator {
+  margin: 0 3px;
+}
+.solar-picker .earth-moon {
+  grid-column: span 2;
+}
+.solar-picker {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 10px 0;
+}
+@media (max-width: 1060px) {
+  .solar-scale {
+    top: calc(var(--top) + 55px);
+  }
+}
+@media (max-width: 680px) {
+  .solar-scale {
+    top: calc(var(--top) + 77px);
+    font-size: 11px;
+  }
+  .solar-scale button {
+    height: 32px;
+    padding: 0 9px;
+  }
+}
+@media (max-height: 520px) {
+  .solar-scale {
+    top: calc(var(--top) + 40px);
+    font-size: 10px;
+  }
+  .solar-scale button {
+    height: 26px;
+    padding: 0 8px;
+  }
+}

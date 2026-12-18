@@ -166,3 +166,24 @@ test('offline sharing returns an importable code without a local path', async ()
   assert.match(code, /^#orbita=/);
   assert.deepEqual(await readSharedSnapshot(code), state);
 });
+
+test('solar snapshots retain true sizes and legacy compressed saves use the orrery', async () => {
+  globalThis.location = new URL('https://example.test/orbita/');
+  const old = captureSnapshot(scene());
+  old.version = 1;
+  old.preset = 'solar';
+  delete old.settings.trueSize;
+  const link = (value) => '#orbita=j' + Buffer.from(JSON.stringify(value)).toString('base64url');
+  const migrated = await readSharedSnapshot(link(old));
+  assert.equal(migrated.preset, 'orrery');
+  assert.equal(migrated.settings.trueSize, false);
+
+  const live = scene();
+  live.preset = 'solar';
+  live.settings.trueSize = true;
+  live.bodies[0].solarIndex = 9;
+  const saved = captureSnapshot(live);
+  assert.deepEqual(await readSharedSnapshot(new URL(await shareUrl(saved)).hash), saved);
+  saved.bodies[0].solarIndex = 10;
+  await assert.rejects(readSharedSnapshot(link(saved)));
+});

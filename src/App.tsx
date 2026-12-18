@@ -1,603 +1,597 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AudioLines,
-  Box,
-  Camera,
-  Castle,
-  CircleDot,
-  CloudRain,
-  Disc,
-  Flame,
-  Hand,
+  ChevronDown,
+  Check,
+  CircleHelp,
+  Clock3,
+  Copy,
+  FastForward,
+  Focus,
+  Fullscreen,
+  History,
   Layers,
-  Music,
+  Maximize,
+  Minimize,
+  Minus,
   Orbit,
   Pause,
   Play,
+  Plus,
+  Rewind,
   RotateCcw,
-  Shield,
+  Save,
+  Share2,
   SlidersHorizontal,
   Sparkles,
-  Target,
-  Trash2,
+  Star,
   Volume2,
   VolumeX,
-  Wind,
+  X,
   Zap,
+  Keyboard,
 } from 'lucide-react';
-import { ToyboxEngine } from './engine/physicsWorld';
-import type {
-  CameraPreset,
-  EngineSettings,
-  EngineStats,
-  ScenePresetId,
-  SoundPatch,
-  ToolId,
-  ToyKind,
-} from './types';
+import { OrbitalEngine, BODY_SPECS } from './engine/orbitalEngine';
+import { pace } from './engine/presets';
+import { readSharedSnapshot, shareUrl } from './engine/snapshots';
+import { defaults, type EngineSettings, type EngineStats, type ScenePresetId, type ToolId } from './types';
+import { scenes, tools, Panel, Library, Lab, ViewOptions, Help, Inspector, Builder } from './controls';
 
-const TOOLS: Array<{
-  id: ToolId;
+const offline = location.protocol === 'file:';
+const speeds = [0.1, 0.25, 0.5, 1, 2, 3, 5];
+const predictions = {
+  impact: 'Collision course',
+  escape: 'Escape trajectory',
+  circular: 'Circular orbit',
+  elliptical: 'Elliptical orbit',
+};
+type Menu = 'scenes' | 'builder' | 'lab' | 'view' | 'save' | 'share' | 'speed' | 'help' | 'events' | null;
+
+function IconButton({
+  label,
+  children,
+  active,
+  disabled,
+  click,
+  position = 'below',
+  styleName = '',
+}: {
   label: string;
-  keyNum: string;
-  bg: string;
-  fg: string;
-  hint: string;
-  Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
-}> = [
-  {
-    id: 'launch',
-    label: 'Cannon',
-    keyNum: '1',
-    bg: '#FF5E5B',
-    fg: '#FFFDF7',
-    hint: 'Click to fire • Hold to charge MEGA shot • Right-drag to orbit',
-    Icon: Target,
-  },
-  {
-    id: 'grab',
-    label: 'Grab',
-    keyNum: '2',
-    bg: '#FFCA3A',
-    fg: '#242933',
-    hint: 'Click & drag any toy to lift & fling • Right-drag to orbit',
-    Icon: Hand,
-  },
-  {
-    id: 'spawn',
-    label: 'Drop',
-    keyNum: '3',
-    bg: '#00C49A',
-    fg: '#242933',
-    hint: 'Click or hold-drag to shower toys • Right-drag to orbit',
-    Icon: Box,
-  },
-  {
-    id: 'vortex',
-    label: 'Vortex',
-    keyNum: '4',
-    bg: '#9B5DE5',
-    fg: '#FFFDF7',
-    hint: 'Hold to swirl a 3D tornado • Release to pop! • Shift+Click for mega blast',
-    Icon: Wind,
-  },
-  {
-    id: 'bumper',
-    label: 'Bumper',
-    keyNum: '5',
-    bg: '#FF8C42',
-    fg: '#242933',
-    hint: 'Click table to place Musical Bumper • Shift+Click for Spring Jump Pad',
-    Icon: Disc,
-  },
-  {
-    id: 'pop',
-    label: 'Pop!',
-    keyNum: '6',
-    bg: '#FF66B3',
-    fg: '#FFFDF7',
-    hint: 'Click any toy to POP it into 4 mini bouncy balls!',
-    Icon: Sparkles,
-  },
-];
+  children: ReactNode;
+  active?: boolean;
+  disabled?: boolean;
+  click: () => void;
+  position?: string;
+  styleName?: string;
+}) {
+  return (
+    <button
+      className={'icon tip ' + position + ' ' + styleName}
+      aria-label={label}
+      data-tip={label}
+      aria-pressed={active}
+      disabled={disabled}
+      onClick={click}
+    >
+      {children}
+    </button>
+  );
+}
 
-const PRESETS: Array<{
-  id: ScenePresetId;
-  label: string;
-  Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
-}> = [
-  { id: 'castle', label: 'Castle', Icon: Castle },
-  { id: 'dominoes', label: 'Dominoes', Icon: Layers },
-  { id: 'plinko', label: 'Plinko', Icon: Music },
-  { id: 'bowling', label: 'Bowling', Icon: CircleDot },
-  { id: 'zerog', label: 'Zero-G', Icon: Orbit },
-];
-
-const SOUND_PATCHES: Array<{ id: SoundPatch; label: string }> = [
-  { id: 'marimba', label: 'Marimba' },
-  { id: 'toypiano', label: 'Toy Piano' },
-  { id: 'chiptune', label: '8-Bit' },
-  { id: 'bubble', label: 'Bubble' },
-];
-
-const CAMERA_ORDER: Array<{ id: CameraPreset; label: string }> = [
-  { id: 'iso', label: 'Iso' },
-  { id: 'low', label: 'Action' },
-  { id: 'top', label: 'Top' },
-];
-
-const TOY_KINDS: Array<{ id: ToyKind; label: string }> = [
-  { id: 'mix', label: 'Mix' },
-  { id: 'ball', label: 'Ball' },
-  { id: 'block', label: 'Block' },
-  { id: 'capsule', label: 'Pill' },
-  { id: 'gem', label: 'Gem' },
-  { id: 'mega', label: 'Mega' },
-];
+function clock(t: number) {
+  return [t / 3600, (t / 60) % 60, t % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':');
+}
 
 export default function App() {
-  const hostRef = useRef<HTMLDivElement | null>(null);
-  const engineRef = useRef<ToyboxEngine | null>(null);
-
-  const [activePreset, setActivePreset] = useState<ScenePresetId>('castle');
-  const [camIdx, setCamIdx] = useState(0);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
-  const [noteFlash, setNoteFlash] = useState(false);
-
-  const [settings, setSettings] = useState<EngineSettings>({
-    tool: 'launch',
-    toyKind: 'mix',
-    gravity: -14,
-    bounciness: 0.72,
-    timeScale: 1,
-    paused: false,
-    wallsEnabled: true,
-    fountainEnabled: false,
-    soundEnabled: true,
-    soundPatch: 'marimba',
-  });
-
-  const [stats, setStats] = useState<EngineStats>({
-    bodies: 0,
-    bumpers: 0,
-    fps: 60,
-    lastNote: null,
-    noteSeq: 0,
-    combo: 0,
-    isCharging: false,
-    chargeLevel: 0,
-  });
-
-  const lastSeqRef = useRef(0);
-
-  const applySettings = useCallback((patch: Partial<EngineSettings>) => {
-    setSettings((prev) => {
-      const next = { ...prev, ...patch };
-      engineRef.current?.updateSettings(patch);
-      return next;
-    });
+  const host = useRef<HTMLDivElement>(null);
+  const engine = useRef<OrbitalEngine | null>(null);
+  const [settings, setSettings] = useState(defaults);
+  const [stats, setStats] = useState<EngineStats | null>(null);
+  const [menu, setMenu] = useState<Menu>(null);
+  const [toast, setToast] = useState('');
+  const [link, setLink] = useState('');
+  const [hide, setHide] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [error, setError] = useState(false);
+  const timer = useRef(0);
+  const event = useRef(0);
+  const notify = useCallback((message: string) => {
+    setToast(message);
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setToast(''), 2900);
   }, []);
+  const sync = useCallback(
+    (patch: Partial<EngineSettings>) => setSettings((prev) => ({ ...prev, ...patch })),
+    [],
+  );
+  const change = useCallback(
+    (patch: Partial<EngineSettings>) => {
+      engine.current?.updateSettings(patch);
+      sync(patch);
+    },
+    [sync],
+  );
 
   useEffect(() => {
-    const el = hostRef.current;
-    if (!el) return;
-
-    const engine = new ToyboxEngine(
-      el,
-      (nextStats) => {
-        setStats(nextStats);
-        if (nextStats.noteSeq !== lastSeqRef.current) {
-          lastSeqRef.current = nextStats.noteSeq;
-          setNoteFlash(true);
-          window.setTimeout(() => setNoteFlash(false), 140);
+    let app: OrbitalEngine;
+    try {
+      app = new OrbitalEngine(
+        host.current!,
+        (next) => {
+          setStats(next);
+          if (next.eventSeq !== event.current && next.eventBanner) {
+            event.current = next.eventSeq;
+            notify(next.eventBanner);
+          }
+        },
+        sync,
+      );
+    } catch (e) {
+      console.error(e);
+      setError(true);
+      return;
+    }
+    engine.current = app;
+    const restoreLink = async () => {
+      try {
+        const state = await readSharedSnapshot();
+        if (state && engine.current === app) {
+          app.restore(state);
+          notify('Shared simulation loaded and paused');
         }
-      },
-      (presetPatch) => {
-        setSettings((prev) => ({ ...prev, ...presetPatch }));
+      } catch (e) {
+        notify((e as Error).message);
       }
-    );
-    engineRef.current = engine;
-
+    };
+    void restoreLink();
+    const onFull = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFull);
+    window.addEventListener('hashchange', restoreLink);
     return () => {
-      engine.dispose();
-      engineRef.current = null;
+      window.removeEventListener('hashchange', restoreLink);
+      document.removeEventListener('fullscreenchange', onFull);
+      clearTimeout(timer.current);
+      app.dispose();
+      engine.current = null;
     };
-  }, []);
+  }, [sync, notify]);
 
-  const handleSelectPreset = useCallback((preset: ScenePresetId) => {
-    setActivePreset(preset);
-    engineRef.current?.loadPreset(preset, true);
-  }, []);
-
-  const handleCycleSoundPatch = useCallback(() => {
-    const idx = SOUND_PATCHES.findIndex((p) => p.id === settings.soundPatch);
-    const next = SOUND_PATCHES[(idx + 1) % SOUND_PATCHES.length];
-    applySettings({ soundPatch: next.id, soundEnabled: true });
-    engineRef.current?.sound.playUiClick(1.15);
-  }, [settings.soundPatch, applySettings]);
-
-  const handleCycleCamera = useCallback(() => {
-    const nextIdx = (camIdx + 1) % CAMERA_ORDER.length;
-    setCamIdx(nextIdx);
-    engineRef.current?.setCameraPreset(CAMERA_ORDER[nextIdx].id);
-    engineRef.current?.sound.playUiClick(1.05);
-  }, [camIdx]);
-
-  // Keyboard shortcuts for snappy demoing!
+  const preset = stats?.preset ?? 'solar';
+  const scene = scenes.find((p) => p.id === preset)!;
+  const tool = tools.find((t) => t.id === settings.tool)!;
+  const simulation = engine.current;
+  const close = () => setMenu(null);
+  const toggle = (id: Menu) => setMenu((prev) => (prev === id ? null : id));
+  const choose = (id: ScenePresetId) => {
+    simulation?.loadPreset(id);
+    close();
+  };
+  const chooseTool = (id: ToolId, build = true) => {
+    simulation?.clearSelection();
+    change({ tool: id, reverse: false });
+    if (build && (id === 'launch' || id === 'orbit'))
+      setMenu(menu === 'builder' && settings.tool === id ? null : 'builder');
+    else close();
+  };
+  const pause = () => change({ paused: !settings.paused });
+  const setSpeed = (timeScale: number) => {
+    change({ timeScale, paused: false });
+    close();
+  };
+  const restore = () => {
+    simulation?.rewind();
+    close();
+  };
+  async function copy(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      notify(offline ? 'Snapshot code copied' : 'Link copied');
+    } catch {
+      notify('Select and copy the text below');
+    }
+  }
+  async function share() {
+    if (menu === 'share') return close();
+    if (!simulation) return;
+    setLink('');
+    setMenu('share');
+    try {
+      const value = await shareUrl(simulation.snapshot());
+      setLink(value);
+      await copy(value);
+    } catch (e) {
+      notify((e as Error).message);
+      close();
+    }
+  }
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    const keys = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
       const key = e.key.toLowerCase();
-
-      if (key >= '1' && key <= '6') {
-        const idx = Number(key) - 1;
-        applySettings({ tool: TOOLS[idx].id });
-        engineRef.current?.sound.playUiClick(0.95 + idx * 0.08);
-      } else if (e.code === 'Space') {
-        e.preventDefault();
-        applySettings({ paused: !settings.paused });
-        engineRef.current?.sound.playUiClick(0.9);
-      } else if (key === 'r') {
-        engineRef.current?.loadPreset(activePreset, true);
-      } else if (key === 'q') {
-        engineRef.current?.triggerQuake();
-      } else if (key === 'e') {
-        engineRef.current?.triggerToyRain(16);
-      } else if (key === 's') {
-        const nextScale = settings.timeScale < 0.5 ? 1 : 0.25;
-        applySettings({ timeScale: nextScale });
-        engineRef.current?.sound.playUiClick(nextScale < 1 ? 0.7 : 1.25);
+      if (key === 'escape') {
+        if (hide) setHide(false);
+        else if (menu) close();
+        else chooseTool('focus');
+        return;
       }
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (hide && key !== 'h' && key !== ' ') return;
+      const hotkey = tools.find((t) => t.shortcut === key);
+      if (hotkey) chooseTool(hotkey.id, false);
+      if (key === ' ') {
+        if (e.target instanceof HTMLButtonElement && e.target.matches(':focus-visible')) return;
+        e.preventDefault();
+        pause();
+      }
+      if (key === 'r') choose(preset);
+      if (key === 'e') simulation?.triggerCometShower();
+      if (key === 'q') simulation?.triggerRogueStar();
+      if (key === 'c') simulation?.centerOnBarycenter();
+      if (key === 'z') restore();
+      if (key === 'g') change({ showGrid: !settings.showGrid });
+      if (key === 't') change({ showTrails: !settings.showTrails });
+      if (key === 'l') change({ showLabels: !settings.showLabels });
+      if (key === 'v') change({ showVectors: !settings.showVectors });
+      if (key === 's') setSpeed(settings.timeScale < 0.5 ? 1 : 0.25);
+      if (key === 'h') setHide(!hide);
+      if (key === '?') toggle('help');
+      if (key === '+' || key === '=') simulation?.zoom(0.8);
+      if (key === '-') simulation?.zoom(1.25);
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activePreset, applySettings, settings.paused, settings.timeScale]);
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  }, [settings, preset, simulation, hide, menu]);
 
-  const currentTool = TOOLS.find((t) => t.id === settings.tool) ?? TOOLS[0];
-  const currentPatchLabel =
-    SOUND_PATCHES.find((p) => p.id === settings.soundPatch)?.label ?? 'Marimba';
-
+  const speedIdx = speeds.indexOf(settings.timeScale);
+  const shared = { settings, change, close };
+  const placing = tool.id === 'launch' || tool.id === 'orbit';
+  const controls = simulation && { engine: simulation, close, notify };
+  const elapsed = stats ? stats.simTime / pace(preset) : 0;
   return (
-    <div className="app-root">
-      {/* 3D Interactive Canvas */}
-      <div ref={hostRef} className="canvas-host" data-tool={settings.tool} />
-
-      {/* Floating Tactile HUD */}
-      <div className="hud-layer">
-        {/* TOP BAR */}
-        <div className="hud-top">
-          {/* Brand + Live Music & Combo Readout */}
-          <div className="hud-group">
-            <div className="toy-panel brand-pill">
-              <div className="brand-icon">
-                <Sparkles size={18} strokeWidth={2.6} />
-              </div>
-              <div>
-                <div className="brand-title">BOOPBOX 3D</div>
-                <div className="brand-sub">Physics Toybox</div>
-              </div>
+    <main className={'app' + (hide ? ' cinema' : '')}>
+      <div
+        className="canvas-host"
+        data-tool={settings.tool}
+        ref={host}
+        onPointerDownCapture={close}
+        aria-label="Interactive orbital simulation"
+      />
+      {error && (
+        <div className="error surface">
+          <h2>3D view unavailable</h2>
+          <p>Enable WebGL 2 and hardware acceleration in your browser, then reload the simulation.</p>
+        </div>
+      )}
+      <div className="hud" hidden={hide || error}>
+        <header>
+          <div className="identity">
+            <div className="wordmark">
+              <img src="./orbita.svg" alt="" />
+              ORBITA
             </div>
-
-            <div className={`stat-chip note-pill ${noteFlash ? 'pop' : ''}`} title="Last musical collision note">
-              <AudioLines size={14} strokeWidth={2.5} />
-              <span>{stats.lastNote ?? '---'}</span>
-            </div>
-
-            <div className="stat-chip" title="Active toys & framerate">
-              <span>{stats.bodies} toys</span>
-              <span style={{ opacity: 0.4 }}>•</span>
-              <span>{stats.fps} fps</span>
-            </div>
-
-            {stats.combo >= 3 && (
-              <div className="combo-pill" key={stats.combo}>
-                {stats.combo}x BOOP!
-              </div>
-            )}
+            <span className="separator" />
+            <button
+              className="scene-select"
+              onClick={() => toggle('scenes')}
+              aria-expanded={menu === 'scenes'}
+            >
+              {scene.title}
+              <ChevronDown />
+            </button>
           </div>
-
-          {/* Center Scene Presets */}
-          <div className="hud-group">
-            <div className="toy-panel preset-strip">
-              {PRESETS.map(({ id, label, Icon }) => {
-                const active = activePreset === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`toy-btn ${active ? 'accent-sun is-active' : ''}`}
-                    onClick={() => handleSelectPreset(id)}
-                  >
-                    <Icon size={14} strokeWidth={2.5} />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Right Audio / Camera / Tune Controls */}
-          <div className="hud-group">
-            <button
-              type="button"
-              className={`toy-btn ${settings.soundEnabled ? 'accent-mint' : ''}`}
-              onClick={() => applySettings({ soundEnabled: !settings.soundEnabled })}
-              title="Toggle musical physics synth"
-            >
-              {settings.soundEnabled ? <Volume2 size={15} strokeWidth={2.5} /> : <VolumeX size={15} strokeWidth={2.5} />}
-            </button>
-
-            <button
-              type="button"
-              className="toy-btn"
-              onClick={handleCycleSoundPatch}
-              title="Switch musical instrument"
-            >
-              <Music size={14} strokeWidth={2.5} />
-              <span>{currentPatchLabel}</span>
-            </button>
-
-            <button
-              type="button"
-              className="toy-btn"
-              onClick={handleCycleCamera}
-              title="Cycle camera view"
-            >
-              <Camera size={14} strokeWidth={2.5} />
-              <span>{CAMERA_ORDER[camIdx].label}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`toy-btn ${inspectorOpen ? 'accent-sky' : ''}`}
-              onClick={() => {
-                setInspectorOpen((v) => !v);
-                engineRef.current?.sound.playUiClick(1.1);
+          <nav aria-label="Simulation options">
+            <IconButton
+              label={settings.soundEnabled ? 'Mute sound' : 'Enable sound'}
+              click={() => {
+                change({ soundEnabled: !settings.soundEnabled });
+                if (!settings.soundEnabled) simulation?.sound.playUiClick();
               }}
-              title="Toggle physics knobs"
             >
-              <SlidersHorizontal size={14} strokeWidth={2.5} />
-              <span>Tune</span>
+              {settings.soundEnabled ? <Volume2 /> : <VolumeX />}
+            </IconButton>
+            <IconButton label="View options" active={menu === 'view'} click={() => toggle('view')}>
+              <Layers />
+            </IconButton>
+            <IconButton label="Settings" active={menu === 'lab'} click={() => toggle('lab')}>
+              <SlidersHorizontal />
+            </IconButton>
+            <span className="separator" />
+            <IconButton label="Save and load" active={menu === 'save'} click={() => toggle('save')}>
+              <Save />
+            </IconButton>
+            <button className="share" aria-label="Share" aria-expanded={menu === 'share'} onClick={share}>
+              <Share2 />
+              <span>Share</span>
             </button>
+          </nav>
+        </header>
+        <nav className="tools surface" aria-label="Interaction tools">
+          {tools.map(({ id, title, icon: Icon, shortcut }) => (
+            <IconButton
+              key={id}
+              position="beside"
+              label={title + ' (' + shortcut + ')'}
+              active={tool.id === id}
+              click={() => chooseTool(id)}
+            >
+              <Icon />
+            </IconButton>
+          ))}
+          <span className="separator" />
+          <IconButton
+            position="beside"
+            label="Cosmic events"
+            active={menu === 'events'}
+            click={() => toggle('events')}
+          >
+            <Zap />
+          </IconButton>
+        </nav>
+        <nav className="zoom surface" aria-label="Camera controls">
+          <IconButton position="before" label="Zoom in" click={() => simulation?.zoom(0.78)}>
+            <Plus />
+          </IconButton>
+          <IconButton position="before" label="Zoom out" click={() => simulation?.zoom(1 / 0.78)}>
+            <Minus />
+          </IconButton>
+          <span className="separator" />
+          <IconButton
+            position="before"
+            label="Reset view"
+            click={() => simulation?.setCameraPreset('angled')}
+          >
+            <Focus />
+          </IconButton>
+          {document.fullscreenEnabled && (
+            <IconButton
+              position="before"
+              label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+              click={async () => {
+                try {
+                  if (fullscreen) await document.exitFullscreen();
+                  else await document.documentElement.requestFullscreen();
+                } catch {
+                  notify('Fullscreen is unavailable');
+                }
+              }}
+            >
+              {fullscreen ? <Minimize /> : <Maximize />}
+            </IconButton>
+          )}
+        </nav>
+        <footer>
+          <div className="readings">
+            <span title="Number of simulated bodies">
+              <Orbit />
+              {stats?.bodies ?? 0} {stats?.bodies === 1 ? 'body' : 'bodies'}
+            </span>
+            <span title="Elapsed simulation time">
+              <Clock3 />
+              {clock(elapsed)}
+            </span>
           </div>
-        </div>
+          <nav className="playback surface" aria-label="Time controls">
+            <IconButton position="above" label="Reset system" click={() => choose(preset)}>
+              <RotateCcw />
+            </IconButton>
+            <IconButton
+              position="above"
+              label="Rewind one checkpoint"
+              disabled={!stats?.historyLength}
+              click={restore}
+            >
+              <History />
+            </IconButton>
+            <span className="separator" />
+            <IconButton
+              position="above"
+              label="Slower"
+              disabled={speedIdx === 0}
+              click={() => setSpeed(speeds[Math.max(0, speedIdx - 1)])}
+            >
+              <Rewind />
+            </IconButton>
+            <IconButton
+              position="above"
+              styleName="play"
+              label={settings.paused ? 'Play' : 'Pause'}
+              click={pause}
+            >
+              {settings.paused ? <Play /> : <Pause />}
+            </IconButton>
+            <IconButton
+              position="above"
+              label="Faster"
+              disabled={speedIdx === speeds.length - 1}
+              click={() => setSpeed(speeds[Math.min(speeds.length - 1, speedIdx + 1)])}
+            >
+              <FastForward />
+            </IconButton>
+            <span className="separator" />
+            <button
+              className="speed"
+              aria-label="Playback speed"
+              aria-expanded={menu === 'speed'}
+              onClick={() => toggle('speed')}
+            >
+              {settings.timeScale}×<ChevronDown />
+            </button>
+          </nav>
+          <button className="help" aria-label="Controls" onClick={() => toggle('help')}>
+            <Keyboard />
+            <span>Controls</span>
+            <CircleHelp />
+          </button>
+        </footer>
 
-        {/* RIGHT COLLAPSIBLE PHYSICS TUNING PANEL */}
-        <div className={`inspector-wrap ${inspectorOpen ? '' : 'collapsed'}`}>
-          <div className="toy-panel inspector-card">
-            {/* Toy Shape Picker */}
-            <div>
-              <div className="section-label">
-                <span>Toy Shape</span>
-                <span className="mono-val">{settings.toyKind.toUpperCase()}</span>
-              </div>
-              <div className="mini-grid">
-                {TOY_KINDS.map((tk) => (
-                  <button
-                    key={tk.id}
-                    type="button"
-                    className={`toy-btn ${settings.toyKind === tk.id ? 'accent-coral is-active' : ''}`}
-                    onClick={() => {
-                      applySettings({ toyKind: tk.id });
-                      engineRef.current?.sound.playUiClick(1.08);
-                    }}
-                  >
-                    {tk.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Gravity Controls */}
-            <div>
-              <div className="section-label">
-                <span>Gravity</span>
-                <span className="mono-val">{settings.gravity.toFixed(1)}</span>
-              </div>
-              <div className="grav-row">
-                {[
-                  { label: 'Earth', val: -14 },
-                  { label: 'Moon', val: -3.2 },
-                  { label: 'Zero', val: 0 },
-                  { label: 'Float', val: 4.5 },
-                ].map((g) => (
-                  <button
-                    key={g.label}
-                    type="button"
-                    className={`toy-btn ${Math.abs(settings.gravity - g.val) < 0.4 ? 'accent-berry is-active' : ''}`}
-                    onClick={() => {
-                      applySettings({ gravity: g.val });
-                      engineRef.current?.sound.playUiClick(1.0);
-                    }}
-                  >
-                    {g.label}
-                  </button>
-                ))}
-              </div>
-              <input
-                type="range"
-                className="toy-slider"
-                min={-28}
-                max={10}
-                step={0.5}
-                value={settings.gravity}
-                onChange={(e) => applySettings({ gravity: Number(e.target.value) })}
-              />
-            </div>
-
-            {/* Bounciness */}
-            <div>
-              <div className="section-label">
-                <span>Boing! (Bounce)</span>
-                <span className="mono-val">{Math.round(settings.bounciness * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                className="toy-slider mint"
-                min={0.05}
-                max={0.96}
-                step={0.01}
-                value={settings.bounciness}
-                onChange={(e) => applySettings({ bounciness: Number(e.target.value) })}
-              />
-            </div>
-
-            {/* Time Scale */}
-            <div>
-              <div className="section-label">
-                <span>Time Speed</span>
-                <span className="mono-val">
-                  {settings.paused ? 'FROZEN' : `${settings.timeScale}x`}
-                </span>
-              </div>
-              <div className="mini-grid">
-                <button
-                  type="button"
-                  className={`toy-btn ${!settings.paused && settings.timeScale === 1 ? 'accent-sun is-active' : ''}`}
-                  onClick={() => {
-                    applySettings({ paused: false, timeScale: 1 });
-                    engineRef.current?.sound.playUiClick(1.1);
-                  }}
-                >
-                  1x
-                </button>
-                <button
-                  type="button"
-                  className={`toy-btn ${!settings.paused && settings.timeScale < 0.5 ? 'accent-sky is-active' : ''}`}
-                  onClick={() => {
-                    applySettings({ paused: false, timeScale: 0.25 });
-                    engineRef.current?.sound.playUiClick(0.75);
-                  }}
-                >
-                  Slow-Mo
-                </button>
-                <button
-                  type="button"
-                  className={`toy-btn ${settings.paused ? 'accent-ink is-active' : ''}`}
-                  onClick={() => {
-                    applySettings({ paused: !settings.paused });
-                    engineRef.current?.sound.playUiClick(0.85);
-                  }}
-                >
-                  {settings.paused ? <Play size={12} /> : <Pause size={12} />}
-                  <span>{settings.paused ? 'Play' : 'Freeze'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Arena Rim & Clear */}
-            <div className="toggle-row">
-              <button
-                type="button"
-                className={`toy-btn ${settings.wallsEnabled ? 'accent-mint' : ''}`}
-                onClick={() => {
-                  applySettings({ wallsEnabled: !settings.wallsEnabled });
-                  engineRef.current?.sound.playUiClick(1.0);
-                }}
-              >
-                <Shield size={13} strokeWidth={2.5} />
-                <span>{settings.wallsEnabled ? 'Rim ON' : 'Rim OFF'}</span>
-              </button>
-
-              <button
-                type="button"
-                className="toy-btn"
-                onClick={() => {
-                  engineRef.current?.clearAll(true);
-                  engineRef.current?.sound.playPop();
-                }}
-              >
-                <Trash2 size={13} strokeWidth={2.5} />
-                <span>Clear</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* BOTTOM TOOL DOCK & CHAOS TRIGGERS */}
-        <div className="hud-bottom">
-          <div className="hint-row">
-            {stats.isCharging && stats.chargeLevel > 0.08 ? (
-              <div className="charge-bar-wrap">
-                <div
-                  className="charge-bar-fill"
-                  style={{ width: `${Math.round(stats.chargeLevel * 100)}%` }}
-                />
-              </div>
+        {!menu && !stats?.selected && tool.id !== 'focus' && (
+          <div className="hint surface">
+            {stats?.isAiming && stats.aimOrbitStatus ? (
+              <>
+                <span className={stats.aimOrbitStatus}>{predictions[stats.aimOrbitStatus]}</span>
+                <span>Speed {stats.aimSpeed.toFixed(1)}</span>
+              </>
             ) : (
-              <div className="hint-pill">{currentTool.hint}</div>
+              <>
+                {placing && (
+                  <button onClick={() => toggle('builder')}>
+                    <i className={'mini ' + settings.bodyClass} />
+                    <span>{settings.customName || BODY_SPECS[settings.bodyClass].label}</span>
+                    <ChevronDown />
+                  </button>
+                )}
+                {tool.id === 'well' || tool.id === 'belt' ? (
+                  <>
+                    <button
+                      className="reverse"
+                      aria-pressed={settings.reverse}
+                      onClick={() => change({ reverse: !settings.reverse })}
+                    >
+                      {tool.id === 'well'
+                        ? settings.reverse
+                          ? 'Repel'
+                          : 'Attract'
+                        : settings.reverse
+                          ? 'Retrograde'
+                          : 'Prograde'}
+                    </button>
+                    <span>
+                      {tool.id === 'well' ? 'Hold in space to apply force.' : 'Drag outward to form a belt.'}
+                    </span>
+                  </>
+                ) : (
+                  <span>
+                    {tool.id === 'orbit'
+                      ? settings.reverse
+                        ? 'Tap to place in retrograde orbit.'
+                        : 'Tap to place in orbit.'
+                      : tool.hint}
+                  </span>
+                )}
+                <button aria-label="Exit tool" onClick={() => chooseTool('focus')}>
+                  <X />
+                </button>
+              </>
             )}
           </div>
-
-          <div className="dock-panel">
-            {TOOLS.map(({ id, label, keyNum, bg, fg, Icon }) => {
-              const selected = settings.tool === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className={`tool-keycap ${selected ? 'selected' : ''}`}
-                  style={selected ? { backgroundColor: bg, color: fg } : undefined}
-                  onClick={() => {
-                    applySettings({ tool: id });
-                    engineRef.current?.sound.playUiClick(0.95 + Number(keyNum) * 0.06);
-                  }}
-                >
-                  <span className="key-badge">{keyNum}</span>
-                  <Icon size={19} strokeWidth={2.5} />
-                  <span className="tool-keycap-label">{label}</span>
-                </button>
-              );
-            })}
-
-            <div className="dock-divider" />
-
-            <div className="chaos-stack">
-              <button
-                type="button"
-                className="toy-btn accent-sky chaos-btn"
-                onClick={() => engineRef.current?.triggerToyRain(16)}
-                title="Drop a shower of toys (E)"
-              >
-                <CloudRain size={16} strokeWidth={2.5} />
-                <span>Toy Rain</span>
-              </button>
-
-              <button
-                type="button"
-                className="toy-btn accent-orange chaos-btn"
-                onClick={() => engineRef.current?.triggerQuake()}
-                title="Shake the entire playtable (Q)"
-              >
-                <Zap size={16} strokeWidth={2.5} />
-                <span>Quake!</span>
-              </button>
-
-              <button
-                type="button"
-                className={`toy-btn chaos-btn ${settings.fountainEnabled ? 'accent-pink is-active' : ''}`}
-                onClick={() => {
-                  applySettings({ fountainEnabled: !settings.fountainEnabled });
-                  engineRef.current?.sound.playUiClick(1.2);
-                }}
-                title="Toggle continuous toy fountain"
-              >
-                <Flame size={16} strokeWidth={2.5} />
-                <span>Fountain</span>
-              </button>
-
-              <button
-                type="button"
-                className="toy-btn chaos-btn"
-                onClick={() => engineRef.current?.loadPreset(activePreset, true)}
-                title="Reset current scene (R)"
-              >
-                <RotateCcw size={16} strokeWidth={2.5} />
-              </button>
-            </div>
+        )}
+        {stats?.mission && !menu && (
+          <div className="mission surface">
+            <strong>
+              {stats.mission.complete ? 'Orbit complete' : 'Launch a planet for one full orbit'}
+            </strong>
+            <progress value={Math.min(1, stats.mission.orbits)} max="1" />
+            {stats.mission.complete && <button onClick={() => choose('challenge')}>Try again</button>}
           </div>
-        </div>
+        )}
+        {menu === 'scenes' && (
+          <Panel title="Systems" side="scenes" close={close}>
+            {scenes.map(({ id, title, icon: Icon, description }) => (
+              <button key={id} className="choice" aria-pressed={preset === id} onClick={() => choose(id)}>
+                <Icon />
+                <span>
+                  {title}
+                  <small>{description}</small>
+                </span>
+                {preset === id && <Check />}
+              </button>
+            ))}
+          </Panel>
+        )}
+        {menu === 'help' && (
+          <Panel title="Controls" close={close}>
+            <Help />
+          </Panel>
+        )}
+        {menu === 'speed' && (
+          <Panel title="Speed" side="speeds" close={close}>
+            {speeds.map((speed) => (
+              <button
+                className="choice"
+                key={speed}
+                aria-pressed={speed === settings.timeScale}
+                onClick={() => setSpeed(speed)}
+              >
+                {speed}×{speed === settings.timeScale && <Check />}
+              </button>
+            ))}
+          </Panel>
+        )}
+        {menu === 'builder' && (
+          <Panel title={tool.title} side="builder" close={close}>
+            <Builder {...shared} />
+          </Panel>
+        )}
+        {menu === 'view' && simulation && (
+          <Panel title="View options" close={close}>
+            <ViewOptions engine={simulation} {...shared} />
+          </Panel>
+        )}
+        {menu === 'lab' && stats && controls && (
+          <Panel title="Settings" close={close}>
+            <Lab {...shared} {...controls} stats={stats} />
+          </Panel>
+        )}
+        {menu === 'save' && controls && (
+          <Panel title="Save and load" close={close}>
+            <Library {...controls} title={scene.title} />
+          </Panel>
+        )}
+        {menu === 'share' && (
+          <Panel title="Share simulation" close={close}>
+            <p className="note">
+              {offline
+                ? 'Send this code to someone with Orbita. They can paste it into Save and load.'
+                : 'This link opens the current moment, paused with the same camera view. No upload is needed.'}
+            </p>
+            <input aria-label="Simulation link" value={link} readOnly onFocus={(e) => e.target.select()} />
+            <button className="primary" disabled={!link} onClick={() => copy(link)}>
+              <Copy />
+              {offline ? 'Copy snapshot code' : 'Copy link'}
+            </button>
+          </Panel>
+        )}
+        {menu === 'events' && (
+          <Panel title="Cosmic events" side="builder" close={close}>
+            <button
+              className="choice"
+              onClick={() => {
+                simulation?.triggerCometShower();
+                close();
+              }}
+            >
+              <Sparkles />
+              <span>
+                Comet shower<small>Send ten comets through the system</small>
+              </span>
+            </button>
+            <button
+              className="choice"
+              onClick={() => {
+                simulation?.triggerRogueStar();
+                close();
+              }}
+            >
+              <Star />
+              <span>
+                Rogue star<small>Launch a star toward the center</small>
+              </span>
+            </button>
+          </Panel>
+        )}
+        {!menu && stats?.selected && simulation && (
+          <Inspector body={stats.selected} engine={simulation} close={() => simulation.clearSelection()} />
+        )}
+        {toast && (
+          <div role="status" className="toast surface">
+            {toast}
+          </div>
+        )}
       </div>
-    </div>
+      {hide && (
+        <button className="show-hud icon" aria-label="Show controls" onClick={() => setHide(false)}>
+          <Fullscreen />
+        </button>
+      )}
+    </main>
   );
 }

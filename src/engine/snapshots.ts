@@ -1,0 +1,356 @@
+import type { BodyClass, EngineSettings, ScenePresetId } from '../types.ts';
+
+type Point = [number, number, number];
+type Vector = { x: number; y: number; z: number };
+
+interface BodyState {
+  id: number;
+  name: string;
+  bodyClass: BodyClass;
+  color: string;
+  mass: number;
+  radius: number;
+  pos: Point;
+  vel: Point;
+  age: number;
+  spinSpeed: number;
+  rotation: number;
+  isComet?: boolean;
+  starVariant?: number;
+  paletteIdx?: number;
+  hasRings?: boolean;
+}
+
+export interface Snapshot {
+  version: 1;
+  preset: ScenePresetId;
+  settings: EngineSettings;
+  simTime: number;
+  mergers: number;
+  nextId: number;
+  nameCounter: number;
+  selectedBodyId: number | null;
+  mission?: { angle: number; previousAngle: number | null; target: number | null };
+  position: Point;
+  target: Point;
+  bodies: BodyState[];
+}
+
+interface LiveState extends Omit<Snapshot, 'version' | 'bodies' | 'position' | 'target'> {
+  position: Vector;
+  target: Vector;
+  bodies: (Omit<BodyState, 'pos' | 'vel' | 'rotation'> & {
+    pos: Vector;
+    vel: Vector;
+    coreMesh?: { rotation: { y: number } };
+  })[];
+}
+
+const point = ({ x, y, z }: Vector): Point => [x, y, z];
+
+// The renderer, trail buffers, particles and cached accelerations are transient.
+// Explicitly copy vectors so even in-memory checkpoints survive later integration.
+export function captureSnapshot(state: LiveState): Snapshot {
+  return {
+    version: 1,
+    preset: state.preset,
+    settings: { ...state.settings },
+    simTime: state.simTime,
+    mergers: state.mergers,
+    nextId: state.nextId,
+    nameCounter: state.nameCounter,
+    selectedBodyId: state.selectedBodyId,
+    mission: state.mission && { ...state.mission },
+    position: point(state.position),
+    target: point(state.target),
+    bodies: state.bodies.map((b) => ({
+      id: b.id,
+      name: b.name,
+      bodyClass: b.bodyClass,
+      color: b.color,
+      mass: b.mass,
+      radius: b.radius,
+      pos: point(b.pos),
+      vel: point(b.vel),
+      age: b.age,
+      spinSpeed: b.spinSpeed,
+      rotation: b.coreMesh?.rotation.y ?? 0,
+      isComet: b.isComet,
+      hasRings: b.hasRings,
+      starVariant: b.starVariant,
+      paletteIdx: b.paletteIdx,
+    })),
+  };
+}
+
+export class RewindBuffer {
+  private readonly states: Snapshot[] = [];
+
+  get length() {
+    return this.states.length;
+  }
+
+  record(state: Snapshot) {
+    this.states.push(state);
+    if (this.length > 60) this.states.shift();
+  }
+
+  rewind(steps = 1): Snapshot | null {
+    if (!this.length || !Number.isInteger(steps) || steps < 1) return null;
+    const index = Math.max(0, this.length - steps);
+    const state = this.states[index];
+    this.states.length = index;
+    return state;
+  }
+
+  clear() {
+    this.states.length = 0;
+  }
+}
+
+const classes = ['asteroid', 'moon', 'planet', 'giant', 'star', 'blackhole'] as const;
+const presets = ['solar', 'binary', 'blackhole', 'figure8', 'trojans', 'galaxy', 'challenge'] as const;
+
+function check(value: unknown): asserts value {
+  if (!value) throw new Error('Invalid or incompatible simulation.');
+}
+
+function object(value: unknown): Record<string, unknown> {
+  check(value && typeof value === 'object' && !Array.isArray(value));
+  return value as Record<string, unknown>;
+}
+
+function scalar(value: unknown, min = -1e10, max = 1e10) {
+  check(typeof value === 'number' && value >= min && value <= max);
+  return value;
+}
+
+function integer(value: unknown, min = 0, max = 1e10) {
+  check(Number.isInteger(value));
+  return scalar(value, min, max);
+}
+
+function choice<const T>(value: unknown, options: readonly T[]): T {
+  check(options.includes(value as T));
+  return value as T;
+}
+
+function flag(value: unknown) {
+  check(typeof value === 'boolean');
+  return value;
+}
+
+function label(value: unknown, max: number) {
+  check(typeof value === 'string' && value.length <= max);
+  return value;
+}
+
+function vector(value: unknown): Point {
+  check(Array.isArray(value) && value.length === 3);
+  return [scalar(value[0]), scalar(value[1]), scalar(value[2])];
+}
+
+function parseSettings(value: unknown): EngineSettings {
+  const s = object(value);
+  return {
+    tool: choice(s.tool, ['launch', 'orbit', 'focus', 'well', 'belt', 'nova']),
+    bodyClass: choice(s.bodyClass, classes),
+    gravityG: scalar(s.gravityG, 0, 3),
+    timeScale: scalar(s.timeScale, 0.1, 5),
+    paused: flag(s.paused),
+    collisionMode: choice(s.collisionMode, ['merge', 'shatter', 'bounce']),
+    showTrails: flag(s.showTrails),
+    showGrid: flag(s.showGrid),
+    showVectors: flag(s.showVectors),
+    showLabels: flag(s.showLabels),
+    reverse: s.reverse === undefined ? false : flag(s.reverse),
+    showOrbits: flag(s.showOrbits),
+    trailLength: integer(s.trailLength, 20, 260),
+    soundEnabled: flag(s.soundEnabled),
+    soundPatch: choice(s.soundPatch, ['crystal', 'harp', 'synth', 'pulsar']),
+    customMass: s.customMass === null ? null : scalar(s.customMass, 0.001, 1600),
+    customRadius: s.customRadius === null ? null : scalar(s.customRadius, 0.1, 5),
+    customName: label(s.customName, 32),
+  };
+}
+
+// Rebuild only known fields. Never spread untrusted link data into engine settings.
+function parseSnapshot(value: unknown): Snapshot {
+  const s = object(value);
+  check(s.version === 1 && Array.isArray(s.bodies) && s.bodies.length <= 185);
+  const nextId = integer(s.nextId, 1);
+  const ids = new Set<number>();
+  const bodies = s.bodies.map((item): BodyState => {
+    const b = object(item);
+    const id = integer(b.id, 1, nextId - 1);
+    check(!ids.has(id));
+    ids.add(id);
+    const color = label(b.color, 7);
+    check(/^#[\da-f]{6}$/i.test(color));
+    return {
+      id,
+      color,
+      name: label(b.name, 64),
+      bodyClass: choice(b.bodyClass, classes),
+      mass: scalar(b.mass, 1e-9, 1e8),
+      radius: scalar(b.radius, 1e-6, 100),
+      pos: vector(b.pos),
+      vel: vector(b.vel),
+      age: scalar(b.age, 0),
+      spinSpeed: scalar(b.spinSpeed, -100, 100),
+      rotation: scalar(b.rotation),
+      isComet: b.isComet === undefined ? undefined : flag(b.isComet),
+      hasRings: b.hasRings === undefined ? undefined : flag(b.hasRings),
+      starVariant: b.starVariant === undefined ? undefined : integer(b.starVariant),
+      paletteIdx: b.paletteIdx === undefined ? undefined : integer(b.paletteIdx),
+    };
+  });
+  const selectedBodyId = s.selectedBodyId === null ? null : integer(s.selectedBodyId, 1);
+  check(selectedBodyId === null || ids.has(selectedBodyId));
+  let mission: Snapshot['mission'];
+  if (s.mission !== undefined) {
+    const m = object(s.mission);
+    mission = {
+      angle: scalar(m.angle),
+      previousAngle: m.previousAngle === null ? null : scalar(m.previousAngle),
+      // A collision may already have removed the mission's target.
+      target: m.target === null ? null : integer(m.target, 1, nextId - 1),
+    };
+  }
+  return {
+    version: 1,
+    preset: choice(s.preset, presets),
+    settings: parseSettings(s.settings),
+    simTime: scalar(s.simTime, 0),
+    mergers: integer(s.mergers),
+    nameCounter: integer(s.nameCounter),
+    nextId,
+    selectedBodyId,
+    mission,
+    bodies,
+    position: vector(s.position),
+    target: vector(s.target),
+  };
+}
+
+export interface SaveEntry {
+  id: string;
+  name: string;
+  savedAt: number;
+  preset: ScenePresetId;
+  bodies: number;
+}
+
+const storageKey = 'orbita:save:';
+const maxBytes = 256 * 1024;
+
+function readSave(id: string) {
+  const raw = localStorage.getItem(storageKey + id);
+  check(raw && raw.length <= maxBytes);
+  const entry = object(JSON.parse(raw));
+  const name = label(entry.name, 64);
+  const savedAt = integer(entry.savedAt, 0, 8.64e15);
+  const snapshot = parseSnapshot(entry.snapshot);
+  return { entry: { id, name, savedAt, preset: snapshot.preset, bodies: snapshot.bodies.length }, snapshot };
+}
+
+export function listSaves(): SaveEntry[] {
+  const entries: SaveEntry[] = [];
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(storageKey)) continue;
+      try {
+        entries.push(readSave(key.slice(storageKey.length)).entry);
+      } catch {
+        /* One damaged save must not hide the rest of the library. */
+      }
+    }
+  } catch {
+    /* Private browsing may block local storage. Saving reports this explicitly. */
+  }
+  return entries.sort((a, b) => b.savedAt - a.savedAt);
+}
+
+export function saveSnapshot(name: string, state: Snapshot): SaveEntry {
+  name = name.trim();
+  if (!name || name.length > 64) throw new Error('Give this save a name of up to 64 characters.');
+  const snapshot = parseSnapshot(state);
+  const id = crypto.getRandomValues(new Uint32Array(4)).join('-');
+  const savedAt = Date.now();
+  try {
+    localStorage.setItem(storageKey + id, JSON.stringify({ name, savedAt, snapshot }));
+  } catch {
+    throw new Error('Browser storage is full or disabled. You can still share a link.');
+  }
+  return { id, name, savedAt, preset: snapshot.preset, bodies: snapshot.bodies.length };
+}
+
+export function loadSnapshot(id: string): Snapshot {
+  try {
+    return readSave(id).snapshot;
+  } catch {
+    throw new Error('This save is missing or incompatible.');
+  }
+}
+
+export function deleteSnapshot(id: string) {
+  try {
+    localStorage.removeItem(storageKey + id);
+  } catch {
+    throw new Error('This browser blocked access to your saves.');
+  }
+}
+
+// The fragment stays in the browser. gzip keeps ordinary systems compact,
+// and raw UTF-8 is a fallback for browsers without CompressionStream.
+const prefix = '#orbita=';
+
+export async function shareUrl(state: Snapshot): Promise<string> {
+  const plain = new TextEncoder().encode(JSON.stringify(parseSnapshot(state)));
+  const compress = typeof CompressionStream !== 'undefined';
+  let bytes = plain;
+  if (compress) {
+    const stream = new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip'));
+    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  const token = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  // A local filesystem path would leak account details and fail on another device.
+  const base = location.protocol === 'file:' ? '' : location.origin + location.pathname;
+  return base + prefix + (compress ? 'g' : 'j') + token;
+}
+
+export async function readSharedSnapshot(hash = location.hash): Promise<Snapshot | null> {
+  if (!hash.startsWith(prefix)) return null;
+  try {
+    check(hash.length <= maxBytes * 1.4);
+    const mode = hash[prefix.length];
+    check(mode === 'g' || mode === 'j');
+    const token = hash
+      .slice(prefix.length + 1)
+      .replace(/-/g, '+')
+      .replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(token), (char) => char.charCodeAt(0));
+    let stream = new Blob([bytes]).stream();
+    if (mode === 'g') stream = stream.pipeThrough(new DecompressionStream('gzip'));
+    // Stop before a small compressed input can expand into a huge JSON document.
+    const reader = stream.getReader();
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    let text = '';
+    let length = 0;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      length += value.length;
+      if (length > maxBytes) {
+        await reader.cancel();
+        throw new Error('Oversized simulation.');
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return parseSnapshot(JSON.parse(text + decoder.decode()));
+  } catch {
+    throw new Error('This simulation link is incomplete or incompatible.');
+  }
+}

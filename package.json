@@ -1,15 +1,21 @@
 {
-  "name": "boopbox-3d",
+  "name": "orbita-3d",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview"
+    "build": "tsc && vite build && npm run standalone",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs",
+    "standalone": "node scripts/standalone.mjs",
+    "test:browser": "node --test tests/browser.mjs",
+    "deploy": "npm test && npm run build && bash scripts/publish-pages.sh"
   },
   "dependencies": {
-    "cannon-es": "^0.20.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -20,6 +26,7 @@
     "@types/react-dom": "^19.1.2",
     "@types/three": "^0.176.0",
     "@vitejs/plugin-react": "^4.5.0",
+    "playwright-core": "^1.56.1",
     "typescript": "^5.8.3",
     "vite": "^6.3.5"
   }

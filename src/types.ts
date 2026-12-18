@@ -1,33 +1,84 @@
-export type ToolId = 'launch' | 'grab' | 'spawn' | 'vortex' | 'bumper' | 'pop';
+export type ToolId = 'launch' | 'orbit' | 'focus' | 'well' | 'belt' | 'nova';
 
-export type ToyKind = 'mix' | 'ball' | 'block' | 'capsule' | 'gem' | 'mega';
+export type BodyClass = 'asteroid' | 'moon' | 'planet' | 'giant' | 'star' | 'blackhole';
 
-export type ScenePresetId = 'castle' | 'dominoes' | 'plinko' | 'bowling' | 'zerog';
+export type ScenePresetId = 'solar' | 'binary' | 'blackhole' | 'figure8' | 'trojans' | 'galaxy' | 'challenge';
 
-export type SoundPatch = 'marimba' | 'toypiano' | 'chiptune' | 'bubble';
+export type CollisionMode = 'merge' | 'shatter' | 'bounce';
 
-export type CameraPreset = 'iso' | 'low' | 'top';
+export type SoundPatch = 'crystal' | 'harp' | 'synth' | 'pulsar';
+
+export type CameraPreset = 'angled' | 'top' | 'ecliptic';
+
+export interface SelectedBodyInfo {
+  id: number;
+  name: string;
+  bodyClass: BodyClass;
+  color: string;
+  mass: number;
+  radius: number;
+  speed: number;
+  distFromPrimary: number | null;
+  primaryName: string | null;
+  eccentricity: number | null;
+  orbitState: 'Primary' | 'Circular' | 'Elliptical' | 'Hyperbolic' | 'Free';
+}
 
 export interface EngineStats {
   bodies: number;
-  bumpers: number;
+  historyLength: number;
+  preset: ScenePresetId;
+  mission: { orbits: number; complete: boolean } | null;
   fps: number;
+  simTime: number;
+  mergers: number;
   lastNote: string | null;
-  noteSeq: number;
-  combo: number;
-  isCharging: boolean;
-  chargeLevel: number;
+  eventBanner: string | null;
+  eventSeq: number;
+  isAiming: boolean;
+  aimSpeed: number;
+  aimOrbitStatus: 'circular' | 'elliptical' | 'escape' | 'impact' | null;
+  selected: SelectedBodyInfo | null;
 }
 
 export interface EngineSettings {
   tool: ToolId;
-  toyKind: ToyKind;
-  gravity: number;
-  bounciness: number;
+  bodyClass: BodyClass;
+  gravityG: number;
   timeScale: number;
   paused: boolean;
-  wallsEnabled: boolean;
-  fountainEnabled: boolean;
+  collisionMode: CollisionMode;
+  reverse: boolean;
+  showOrbits: boolean;
+  showLabels: boolean;
+  customMass: number | null;
+  customRadius: number | null;
+  customName: string;
+  showTrails: boolean;
+  showGrid: boolean;
+  showVectors: boolean;
+  trailLength: number;
   soundEnabled: boolean;
   soundPatch: SoundPatch;
 }
+
+export const defaults: EngineSettings = {
+  tool: 'focus',
+  bodyClass: 'planet',
+  gravityG: 1,
+  timeScale: 1,
+  paused: false,
+  reverse: false,
+  collisionMode: 'merge',
+  showTrails: true,
+  showGrid: false,
+  showVectors: false,
+  showLabels: true,
+  showOrbits: true,
+  trailLength: 120,
+  soundEnabled: true,
+  soundPatch: 'crystal',
+  customMass: null,
+  customRadius: null,
+  customName: '',
+};

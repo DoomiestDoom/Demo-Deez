@@ -1,0 +1,48 @@
+// Reuse the production entry point, but remove network and module imports so
+// this copy also works directly from a local file, including fonts and icon.
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { build } from 'vite';
+import react from '@vitejs/plugin-react';
+
+const result = await build({
+  configFile: false,
+  plugins: [react()],
+  base: './',
+  build: {
+    write: false,
+    assetsInlineLimit: Number.MAX_SAFE_INTEGER,
+    cssCodeSplit: false,
+    modulePreload: false,
+    rollupOptions: { output: { inlineDynamicImports: true } },
+  },
+});
+const code = result.output.find((asset) => asset.type === 'chunk').code;
+const style = result.output.find((asset) => asset.fileName.endsWith('.css')).source;
+const icon = 'data:image/svg+xml;base64,' + (await readFile('public/orbita.svg')).toString('base64');
+const html = (await readFile('index.html', 'utf8'))
+  .replace('</head>', () => '<style>' + style + '</style></head>')
+  .replace(
+    /<script type="module".*?<\/script>/,
+    () => '<script type="module">' + code.replace(/<\/script/gi, '<\\/script') + '</script>',
+  )
+  .replaceAll('./orbita.svg', icon);
+
+const notices = await Promise.all(
+  [
+    'three',
+    'react',
+    'react-dom',
+    'scheduler',
+    'lucide-react',
+    '@fontsource-variable/jetbrains-mono',
+    '@fontsource-variable/plus-jakarta-sans',
+    '@fontsource-variable/space-grotesk',
+  ].map(async (pkg) => pkg + '\n' + (await readFile('node_modules/' + pkg + '/LICENSE', 'utf8'))),
+);
+await mkdir('dist', { recursive: true });
+await writeFile('dist/THIRD-PARTY-NOTICES.txt', notices.join('\n\n'));
+await writeFile(
+  'dist/Orbita.html',
+  html + '\n<!--\n' + notices.join('\n\n').replaceAll('--', '—') + '\n-->\n',
+);
+console.log('Standalone build saved to dist/Orbita.html');

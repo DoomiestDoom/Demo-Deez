@@ -1,0 +1,1897 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type {
+  BodyClass,
+  CameraPreset,
+  EngineSettings,
+  EngineStats,
+  ScenePresetId,
+  SelectedBodyInfo,
+} from '../types';
+import { createBodyArt, updateBodyArt, disposeBodyArt } from './bodyArt';
+import { defaults } from '../types';
+import { populate, framing, pace, vertical } from './presets';
+import { captureSnapshot, RewindBuffer, type Snapshot } from './snapshots';
+import { Sky, OrbitOverlay } from './sky';
+import { SoundEngine } from './sound';
+import {
+  bounce,
+  circularVelocity,
+  describeOrbit,
+  forecast,
+  gravity,
+  integrate,
+  merge,
+  touching,
+} from './physics';
+
+const BASE_G = 28;
+const MAX_BODIES = 185;
+const MAX_TRAIL_POINTS = 260;
+const GRID_SIZE = 160;
+const GRID_SEGMENTS = 68;
+const PREDICT_STEPS = 170;
+
+export interface BodyBlueprint {
+  mass: number;
+  radius: number;
+  label: string;
+}
+
+export const BODY_SPECS: Record<BodyClass, BodyBlueprint> = {
+  asteroid: { mass: 0.12, radius: 0.28, label: 'Asteroid' },
+  moon: { mass: 0.45, radius: 0.42, label: 'Moon' },
+  planet: { mass: 3.2, radius: 0.82, label: 'Planet' },
+  giant: { mass: 20, radius: 1.42, label: 'Gas Giant' },
+  star: { mass: 420, radius: 2.55, label: 'Star' },
+  blackhole: { mass: 1150, radius: 1.95, label: 'Black Hole' },
+};
+
+export interface CelestialBody {
+  paletteIdx?: number;
+  starVariant?: number;
+  hasRings?: boolean;
+  id: number;
+  name: string;
+  bodyClass: BodyClass;
+  color: string;
+  mass: number;
+  radius: number;
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  acc: THREE.Vector3;
+  spinSpeed: number;
+  group: THREE.Group;
+  coreMesh: THREE.Mesh;
+  trailLine: THREE.Line;
+  trailPos: Float32Array;
+  trailCol: Float32Array;
+  trailPoints: THREE.Vector3[];
+  lastTrailPos: THREE.Vector3;
+  age: number;
+  isComet?: boolean;
+  tailMesh?: THREE.Mesh;
+}
+
+interface ShockwaveFX {
+  mesh: THREE.Mesh;
+  age: number;
+  maxAge: number;
+  maxScale: number;
+}
+
+interface SparkFX {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  age: number;
+  maxAge: number;
+}
+
+const PLANET_NAMES = [
+  'Aurelia',
+  'Kepler',
+  'Hyperion',
+  'Lyra',
+  'Vesper',
+  'Orpheus',
+  'Calypso',
+  'Nereid',
+  'Thalassa',
+  'Zephyr',
+  'Oberon',
+  'Titania',
+  'Elysium',
+  'Nova',
+  'Solara',
+  'Draco',
+  'Cygnus',
+  'Altair',
+  'Ceres',
+  'Vesta',
+  'Pallas',
+  'Callisto',
+  'Europa',
+  'Enceladus',
+];
+
+export class OrbitalEngine {
+  private container: HTMLElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private controls: OrbitControls;
+
+  public sound = new SoundEngine();
+
+  private bodies: CelestialBody[] = [];
+  private nextId = 1;
+  private nameCounter = 0;
+  private currentPreset: ScenePresetId = 'solar';
+
+  private settings = { ...defaults };
+  private reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private history = new RewindBuffer();
+  private checkpointTime = 0;
+  private buildingScene = false;
+  private missionAngle = 0;
+  private previousAngle: number | null = null;
+  private missionTarget: number | null = null;
+  private dragStart = new THREE.Vector2();
+  private activePointer: number | null = null;
+  private touches = new Set<number>();
+  private sky: Sky;
+  private overlay: OrbitOverlay;
+
+  // Spacetime gravity-well grid (clean quad-only LineSegments)
+  private gridMesh: THREE.LineSegments;
+  private gridGeo: THREE.BufferGeometry;
+  private gridBaseXZ: Float32Array;
+  private gridRadialFade: Float32Array;
+
+  // Velocity & Force vector lines
+  private velVectorLines: THREE.LineSegments;
+  private accVectorLines: THREE.LineSegments;
+
+  // Interactive pointer & aiming helpers
+  private raycaster = new THREE.Raycaster();
+  private pointerNDC = new THREE.Vector2();
+  private orbitalPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private pointerDown = false;
+  private pointerShift = false;
+  private aimStart = new THREE.Vector3();
+  private aimCurrent = new THREE.Vector3();
+  private aimOrbitStatus: 'circular' | 'elliptical' | 'escape' | 'impact' | null = null;
+  private aimSpeed = 0;
+
+  private ghostSphere: THREE.Mesh;
+  private aimArrowLine: THREE.Line;
+  private predictLine: THREE.Line;
+  private predictPosArray = new Float32Array(PREDICT_STEPS * 3);
+  private orbitPreviewRing: THREE.Line;
+  private beltPreviewRing: THREE.Line;
+  private wellRing: THREE.Group;
+  private wellActive = false;
+  private wellPos = new THREE.Vector3();
+  private selectionRing: THREE.Mesh;
+
+  // Camera follow & transitions
+  private selectedBodyId: number | null = null;
+  private lastTrackedPos = new THREE.Vector3();
+  private camLerpTarget: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
+  private shakeIntensity = 0;
+
+  // FX
+  private shockwaves: ShockwaveFX[] = [];
+  private sparks: SparkFX[] = [];
+  private shockwaveGeo = new THREE.RingGeometry(0.7, 1.0, 40);
+  private sparkGeo = new THREE.SphereGeometry(0.18, 6, 6);
+
+  // Loop & stats
+  private rafId = 0;
+  private lastFrameTime = performance.now();
+  private fpsAccum = 0;
+  private fpsFrames = 0;
+  private currentFps = 60;
+  private simTime = 0;
+  private mergers = 0;
+  private lastNote: string | null = null;
+  private eventBanner: string | null = null;
+  private eventSeq = 0;
+  private lastStatsPush = 0;
+  private onStats: (stats: EngineStats) => void;
+  private onSettingsSync?: (patch: Partial<EngineSettings>) => void;
+
+  constructor(
+    container: HTMLElement,
+    onStats: (stats: EngineStats) => void,
+    onSettingsSync?: (patch: Partial<EngineSettings>) => void,
+  ) {
+    this.container = container;
+    this.onStats = onStats;
+    this.onSettingsSync = onSettingsSync;
+
+    // 1. Renderer
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
+    container.appendChild(this.renderer.domElement);
+
+    // 2. Deep-Space Scene
+    this.scene = new THREE.Scene();
+    this.sky = new Sky(this.scene);
+
+    // 3. Camera & OrbitControls
+    const aspect = container.clientWidth / Math.max(1, container.clientHeight);
+    this.camera = new THREE.PerspectiveCamera(31, aspect, 0.1, 1800);
+    this.camera.position.set(0, 42, 54);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = !this.reduceMotion;
+    this.controls.addEventListener('start', () => {
+      this.camLerpTarget = null;
+    });
+    this.controls.dampingFactor = 0.07;
+    this.controls.minDistance = 6;
+    this.controls.maxDistance = 600;
+    this.controls.minPolarAngle = 0.03;
+    this.controls.maxPolarAngle = Math.PI - 0.04;
+    this.controls.mouseButtons = {
+      LEFT: THREE.MOUSE.ROTATE,
+      MIDDLE: THREE.MOUSE.PAN,
+      RIGHT: THREE.MOUSE.ROTATE,
+    };
+
+    this.overlay = new OrbitOverlay(this.scene, container, (id) => this.select(id));
+
+    // 6. Dynamic 3D Spacetime Curvature Grid (diagonal-free quad fabric with radial edge fade)
+    const vertsPerSide = GRID_SEGMENTS + 1;
+    const count = vertsPerSide * vertsPerSide;
+    const gridPositions = new Float32Array(count * 3);
+    const gridColors = new Float32Array(count * 3);
+    this.gridBaseXZ = new Float32Array(count * 2);
+    this.gridRadialFade = new Float32Array(count);
+
+    const halfGrid = GRID_SIZE / 2;
+    const cellStep = GRID_SIZE / GRID_SEGMENTS;
+    let vIdx = 0;
+    for (let iz = 0; iz < vertsPerSide; iz++) {
+      const z = -halfGrid + iz * cellStep;
+      for (let ix = 0; ix < vertsPerSide; ix++) {
+        const x = -halfGrid + ix * cellStep;
+        gridPositions[vIdx * 3] = x;
+        gridPositions[vIdx * 3 + 1] = -4.2;
+        gridPositions[vIdx * 3 + 2] = z;
+        this.gridBaseXZ[vIdx * 2] = x;
+        this.gridBaseXZ[vIdx * 2 + 1] = z;
+        const rNorm = Math.hypot(x, z) / (halfGrid * 0.96);
+        this.gridRadialFade[vIdx] = rNorm >= 1 ? 0 : Math.pow(1 - rNorm * rNorm, 1.5);
+        vIdx++;
+      }
+    }
+
+    const lineIndices: number[] = [];
+    for (let iz = 0; iz < vertsPerSide; iz++) {
+      for (let ix = 0; ix < vertsPerSide; ix++) {
+        const a = iz * vertsPerSide + ix;
+        if (ix < GRID_SEGMENTS) {
+          lineIndices.push(a, a + 1);
+        }
+        if (iz < GRID_SEGMENTS) {
+          lineIndices.push(a, a + vertsPerSide);
+        }
+      }
+    }
+
+    this.gridGeo = new THREE.BufferGeometry();
+    this.gridGeo.setAttribute('position', new THREE.BufferAttribute(gridPositions, 3));
+    this.gridGeo.setAttribute('color', new THREE.BufferAttribute(gridColors, 3));
+    this.gridGeo.setIndex(lineIndices);
+
+    const gridMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.44,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.gridMesh = new THREE.LineSegments(this.gridGeo, gridMat);
+    this.scene.add(this.gridMesh);
+    this.gridMesh.visible = this.settings.showGrid;
+
+    // 7. Velocity & Gravity Vector Overlay Buffers
+    const maxVecVerts = MAX_BODIES * 2;
+    const velGeo = new THREE.BufferGeometry();
+    velGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxVecVerts * 3), 3));
+    velGeo.setDrawRange(0, 0);
+    this.velVectorLines = new THREE.LineSegments(
+      velGeo,
+      new THREE.LineBasicMaterial({ color: '#ffd7a5', transparent: true, opacity: 0.85 }),
+    );
+    this.velVectorLines.frustumCulled = false;
+    this.scene.add(this.velVectorLines);
+
+    const accGeo = new THREE.BufferGeometry();
+    accGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxVecVerts * 3), 3));
+    accGeo.setDrawRange(0, 0);
+    this.accVectorLines = new THREE.LineSegments(
+      accGeo,
+      new THREE.LineBasicMaterial({ color: '#FFB703', transparent: true, opacity: 0.85 }),
+    );
+    this.accVectorLines.frustumCulled = false;
+    this.scene.add(this.accVectorLines);
+    this.velVectorLines.visible = this.accVectorLines.visible = false;
+
+    // 8. Interactive Visual Helpers
+    this.ghostSphere = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 20, 20),
+      new THREE.MeshBasicMaterial({
+        color: '#ffd7a5',
+        transparent: true,
+        opacity: 0.45,
+        wireframe: true,
+      }),
+    );
+    this.ghostSphere.visible = false;
+    this.scene.add(this.ghostSphere);
+
+    const arrowGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(),
+      new THREE.Vector3(1, 0, 0),
+    ]);
+    this.aimArrowLine = new THREE.Line(
+      arrowGeo,
+      new THREE.LineBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.9 }),
+    );
+    this.aimArrowLine.visible = false;
+    this.aimArrowLine.frustumCulled = false;
+    this.scene.add(this.aimArrowLine);
+
+    const predGeo = new THREE.BufferGeometry();
+    predGeo.setAttribute('position', new THREE.BufferAttribute(this.predictPosArray, 3));
+    predGeo.setDrawRange(0, 0);
+    this.predictLine = new THREE.Line(
+      predGeo,
+      new THREE.LineBasicMaterial({
+        color: '#10B981',
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.predictLine.visible = false;
+    this.predictLine.frustumCulled = false;
+    this.scene.add(this.predictLine);
+
+    this.orbitPreviewRing = this.createCircleLine('#ffd7a5', 0.55);
+    this.orbitPreviewRing.visible = false;
+    this.scene.add(this.orbitPreviewRing);
+
+    this.beltPreviewRing = this.createCircleLine('#A855F7', 0.72);
+    this.beltPreviewRing.visible = false;
+    this.scene.add(this.beltPreviewRing);
+
+    // Gravity Well visual indicator
+    this.wellRing = new THREE.Group();
+    const wOuter = new THREE.Mesh(
+      new THREE.RingGeometry(2.6, 3.1, 44).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: '#A855F7',
+        transparent: true,
+        opacity: 0.7,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    const wInner = new THREE.Mesh(
+      new THREE.RingGeometry(0.9, 1.35, 36).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: '#ffd7a5',
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.wellRing.add(wOuter, wInner);
+    this.wellRing.visible = false;
+    this.scene.add(this.wellRing);
+
+    // Selection reticle ring
+    this.selectionRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.29, 1.34, 96),
+      new THREE.MeshBasicMaterial({
+        color: '#ffd7a5',
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.selectionRing.visible = false;
+    this.scene.add(this.selectionRing);
+
+    // 9. Bind events
+    this.bindEvents();
+
+    // 10. Load Solar System preset
+    this.loadPreset('solar', false);
+    if (this.reduceMotion) {
+      this.updateSettings({ paused: true });
+      this.onSettingsSync?.({ paused: true });
+    }
+
+    // 11. Start simulation loop
+    this.lastFrameTime = performance.now();
+    this.loop();
+  }
+
+  private createCircleLine(colorHex: string, opacity: number): THREE.Line {
+    const segs = 96;
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      pts.push(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+    }
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    return new THREE.Line(
+      geo,
+      new THREE.LineBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+  }
+
+  public snapshot() {
+    return captureSnapshot({
+      preset: this.currentPreset,
+      settings: this.settings,
+      simTime: this.simTime,
+      mergers: this.mergers,
+      nextId: this.nextId,
+      nameCounter: this.nameCounter,
+      selectedBodyId: this.selectedBodyId,
+      position: this.camera.position,
+      target: this.controls.target,
+      bodies: this.bodies,
+      mission:
+        this.currentPreset === 'challenge'
+          ? {
+              angle: this.missionAngle,
+              previousAngle: this.previousAngle,
+              target: this.missionTarget,
+            }
+          : undefined,
+    });
+  }
+
+  private checkpoint() {
+    this.history.record(this.snapshot());
+    this.checkpointTime = performance.now();
+  }
+
+  public rewind() {
+    const previous = this.history.rewind();
+    if (previous) this.restore(previous, true);
+  }
+
+  public restore(state: Snapshot, rewinding = false) {
+    if (!rewinding) this.checkpoint();
+    this.resetScene();
+    this.currentPreset = state.preset;
+    this.updateSettings({ ...state.settings, paused: true });
+    this.onSettingsSync?.(this.settings);
+    this.buildingScene = true;
+    for (const saved of state.bodies) {
+      this.nextId = saved.id;
+      const body = this.spawnBody(
+        saved.bodyClass,
+        new THREE.Vector3(...saved.pos),
+        new THREE.Vector3(...saved.vel),
+        saved,
+      );
+      body.age = saved.age;
+      body.spinSpeed = saved.spinSpeed;
+      body.coreMesh.rotation.y = saved.rotation;
+      if (state.selectedBodyId === saved.id) {
+        this.selectedBodyId = saved.id;
+        this.lastTrackedPos.copy(body.pos);
+      }
+    }
+    this.buildingScene = false;
+    this.computeAccelerations();
+    this.nextId = state.nextId;
+    this.nameCounter = state.nameCounter;
+    this.mergers = state.mergers;
+    this.simTime = state.simTime;
+    if (state.mission) {
+      this.missionAngle = state.mission.angle;
+      this.missionTarget = state.mission.target;
+      this.previousAngle = state.mission.previousAngle;
+    }
+    this.aimCamera();
+    this.camera.position.fromArray(state.position);
+    this.controls.target.fromArray(state.target);
+    this.controls.update();
+  }
+
+  private updateMission() {
+    if (this.currentPreset !== 'challenge' || Math.abs(this.missionAngle) >= 2 * Math.PI) return;
+    const sun = this.bodies.find((b) => b.id === 1 && b.bodyClass === 'star');
+    const target = this.bodies.find((b) => b.bodyClass === 'planet');
+    if (!sun || !target || this.missionTarget !== target.id) {
+      this.missionAngle = 0;
+      this.previousAngle = null;
+      this.missionTarget = target?.id ?? null;
+    }
+    if (!sun || !target) return;
+    const angle = Math.atan2(target.pos.z - sun.pos.z, target.pos.x - sun.pos.x);
+    const delta = angle - (this.previousAngle ?? angle);
+    this.missionAngle += Math.atan2(Math.sin(delta), Math.cos(delta));
+    this.previousAngle = angle;
+    if (Math.abs(this.missionAngle) >= 2 * Math.PI) {
+      this.pushEvent('Orbit complete');
+      this.sound.playPresetChime();
+    }
+  }
+
+  public updateSettings(patch: Partial<EngineSettings>) {
+    this.settings = { ...this.settings, ...patch };
+    if (patch.showGrid !== undefined) {
+      this.gridMesh.visible = patch.showGrid;
+    }
+    if (patch.showTrails !== undefined) {
+      for (const b of this.bodies) {
+        b.trailLine.visible = patch.showTrails;
+      }
+    }
+    if (patch.showVectors !== undefined) {
+      this.velVectorLines.visible = patch.showVectors;
+      this.accVectorLines.visible = patch.showVectors;
+    }
+    if (patch.soundEnabled !== undefined) {
+      this.sound.setEnabled(patch.soundEnabled);
+    }
+    if (patch.soundPatch !== undefined) {
+      this.sound.setPatch(patch.soundPatch);
+    }
+    if (patch.gravityG !== undefined) this.computeAccelerations();
+    if (patch.tool !== undefined) {
+      const navigating = patch.tool === 'focus';
+      this.controls.mouseButtons.LEFT = navigating ? THREE.MOUSE.ROTATE : null;
+      this.controls.touches.ONE = navigating ? THREE.TOUCH.ROTATE : null;
+      this.activePointer = null;
+      this.pointerDown = false;
+      this.wellActive = false;
+      this.ghostSphere.visible = false;
+      this.aimArrowLine.visible = false;
+      this.predictLine.visible = false;
+      this.orbitPreviewRing.visible = false;
+      this.beltPreviewRing.visible = false;
+      this.wellRing.visible = false;
+      this.aimOrbitStatus = null;
+    }
+  }
+
+  public setCameraPreset(preset: CameraPreset) {
+    this.clearSelection();
+    const look = this.computeBarycenter();
+    this.camLerpTarget = { pos: framing(this.currentPreset, this.camera.aspect, preset).add(look), look };
+  }
+
+  public zoom(factor: number) {
+    const look = this.controls.target;
+    const offset = this.camera.position.clone().sub(look);
+    offset.setLength(THREE.MathUtils.clamp(offset.length() * factor, 6, 600));
+    this.camera.position.copy(look).add(offset);
+    this.camLerpTarget = null;
+    this.controls.update();
+  }
+
+  private select(id: number) {
+    const body = this.bodies.find((b) => b.id === id);
+    if (!body) return;
+    this.selectedBodyId = id;
+    this.lastTrackedPos.copy(body.pos);
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    this.camLerpTarget = { pos: body.pos.clone().add(offset), look: body.pos.clone() };
+    this.sound.playUiClick(1.18);
+  }
+
+  public focusSelected() {
+    const body = this.bodies.find((b) => b.id === this.selectedBodyId);
+    if (!body) return;
+    const offset = this.camera.position
+      .clone()
+      .sub(this.controls.target)
+      .setLength(Math.max(7, body.radius * 10));
+    this.camLerpTarget = { pos: body.pos.clone().add(offset), look: body.pos.clone() };
+  }
+
+  public centerOnBarycenter() {
+    this.clearSelection();
+    const center = this.computeBarycenter();
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    this.camLerpTarget = {
+      pos: center.clone().add(offset),
+      look: center,
+    };
+    this.sound.playUiClick(1.1);
+  }
+
+  public clearAll() {
+    this.checkpoint();
+    this.resetScene();
+  }
+
+  private resetScene() {
+    this.clearSelection();
+    for (const b of [...this.bodies]) this.removeBody(b);
+    this.updateFX(10);
+    this.updateSettings({ tool: this.settings.tool });
+    this.shakeIntensity = 0;
+    this.camLerpTarget = null;
+    this.simTime = this.mergers = this.missionAngle = 0;
+    this.missionTarget = this.previousAngle = null;
+    this.nextId = 1;
+    this.nameCounter = 0;
+    this.lastNote = null;
+    this.checkpointTime = performance.now();
+  }
+
+  private removeBody(body: CelestialBody) {
+    const idx = this.bodies.indexOf(body);
+    if (idx !== -1) this.bodies.splice(idx, 1);
+    this.scene.remove(body.group);
+    this.scene.remove(body.trailLine);
+    body.trailLine.geometry.dispose();
+    (body.trailLine.material as THREE.Material).dispose();
+    disposeBodyArt(body.group);
+    this.overlay.remove(body.id);
+    if (this.selectedBodyId === body.id) {
+      this.selectedBodyId = null;
+      this.selectionRing.visible = false;
+    }
+  }
+
+  public deleteSelectedBody() {
+    if (this.selectedBodyId === null) return;
+    const b = this.bodies.find((x) => x.id === this.selectedBodyId);
+    if (!b) return;
+    this.checkpoint();
+    this.spawnShockwave(b.pos, b.color, b.radius * 3.5);
+    this.removeBody(b);
+    this.sound.playUiClick(0.75);
+  }
+
+  public nudgeSelectedVelocity(factor: number) {
+    if (this.selectedBodyId === null) return;
+    const b = this.bodies.find((x) => x.id === this.selectedBodyId);
+    if (!b) return;
+    this.checkpoint();
+    const primary = this.findDominantAttractor(b.pos, b.id);
+    if (primary && primary.mass > b.mass) {
+      b.vel.sub(primary.vel).multiplyScalar(factor).add(primary.vel);
+    } else if (b.vel.lengthSq() < 0.01 && factor > 1) {
+      b.vel.set(4, 0, 0);
+    } else {
+      b.vel.multiplyScalar(factor);
+    }
+    this.spawnShockwave(b.pos, factor > 1 ? '#10B981' : '#FF5E7E', b.radius * 2.5);
+    this.sound.playUiClick(factor > 1 ? 1.25 : 0.85);
+  }
+
+  public clearSelection() {
+    this.selectedBodyId = null;
+    this.camLerpTarget = null;
+    this.selectionRing.visible = false;
+  }
+
+  private generateName(bodyClass: BodyClass): string {
+    if (bodyClass === 'blackhole') return `Sagittarius-${this.nextId}`;
+    if (bodyClass === 'star') {
+      const stars = ['Helios', 'Vega', 'Sirius', 'Altair', 'Rigel', 'Antares', 'Polaris', 'Arcturus'];
+      return stars[this.nameCounter++ % stars.length];
+    }
+    if (bodyClass === 'asteroid') return `Ast-${100 + this.nextId}`;
+    if (bodyClass === 'moon') return `Luna-${this.nextId}`;
+    return PLANET_NAMES[this.nameCounter++ % PLANET_NAMES.length];
+  }
+
+  public spawnBody(
+    bodyClass: BodyClass,
+    pos: THREE.Vector3,
+    vel: THREE.Vector3,
+    opts?: {
+      name?: string;
+      mass?: number;
+      radius?: number;
+      color?: string;
+      starVariant?: number;
+      paletteIdx?: number;
+      hasRings?: boolean;
+      isComet?: boolean;
+    },
+  ): CelestialBody {
+    // Enforce cap by recycling oldest small body first
+    if (this.bodies.length >= MAX_BODIES) {
+      const victim =
+        this.bodies.find((b) => b.bodyClass === 'asteroid') ??
+        this.bodies.find((b) => b.bodyClass === 'moon') ??
+        this.bodies[0];
+      if (victim) this.removeBody(victim);
+    }
+
+    const spec = BODY_SPECS[bodyClass];
+    const mass = opts?.mass ?? spec.mass;
+    const radius = opts?.radius ?? spec.radius;
+    const name = opts?.name ?? this.generateName(bodyClass);
+    const seed = this.nextId * 37;
+
+    const hasRings = opts?.hasRings ?? (bodyClass === 'giant' && seed % 3 !== 0);
+    const { group, coreMesh, tailMesh, accentColor } = createBodyArt(bodyClass, radius, seed, {
+      ...opts,
+      name,
+      hasRings,
+      galaxy: this.currentPreset === 'galaxy',
+    });
+    group.position.copy(pos);
+    this.scene.add(group);
+
+    // Orbital trail buffer
+    const trailPos = new Float32Array(MAX_TRAIL_POINTS * 3);
+    const trailCol = new Float32Array(MAX_TRAIL_POINTS * 3);
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+    trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3));
+    trailGeo.setDrawRange(0, 0);
+
+    const trailLine = new THREE.Line(
+      trailGeo,
+      new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: bodyClass === 'asteroid' ? 0.42 : 0.82,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    trailLine.frustumCulled = false;
+    trailLine.visible = this.settings.showTrails;
+    this.scene.add(trailLine);
+
+    const body: CelestialBody = {
+      id: this.nextId++,
+      name,
+      bodyClass,
+      color: accentColor,
+      mass,
+      radius,
+      pos: pos.clone(),
+      vel: vel.clone(),
+      acc: new THREE.Vector3(),
+      spinSpeed: (Math.random() > 0.5 ? 1 : -1) * (0.35 + Math.random() * 0.9),
+      group,
+      coreMesh,
+      trailLine,
+      trailPos,
+      trailCol,
+      trailPoints: [pos.clone()],
+      lastTrailPos: pos.clone(),
+      age: 0,
+      isComet: opts?.isComet,
+      paletteIdx: opts?.paletteIdx,
+      starVariant: opts?.starVariant,
+      hasRings,
+      tailMesh,
+    };
+
+    this.bodies.push(body);
+    if (!this.buildingScene) this.computeAccelerations();
+    return body;
+  }
+
+  /** Find the strongest gravitational attractor at a given position */
+  private findDominantAttractor(pos: THREE.Vector3, excludeId?: number): CelestialBody | null {
+    let best: CelestialBody | null = null;
+    let bestPull = 0;
+    for (const b of this.bodies) {
+      if (b.id === excludeId) continue;
+      const distSq = Math.max(1.5, pos.distanceToSquared(b.pos));
+      const pull = b.mass / distSq;
+      if (pull > bestPull) {
+        bestPull = pull;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  /** Compute exact circular orbital velocity vector around an attractor */
+  private computeCircularVelocity(
+    pos: THREE.Vector3,
+    attractor: CelestialBody,
+    retrograde = false,
+  ): THREE.Vector3 {
+    const mass = this.settings.customMass ?? BODY_SPECS[this.settings.bodyClass].mass;
+    return circularVelocity(pos, attractor, mass, BASE_G * this.settings.gravityG, retrograde);
+  }
+
+  private computeBarycenter(): THREE.Vector3 {
+    if (this.bodies.length === 0) return new THREE.Vector3();
+    let totalMass = 0;
+    const sum = new THREE.Vector3();
+    for (const b of this.bodies) {
+      sum.addScaledVector(b.pos, b.mass);
+      totalMass += b.mass;
+    }
+    if (totalMass <= 0) return new THREE.Vector3();
+    return sum.divideScalar(totalMass);
+  }
+
+  // ==================== PRESET SCENARIOS ====================
+
+  public loadPreset(preset: ScenePresetId, playSound = true) {
+    if (playSound) this.checkpoint();
+    this.currentPreset = preset;
+    this.resetScene();
+
+    // Ensure non-zero gravity when switching presets
+    if (this.settings.gravityG < 0.1) {
+      this.settings.gravityG = 1.0;
+      this.onSettingsSync?.({ gravityG: 1.0 });
+    }
+    const G = BASE_G * this.settings.gravityG;
+
+    this.buildingScene = true;
+    populate(preset, G, this.spawnBody.bind(this));
+    this.buildingScene = false;
+    this.aimCamera();
+    this.camera.position.copy(framing(preset, this.camera.aspect));
+    this.controls.target.set(0, 0, 0);
+    this.controls.update();
+    const tool: EngineSettings['tool'] = preset === 'challenge' ? 'launch' : 'focus';
+    const initial =
+      preset === 'challenge'
+        ? {
+            tool,
+            reverse: false,
+            bodyClass: 'planet' as const,
+            customMass: null,
+            customRadius: null,
+            customName: '',
+          }
+        : { tool };
+    this.updateSettings(initial);
+    this.onSettingsSync?.(initial);
+    this.computeAccelerations();
+    if (playSound) {
+      this.sound.playPresetChime();
+    }
+  }
+
+  // ==================== COSMIC TRIGGERS ====================
+
+  public triggerCometShower(count = 10) {
+    this.checkpoint();
+    const center = this.computeBarycenter();
+    const dominant = this.findDominantAttractor(center);
+    const G = BASE_G * Math.max(0.2, this.settings.gravityG);
+    const M = dominant ? dominant.mass : 400;
+
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 42 + Math.random() * 14;
+      const y = (Math.random() - 0.5) * 10;
+      const pos = center.clone().add(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+      // Grazing inward elliptical/parabolic trajectory
+      const toCenter = center.clone().sub(pos).normalize();
+      const tangent = new THREE.Vector3(-toCenter.z, 0, toCenter.x).normalize();
+      const spd = Math.sqrt((G * M) / r) * (0.72 + Math.random() * 0.32);
+      const vel = tangent
+        .multiplyScalar(spd * (Math.random() > 0.3 ? 1 : -1))
+        .addScaledVector(toCenter, spd * 0.48);
+
+      this.spawnBody('moon', pos, vel, {
+        name: `Comet-${this.nextId}`,
+        mass: 0.16,
+        radius: 0.32,
+        isComet: true,
+      });
+    }
+    this.pushEvent('Comet shower inbound');
+    this.sound.playPresetChime();
+  }
+
+  public triggerRogueStar() {
+    this.checkpoint();
+    const center = this.computeBarycenter();
+    const a = Math.random() * Math.PI * 2;
+    const r = 56;
+    const pos = center
+      .clone()
+      .add(new THREE.Vector3(Math.cos(a) * r, (Math.random() - 0.5) * 5, Math.sin(a) * r));
+    const aimPoint = center
+      .clone()
+      .add(new THREE.Vector3((Math.random() - 0.5) * 14, 0, (Math.random() - 0.5) * 14));
+    const dir = aimPoint.sub(pos).normalize();
+    const vel = dir.multiplyScalar(22);
+
+    const rogue = this.spawnBody('star', pos, vel, {
+      name: `Rogue-${this.nextId}`,
+      mass: 320,
+      radius: 2.05,
+      starVariant: 1,
+    });
+    this.spawnShockwave(rogue.pos, '#38BDF8', 10);
+    this.pushEvent(`${rogue.name} is approaching`);
+    this.sound.playLaunch(0.95);
+  }
+
+  private detonateSupernova(body: CelestialBody) {
+    const origin = body.pos.clone();
+    const baseVel = body.vel.clone();
+    const burstColor = body.color;
+    const radius = body.radius;
+    const mass = body.mass;
+
+    this.spawnShockwave(origin, '#FFFFFF', radius * 9.5);
+    this.spawnShockwave(origin, burstColor, radius * 14);
+    this.spawnSparks(origin, burstColor, 26, 1.8);
+    this.shakeIntensity = Math.min(1.4, 0.45 + Math.log10(Math.max(2, mass)) * 0.3);
+
+    // Perturb nearby bodies outward with radiation pressure
+    for (const other of this.bodies) {
+      if (other.id === body.id) continue;
+      const diff = other.pos.clone().sub(origin);
+      const dist = Math.max(2.5, diff.length());
+      if (dist < 42) {
+        const push = (1 - dist / 42) * Math.min(18, 4 + Math.sqrt(mass) * 0.45);
+        other.vel.addScaledVector(diff.normalize(), push);
+      }
+    }
+
+    this.removeBody(body);
+
+    // Spawn luminous ejecta fragments
+    const fragCount = body.bodyClass === 'star' || body.bodyClass === 'blackhole' ? 14 : 8;
+    const fragClass: BodyClass = body.bodyClass === 'star' ? 'moon' : 'asteroid';
+    for (let i = 0; i < fragCount; i++) {
+      const theta = (i / fragCount) * Math.PI * 2 + Math.random() * 0.3;
+      const phi = (Math.random() - 0.5) * 0.65;
+      const dir = new THREE.Vector3(
+        Math.cos(theta) * Math.cos(phi),
+        Math.sin(phi),
+        Math.sin(theta) * Math.cos(phi),
+      );
+      const fPos = origin.clone().addScaledVector(dir, radius + 1.1);
+      const fVel = baseVel.clone().addScaledVector(dir, 9 + Math.random() * 10);
+      this.spawnBody(fragClass, fPos, fVel, {
+        color: i % 2 === 0 ? burstColor : '#FFE5B4',
+        mass: Math.max(0.08, mass / (fragCount * 6)),
+        radius: 0.24 + Math.random() * 0.14,
+        isComet: body.bodyClass === 'star' && i % 3 === 0,
+      });
+    }
+
+    this.pushEvent(`${body.name} went supernova`);
+    this.sound.playSupernova();
+  }
+
+  private spawnAsteroidBelt(center: THREE.Vector3, outerRadius: number) {
+    const dominant = this.findDominantAttractor(center);
+    const anchor = dominant && dominant.pos.distanceTo(center) < outerRadius * 0.75 ? dominant : null;
+    const beltCenter = anchor ? anchor.pos : center;
+    const G = BASE_G * Math.max(0.2, this.settings.gravityG);
+    const M = anchor ? anchor.mass : 400;
+    const baseVel = anchor ? anchor.vel : new THREE.Vector3();
+
+    const rMin = Math.max(anchor ? anchor.radius + 2.2 : 3.5, outerRadius * 0.84);
+    const rMax = Math.max(rMin + 1.6, outerRadius * 1.14);
+    const count = 26;
+
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.22;
+      const r = rMin + Math.random() * (rMax - rMin);
+      const y = (Math.random() - 0.5) * 0.9;
+      const pos = beltCenter.clone().add(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+      const spd = Math.sqrt((G * M) / r);
+      const dir = this.pointerShift ? -1 : 1;
+      const vel = baseVel
+        .clone()
+        .add(new THREE.Vector3(-Math.sin(a) * spd * dir, 0, Math.cos(a) * spd * dir));
+
+      this.spawnBody('asteroid', pos, vel, {
+        color: i % 3 === 0 ? '#A855F7' : i % 3 === 1 ? '#38BDF8' : '#CBD5E1',
+        mass: 0.08,
+        radius: 0.2 + Math.random() * 0.14,
+      });
+    }
+
+    this.spawnShockwave(beltCenter, '#A855F7', outerRadius * 1.25);
+    this.pushEvent('Asteroid belt formed');
+    this.sound.playPresetChime();
+  }
+
+  // ==================== N-BODY GRAVITY INTEGRATOR ====================
+
+  private computeAccelerations() {
+    gravity(this.bodies, BASE_G * this.settings.gravityG);
+    if (!this.wellActive) return;
+    const strength = (this.pointerShift ? -1 : 1) * BASE_G * 650;
+    const offset = new THREE.Vector3();
+    for (const b of this.bodies) {
+      offset.subVectors(this.wellPos, b.pos);
+      const d2 = offset.lengthSq() + 4;
+      b.acc.addScaledVector(offset, strength / (d2 * Math.sqrt(d2)));
+    }
+  }
+
+  private stepPhysics(dt: number) {
+    if (dt <= 0 || !this.bodies.length) return;
+    // Keep the step small at high warp without paying for eight updates when
+    // the user slows the simulation to inspect a close approach.
+    const substeps = Math.min(24, Math.ceil(dt * 480));
+    const h = dt / substeps;
+    const refresh = () => this.computeAccelerations();
+    // Account for changes made between frames (including paused edits).
+    this.resolveCollisions();
+    refresh();
+    for (let s = 0; s < substeps; s++) {
+      integrate(this.bodies, h, refresh);
+      if (this.resolveCollisions()) refresh();
+    }
+  }
+
+  private resolveCollisions() {
+    const mode = this.settings.collisionMode;
+    let changed = false;
+    for (let i = 0; i < this.bodies.length; i++) {
+      const a = this.bodies[i];
+      for (let j = i + 1; j < this.bodies.length; j++) {
+        const b = this.bodies[j];
+        if (!touching(a, b)) continue;
+
+        if (mode === 'bounce') {
+          const speed = bounce(a, b);
+          changed = true;
+          if (speed > 0.35) {
+            const impactPos = a.pos.clone().lerp(b.pos, 0.5);
+            this.spawnSparks(impactPos, a.color, 6, 0.65);
+            const note = this.sound.playCosmicNote(
+              Math.min(1, Math.log10(Math.max(1, a.mass + b.mass)) / 3),
+              Math.min(1, speed / 18),
+            );
+            if (note) {
+              this.lastNote = note;
+            }
+          }
+          continue;
+        }
+
+        // Determine heavier survivor vs smaller absorbed body
+        const survivor = a.mass >= b.mass ? a : b;
+        const absorbed = a.mass >= b.mass ? b : a;
+        const relSpeed = a.vel.distanceTo(b.vel);
+
+        const fragments = Math.min(5, MAX_BODIES - this.bodies.length + 1);
+        if (mode === 'shatter' && absorbed.bodyClass !== 'asteroid' && relSpeed > 6 && fragments >= 2) {
+          const hitPos = absorbed.pos.clone();
+          const hitColor = absorbed.color;
+          const hitVel = absorbed.vel.clone();
+          this.removeBody(absorbed);
+          this.spawnShockwave(hitPos, hitColor, absorbed.radius * 4.5);
+          this.spawnSparks(hitPos, hitColor, 14, 1.2);
+          // Equal masses in a symmetric spray conserve the lost body's momentum.
+          const phase = Math.random() * Math.PI * 2;
+          const tilt = Math.random() - 0.5;
+          const kick = Math.min(12, relSpeed * 0.55);
+          const mass = absorbed.mass / fragments;
+          const radius = absorbed.radius / Math.cbrt(fragments);
+          for (let k = 0; k < fragments; k++) {
+            const angle = phase + (2 * Math.PI * k) / fragments;
+            const dir = new THREE.Vector3(
+              Math.cos(angle),
+              Math.sin(angle) * Math.sin(tilt),
+              Math.sin(angle) * Math.cos(tilt),
+            );
+            this.spawnBody(
+              'asteroid',
+              hitPos.clone().addScaledVector(dir, absorbed.radius + 0.6),
+              hitVel.clone().addScaledVector(dir, kick),
+              { color: hitColor, mass, radius },
+            );
+          }
+          const note = this.sound.playMerger(Math.min(1, Math.log10(Math.max(1, survivor.mass)) / 3));
+          this.lastNote = note;
+          this.mergers++;
+          return true;
+        }
+
+        const impactPos = absorbed.pos.clone();
+        const absorbedColor = absorbed.color;
+        const wasSelected = this.selectedBodyId === absorbed.id;
+        const previousRadius = survivor.radius;
+        merge(survivor, absorbed);
+        survivor.group.scale.multiplyScalar(survivor.radius / previousRadius);
+
+        this.removeBody(absorbed);
+        if (wasSelected) this.selectedBodyId = survivor.id;
+
+        this.mergers++;
+        this.spawnShockwave(impactPos, absorbedColor, Math.max(2.5, absorbed.radius * 4.2));
+        this.spawnSparks(impactPos, absorbedColor, 12, 1.0);
+        if (absorbed.mass >= 2) {
+          this.shakeIntensity = Math.min(0.8, this.shakeIntensity + 0.25);
+        }
+
+        const massNorm = Math.min(1, Math.log10(Math.max(1, survivor.mass)) / 3.1);
+        const note = this.sound.playMerger(massNorm);
+        this.lastNote = note;
+
+        // Stellar Evolution on extreme accretion!
+        if (survivor.bodyClass === 'giant' && survivor.mass >= 180) {
+          this.evolveBody(survivor, 'star', 'A new star ignited');
+        } else if (survivor.bodyClass === 'star' && survivor.mass >= 960) {
+          this.evolveBody(survivor, 'blackhole', 'A star collapsed into a black hole');
+        }
+
+        return true; // the array changed, re-evaluate on the next substep
+      }
+    }
+    return changed;
+  }
+
+  private evolveBody(oldBody: CelestialBody, nextClass: BodyClass, banner: string) {
+    const pos = oldBody.pos.clone();
+    const vel = oldBody.vel.clone();
+    const mass = oldBody.mass;
+    const name = oldBody.name;
+    const wasSelected = this.selectedBodyId === oldBody.id;
+
+    this.removeBody(oldBody);
+    const evolved = this.spawnBody(nextClass, pos, vel, {
+      name,
+      mass,
+      radius: BODY_SPECS[nextClass].radius,
+    });
+    if (wasSelected) this.selectedBodyId = evolved.id;
+
+    this.spawnShockwave(pos, '#FFFFFF', 14);
+    this.spawnShockwave(pos, evolved.color, 20);
+    this.shakeIntensity = 0.9;
+    this.pushEvent(banner);
+    this.sound.playSupernova();
+  }
+
+  // ==================== TRAJECTORY PREDICTION ====================
+
+  private updateSlingshotPrediction() {
+    const startPos = this.aimStart;
+    const dominant = this.findDominantAttractor(startPos);
+    const initVel = this.getLaunchVelocity(dominant);
+    this.aimSpeed = initVel.length();
+
+    const spec = BODY_SPECS[this.settings.bodyClass];
+    const mass = this.settings.customMass ?? spec.mass;
+    const radius = this.settings.customRadius ?? spec.radius;
+    this.ghostSphere.visible = true;
+    this.ghostSphere.position.copy(startPos);
+    this.ghostSphere.scale.setScalar(radius);
+
+    const arrowPositions = this.aimArrowLine.geometry.attributes.position as THREE.BufferAttribute;
+    arrowPositions.setXYZ(0, startPos.x, startPos.y, startPos.z);
+    const tip = startPos.clone().addScaledVector(initVel, 0.35);
+    arrowPositions.setXYZ(1, tip.x, tip.y, tip.z);
+    arrowPositions.needsUpdate = true;
+    this.aimArrowLine.visible = true;
+
+    const G = BASE_G * this.settings.gravityG;
+    const launch = { mass, radius, pos: startPos, vel: initVel };
+    const { count, impact } = forecast(
+      this.bodies,
+      launch,
+      this.predictPosArray,
+      G,
+      this.settings.collisionMode,
+    );
+    const orbit = dominant && describeOrbit(startPos, initVel, mass, dominant, G);
+    this.aimOrbitStatus = impact ? 'impact' : (orbit?.state ?? 'escape');
+    const colorHex = {
+      circular: '#10B981',
+      elliptical: '#FFB703',
+      escape: '#38BDF8',
+      impact: '#FF5E7E',
+    }[this.aimOrbitStatus];
+
+    (this.predictLine.material as THREE.LineBasicMaterial).color.set(colorHex);
+    const predAttr = this.predictLine.geometry.attributes.position as THREE.BufferAttribute;
+    predAttr.needsUpdate = true;
+    this.predictLine.geometry.setDrawRange(0, count);
+    this.predictLine.visible = true;
+  }
+
+  private getLaunchVelocity(dominant = this.findDominantAttractor(this.aimStart)): THREE.Vector3 {
+    const dragVec = this.aimCurrent.clone().sub(this.aimStart);
+    if (dragVec.length() < 0.75 && dominant) {
+      return this.computeCircularVelocity(this.aimStart, dominant, this.pointerShift);
+    }
+    const vel = dragVec.multiplyScalar(1.35);
+    if (dominant) vel.add(dominant.vel);
+    return vel;
+  }
+
+  // ==================== SPACETIME GRID & VISUAL UPDATES ====================
+
+  private updateSpacetimeGrid() {
+    if (!this.settings.showGrid) return;
+
+    const posAttr = this.gridGeo.attributes.position as THREE.BufferAttribute;
+    const colAttr = this.gridGeo.attributes.color as THREE.BufferAttribute;
+    const count = posAttr.count;
+    const gScale = this.settings.gravityG;
+
+    for (let i = 0; i < count; i++) {
+      const x = this.gridBaseXZ[i * 2];
+      const z = this.gridBaseXZ[i * 2 + 1];
+
+      let potential = 0;
+      for (let bIdx = 0; bIdx < this.bodies.length; bIdx++) {
+        const b = this.bodies[bIdx];
+        if (b.mass < 0.6) continue; // skip tiny asteroids for speed
+        const dx = x - b.pos.x;
+        const dz = z - b.pos.z;
+        const dist = Math.sqrt(dx * dx + dz * dz + 14);
+        potential += (b.mass * gScale) / dist;
+      }
+      if (this.wellActive) {
+        const dx = x - this.wellPos.x;
+        const dz = z - this.wellPos.z;
+        const dist = Math.sqrt(dx * dx + dz * dz + 10);
+        const sign = this.pointerShift ? -1 : 1;
+        potential += (sign * 720) / dist;
+      }
+
+      const norm = 1 - Math.exp(-Math.abs(potential) * 0.015);
+      const depth = (potential >= 0 ? -1 : 1) * norm * 16.5;
+      posAttr.setY(i, -4.2 + depth);
+
+      // Heatmap color: deep space blue -> cyan -> violet -> solar gold
+      let r: number, g: number, b: number;
+      if (potential < 0) {
+        // Repulsor magenta-cyan peak
+        r = 0.25 + norm * 0.75;
+        g = 0.25 + norm * 0.2;
+        b = 0.65 + norm * 0.35;
+      } else if (norm < 0.45) {
+        const t = norm / 0.45;
+        r = 0.08 + t * 0.06;
+        g = 0.24 + t * 0.56;
+        b = 0.48 + t * 0.5;
+      } else {
+        const t = (norm - 0.45) / 0.55;
+        r = 0.14 + t * 0.86;
+        g = 0.8 - t * 0.15;
+        b = 0.98 - t * 0.78;
+      }
+      const fade = this.gridRadialFade[i];
+      colAttr.setXYZ(i, r * fade, g * fade, b * fade);
+    }
+
+    posAttr.needsUpdate = true;
+    colAttr.needsUpdate = true;
+  }
+
+  private updateTrailsAndMeshes(dt: number) {
+    const maxLen = Math.min(MAX_TRAIL_POINTS, this.settings.trailLength);
+    const tmpColor = new THREE.Color();
+
+    for (const b of this.bodies) {
+      b.age += dt;
+      b.group.position.copy(b.pos);
+      b.coreMesh.rotation.y += b.spinSpeed * dt;
+
+      // Orient comet tail away from nearest star (or trailing velocity)
+      if (b.isComet && b.tailMesh) {
+        const star = this.bodies.find((s) => s.bodyClass === 'star' || s.bodyClass === 'blackhole');
+        if (star) {
+          const away = b.pos.clone().sub(star.pos).normalize();
+          b.tailMesh.lookAt(b.pos.clone().add(away));
+        } else if (b.vel.lengthSq() > 0.1) {
+          b.tailMesh.lookAt(b.pos.clone().sub(b.vel));
+        }
+      }
+
+      // Record trail vertex when moved enough
+      if (!this.settings.paused && b.pos.distanceToSquared(b.lastTrailPos) > 0.18) {
+        b.trailPoints.push(b.pos.clone());
+        b.lastTrailPos.copy(b.pos);
+        if (b.trailPoints.length > MAX_TRAIL_POINTS) {
+          b.trailPoints.shift();
+        }
+      }
+
+      if (this.settings.showTrails) {
+        const pts = b.trailPoints;
+        const startIdx = Math.max(0, pts.length - maxLen);
+        const count = pts.length - startIdx;
+        tmpColor.set(b.color);
+
+        for (let i = 0; i < count; i++) {
+          const p = pts[startIdx + i];
+          b.trailPos[i * 3] = p.x;
+          b.trailPos[i * 3 + 1] = p.y;
+          b.trailPos[i * 3 + 2] = p.z;
+
+          const fade = Math.pow(i / Math.max(1, count - 1), 1.75);
+          b.trailCol[i * 3] = tmpColor.r * fade;
+          b.trailCol[i * 3 + 1] = tmpColor.g * fade;
+          b.trailCol[i * 3 + 2] = tmpColor.b * fade;
+        }
+        // Attach exact current position as trail head
+        if (count > 0 && count < MAX_TRAIL_POINTS) {
+          b.trailPos[count * 3] = b.pos.x;
+          b.trailPos[count * 3 + 1] = b.pos.y;
+          b.trailPos[count * 3 + 2] = b.pos.z;
+          b.trailCol[count * 3] = tmpColor.r;
+          b.trailCol[count * 3 + 1] = tmpColor.g;
+          b.trailCol[count * 3 + 2] = tmpColor.b;
+          b.trailLine.geometry.setDrawRange(0, count + 1);
+        } else {
+          b.trailLine.geometry.setDrawRange(0, count);
+        }
+        (b.trailLine.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+        (b.trailLine.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+      }
+    }
+
+    // Update live Velocity & Force Vector Lines
+    if (this.settings.showVectors) {
+      const vAttr = this.velVectorLines.geometry.attributes.position as THREE.BufferAttribute;
+      const aAttr = this.accVectorLines.geometry.attributes.position as THREE.BufferAttribute;
+      const count = Math.min(MAX_BODIES, this.bodies.length);
+      for (let i = 0; i < count; i++) {
+        const b = this.bodies[i];
+        const vScale = 0.24;
+        vAttr.setXYZ(i * 2, b.pos.x, b.pos.y, b.pos.z);
+        vAttr.setXYZ(
+          i * 2 + 1,
+          b.pos.x + b.vel.x * vScale,
+          b.pos.y + b.vel.y * vScale,
+          b.pos.z + b.vel.z * vScale,
+        );
+
+        const aLen = b.acc.length();
+        const aDraw = Math.min(7, Math.log1p(aLen) * 1.4);
+        const ax = aLen > 0.01 ? (b.acc.x / aLen) * aDraw : 0;
+        const ay = aLen > 0.01 ? (b.acc.y / aLen) * aDraw : 0;
+        const az = aLen > 0.01 ? (b.acc.z / aLen) * aDraw : 0;
+        aAttr.setXYZ(i * 2, b.pos.x, b.pos.y, b.pos.z);
+        aAttr.setXYZ(i * 2 + 1, b.pos.x + ax, b.pos.y + ay, b.pos.z + az);
+      }
+      vAttr.needsUpdate = true;
+      aAttr.needsUpdate = true;
+      this.velVectorLines.geometry.setDrawRange(0, count * 2);
+      this.accVectorLines.geometry.setDrawRange(0, count * 2);
+    }
+  }
+
+  // ==================== VISUAL FX ====================
+
+  private spawnShockwave(pos: THREE.Vector3, colorHex: string, maxScale: number) {
+    const mesh = new THREE.Mesh(
+      this.shockwaveGeo,
+      new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    mesh.position.copy(pos);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.scale.setScalar(0.3);
+    this.scene.add(mesh);
+    this.shockwaves.push({ mesh, age: 0, maxAge: 0.65, maxScale });
+  }
+
+  private spawnSparks(pos: THREE.Vector3, colorHex: string, count: number, speedMult = 1) {
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(
+        this.sparkGeo,
+        new THREE.MeshBasicMaterial({
+          color: i % 3 === 0 ? '#FFFFFF' : colorHex,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+        }),
+      );
+      mesh.position.copy(pos);
+      const dir = new THREE.Vector3(
+        Math.random() - 0.5,
+        Math.random() - 0.5,
+        Math.random() - 0.5,
+      ).normalize();
+      const vel = dir.multiplyScalar((5 + Math.random() * 11) * speedMult);
+      this.scene.add(mesh);
+      this.sparks.push({ mesh, vel, age: 0, maxAge: 0.55 + Math.random() * 0.4 });
+    }
+  }
+
+  private updateFX(dt: number) {
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const sw = this.shockwaves[i];
+      sw.age += dt;
+      const t = sw.age / sw.maxAge;
+      if (t >= 1) {
+        this.scene.remove(sw.mesh);
+        (sw.mesh.material as THREE.Material).dispose();
+        this.shockwaves.splice(i, 1);
+      } else {
+        const ease = 1 - Math.pow(1 - t, 3);
+        sw.mesh.scale.setScalar(0.3 + ease * sw.maxScale);
+        (sw.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.85;
+      }
+    }
+
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const sp = this.sparks[i];
+      sp.age += dt;
+      const t = sp.age / sp.maxAge;
+      if (t >= 1) {
+        this.scene.remove(sp.mesh);
+        (sp.mesh.material as THREE.Material).dispose();
+        this.sparks.splice(i, 1);
+      } else {
+        sp.mesh.position.addScaledVector(sp.vel, dt);
+        sp.vel.multiplyScalar(0.96);
+        sp.mesh.scale.setScalar(Math.max(0.05, 1 - t));
+        (sp.mesh.material as THREE.MeshBasicMaterial).opacity = 1 - t;
+      }
+    }
+  }
+
+  private pushEvent(text: string) {
+    this.eventBanner = text;
+    this.eventSeq++;
+  }
+
+  // ==================== POINTER & INTERACTION ====================
+
+  private updatePointerNDC(e: PointerEvent) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  }
+
+  private raycastOrbitalPlane(): THREE.Vector3 | null {
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    // Keep orbital plane aligned with selected body's Y if following one
+    const selected =
+      this.selectedBodyId !== null ? this.bodies.find((b) => b.id === this.selectedBodyId) : null;
+    this.orbitalPlane.constant = selected ? -selected.pos.y : 0;
+    const hit = new THREE.Vector3();
+    const ok = this.raycaster.ray.intersectPlane(this.orbitalPlane, hit);
+    if (!ok) return null;
+    // Clamp to reasonable sandbox bounds
+    if (hit.length() > 130) hit.setLength(130);
+    return hit;
+  }
+
+  private raycastBody(): CelestialBody | null {
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    const meshes = this.bodies.map((b) => b.coreMesh);
+    const hits = this.raycaster.intersectObjects(meshes, false);
+    if (hits.length > 0) {
+      const hitMesh = hits[0].object;
+      return this.bodies.find((b) => b.coreMesh === hitMesh) ?? null;
+    }
+    // Generous proximity pick for small fast-moving planets!
+    let closest: CelestialBody | null = null;
+    let bestDist = Infinity;
+    for (const b of this.bodies) {
+      const distToRay = this.raycaster.ray.distanceToPoint(b.pos);
+      const pickRadius = Math.max(1.3, b.radius * 1.85);
+      if (distToRay < pickRadius && distToRay < bestDist) {
+        bestDist = distToRay;
+        closest = b;
+      }
+    }
+    return closest;
+  }
+
+  private onPointerDown = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    if (e.pointerType === 'touch') {
+      this.touches.add(e.pointerId);
+      if (this.touches.size > 1) {
+        this.updateSettings({ tool: this.settings.tool });
+        return;
+      }
+    }
+    this.activePointer = e.pointerId;
+    this.dragStart.set(e.clientX, e.clientY);
+    this.sound.unlock();
+    this.camLerpTarget = null;
+    this.pointerDown = true;
+    this.pointerShift = e.shiftKey !== this.settings.reverse;
+    this.updatePointerNDC(e);
+
+    const tool = this.settings.tool;
+
+    if (tool === 'focus' || tool === 'nova') return;
+
+    const pt = this.raycastOrbitalPlane();
+    if (!pt) {
+      this.activePointer = null;
+      this.pointerDown = false;
+      return;
+    }
+
+    if (tool === 'launch') {
+      this.aimStart.copy(pt);
+      this.aimCurrent.copy(pt);
+    } else if (tool === 'orbit') {
+      this.aimStart.copy(pt);
+    } else if (tool === 'well') {
+      this.checkpoint();
+      this.wellActive = true;
+      this.wellPos.copy(pt);
+      this.wellRing.position.copy(pt);
+      this.wellRing.visible = true;
+    } else if (tool === 'belt') {
+      const dominant = this.findDominantAttractor(pt);
+      const anchor = dominant && dominant.pos.distanceTo(pt) < 8 ? dominant.pos : pt;
+      this.aimStart.copy(anchor);
+      this.aimCurrent.copy(pt);
+      this.beltPreviewRing.position.copy(this.aimStart);
+      this.beltPreviewRing.scale.setScalar(Math.max(4, this.aimStart.distanceTo(this.aimCurrent)));
+      this.beltPreviewRing.visible = true;
+    }
+  };
+
+  private onPointerMove = (e: PointerEvent) => {
+    if (this.touches.size > 1 || (this.activePointer !== null && e.pointerId !== this.activePointer)) return;
+    if (!this.pointerDown && e.target !== this.renderer.domElement) {
+      this.orbitPreviewRing.visible = this.ghostSphere.visible = false;
+      return;
+    }
+    this.updatePointerNDC(e);
+    this.pointerShift = e.shiftKey !== this.settings.reverse;
+    const pt = this.raycastOrbitalPlane();
+    if (!pt) return;
+
+    const tool = this.settings.tool;
+
+    if (tool === 'launch' && this.pointerDown) {
+      this.aimCurrent.copy(pt);
+    } else if (tool === 'orbit') {
+      if (this.pointerDown) this.aimStart.copy(pt);
+      const dominant = this.findDominantAttractor(pt);
+      const spec = BODY_SPECS[this.settings.bodyClass];
+      this.ghostSphere.visible = true;
+      this.ghostSphere.position.copy(pt);
+      this.ghostSphere.scale.setScalar(this.settings.customRadius ?? spec.radius);
+      if (dominant) {
+        const r = Math.max(dominant.radius + 1.5, pt.distanceTo(dominant.pos));
+        this.orbitPreviewRing.position.copy(dominant.pos);
+        this.orbitPreviewRing.scale.setScalar(r);
+        (this.orbitPreviewRing.material as THREE.LineBasicMaterial).color.set(
+          this.pointerShift ? '#F472B6' : '#ffd7a5',
+        );
+        this.orbitPreviewRing.visible = true;
+      } else {
+        this.orbitPreviewRing.visible = false;
+      }
+    } else if (tool === 'well' && this.pointerDown) {
+      this.wellPos.copy(pt);
+      this.wellRing.position.copy(pt);
+    } else if (tool === 'belt' && this.pointerDown) {
+      this.aimCurrent.copy(pt);
+      const r = Math.max(4, this.aimStart.distanceTo(this.aimCurrent));
+      this.beltPreviewRing.position.copy(this.aimStart);
+      this.beltPreviewRing.scale.setScalar(r);
+      this.beltPreviewRing.visible = true;
+    }
+  };
+
+  private onBlur = () => {
+    this.touches.clear();
+    this.updateSettings({ tool: this.settings.tool });
+  };
+
+  private onPointerCancel = (e: PointerEvent) => {
+    this.touches.delete(e.pointerId);
+    if (e.pointerId === this.activePointer) this.updateSettings({ tool: this.settings.tool });
+  };
+
+  private onPointerUp = (e: PointerEvent) => {
+    this.touches.delete(e.pointerId);
+    if (e.button !== 0 || !this.pointerDown || e.pointerId !== this.activePointer) return;
+    this.activePointer = null;
+    this.pointerDown = false;
+    const { tool, bodyClass, customMass, customRadius, customName } = this.settings;
+    if (tool === 'focus' || tool === 'nova') {
+      if (Math.hypot(e.clientX - this.dragStart.x, e.clientY - this.dragStart.y) > 6) return;
+      this.updatePointerNDC(e);
+      const hit = this.raycastBody();
+      if (tool === 'focus') {
+        if (hit) this.select(hit.id);
+        else this.clearSelection();
+      } else if (hit) {
+        this.checkpoint();
+        this.detonateSupernova(hit);
+      }
+      return;
+    }
+    if (tool === 'launch' || tool === 'orbit') {
+      this.checkpoint();
+      const primary = this.findDominantAttractor(this.aimStart);
+      const vel =
+        tool === 'launch'
+          ? this.getLaunchVelocity(primary)
+          : primary
+            ? this.computeCircularVelocity(this.aimStart, primary, this.pointerShift)
+            : new THREE.Vector3();
+      const created = this.spawnBody(bodyClass, this.aimStart, vel, {
+        mass: customMass ?? undefined,
+        radius: customRadius ?? undefined,
+        name: customName.trim() || undefined,
+      });
+      this.spawnShockwave(this.aimStart, created.color, created.radius * 3.5);
+      if (tool === 'launch') this.sound.playLaunch(Math.min(1, vel.length() / 35));
+      else {
+        this.lastNote = this.sound.playCosmicNote(Math.min(1, Math.log10(Math.max(1, created.mass)) / 3));
+      }
+    } else if (tool === 'belt') {
+      this.checkpoint();
+      this.spawnAsteroidBelt(this.aimStart, Math.max(6, this.aimStart.distanceTo(this.aimCurrent)));
+    }
+    this.updateSettings({ tool });
+  };
+
+  private onContextMenu = (e: MouseEvent) => {
+    e.preventDefault();
+  };
+
+  private aimCamera() {
+    // Fit elongated scenes along a portrait screen.
+    if (vertical(this.currentPreset, this.camera.aspect)) this.camera.up.set(0.96, 0.28, 0);
+    else this.camera.up.set(0, 1, 0);
+  }
+
+  private onResize = () => {
+    const w = this.container.clientWidth;
+    const h = Math.max(1, this.container.clientHeight);
+    const aspect = w / h;
+    const fit = (ratio: number) => framing(this.currentPreset, ratio).length();
+    const ratio = fit(aspect) / fit(this.camera.aspect);
+    const look = this.controls.target;
+    this.camera.position.sub(look).multiplyScalar(ratio).add(look);
+    const reset = vertical(this.currentPreset, this.camera.aspect) !== vertical(this.currentPreset, aspect);
+    this.camera.aspect = aspect;
+    this.aimCamera();
+    if (reset && !this.selectedBodyId)
+      this.camera.position.copy(framing(this.currentPreset, aspect)).add(look);
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  };
+
+  private bindEvents() {
+    const el = this.renderer.domElement;
+    el.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointercancel', this.onPointerCancel);
+    window.addEventListener('pointerup', this.onPointerUp);
+    el.addEventListener('contextmenu', this.onContextMenu);
+    window.addEventListener('blur', this.onBlur);
+    window.addEventListener('resize', this.onResize);
+  }
+
+  // ==================== TELEMETRY COMPUTATION ====================
+
+  private computeSelectedTelemetry(): SelectedBodyInfo | null {
+    if (this.selectedBodyId === null) return null;
+    const b = this.bodies.find((x) => x.id === this.selectedBodyId);
+    if (!b) return null;
+
+    const G = BASE_G * this.settings.gravityG;
+    // A passing pebble must not hide a planet's orbit around its star. Include
+    // equal-mass companions so the figure-eight has useful relative telemetry.
+    let primary: CelestialBody | null = null;
+    let strongest = 0;
+    for (const candidate of this.bodies) {
+      if (candidate === b || candidate.mass < b.mass) continue;
+      const pull = candidate.mass / Math.max(1.5, candidate.pos.distanceToSquared(b.pos));
+      if (pull > strongest) {
+        strongest = pull;
+        primary = candidate;
+      }
+    }
+
+    const orbit = primary && describeOrbit(b.pos, b.vel, b.mass, primary, G);
+    let orbitState: SelectedBodyInfo['orbitState'] = G > 0 && !primary ? 'Primary' : 'Free';
+    if (orbit) {
+      orbitState =
+        orbit.state === 'escape' ? 'Hyperbolic' : orbit.state === 'circular' ? 'Circular' : 'Elliptical';
+    }
+
+    return {
+      id: b.id,
+      name: b.name,
+      bodyClass: b.bodyClass,
+      color: b.color,
+      mass: b.mass,
+      radius: b.radius,
+      speed: b.vel.length(),
+      distFromPrimary: primary ? b.pos.distanceTo(primary.pos) : null,
+      primaryName: primary?.name ?? null,
+      eccentricity: orbit?.eccentricity ?? null,
+      orbitState,
+    };
+  }
+
+  // ==================== MAIN ANIMATION LOOP ====================
+
+  private loop = () => {
+    this.rafId = requestAnimationFrame(this.loop);
+
+    const now = performance.now();
+    const elapsed = (now - this.lastFrameTime) / 1000;
+    const rawDt = Math.min(0.05, Math.max(0.001, elapsed));
+    this.lastFrameTime = now;
+
+    // FPS tracking
+    this.fpsAccum += elapsed;
+    this.fpsFrames++;
+    if (this.fpsAccum >= 0.45) {
+      this.currentFps = Math.round(this.fpsFrames / this.fpsAccum);
+      this.fpsAccum = 0;
+      this.fpsFrames = 0;
+    }
+
+    // Let the inner planets breathe. The sandbox presets run at a quicker pace.
+    const simDt = this.settings.paused ? 0 : rawDt * this.settings.timeScale * pace(this.currentPreset);
+    if (simDt) {
+      if (now - this.checkpointTime > 1000 && !this.pointerDown) this.checkpoint();
+      this.stepPhysics(simDt);
+      this.simTime += simDt;
+      this.updateMission();
+    }
+    this.updateTrailsAndMeshes(simDt);
+    updateBodyArt(this.bodies, this.simTime);
+    this.updateSpacetimeGrid();
+    this.updateFX(rawDt);
+
+    // Animate well indicator
+    if (this.wellRing.visible) {
+      this.wellRing.rotation.y += rawDt * (this.pointerShift ? -3.2 : 3.2);
+      const col = this.pointerShift ? '#FF5E7E' : '#A855F7';
+      ((this.wellRing.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(col);
+    }
+
+    // Live slingshot re-evaluation while aiming (since attractors may still be moving!)
+    if (this.pointerDown && this.settings.tool === 'launch') {
+      this.updateSlingshotPrediction();
+    }
+
+    // Track focused/selected body smoothly
+    if (this.selectedBodyId !== null) {
+      const tracked = this.bodies.find((b) => b.id === this.selectedBodyId);
+      if (tracked) {
+        const delta = tracked.pos.clone().sub(this.lastTrackedPos);
+        this.camera.position.add(delta);
+        this.controls.target.add(delta);
+        this.camLerpTarget?.pos.add(delta);
+        this.camLerpTarget?.look.add(delta);
+        this.lastTrackedPos.copy(tracked.pos);
+
+        const apparent = tracked.radius / this.camera.position.distanceTo(tracked.pos);
+        this.selectionRing.visible = apparent < 0.035;
+        this.selectionRing.position.copy(tracked.pos);
+        this.selectionRing.scale.setScalar(tracked.radius * (1.12 + Math.sin(now * 0.003) * 0.03));
+      } else {
+        this.selectedBodyId = null;
+        this.selectionRing.visible = false;
+      }
+    }
+
+    // Smooth camera preset transition
+    if (this.camLerpTarget) {
+      const fade = this.reduceMotion ? 1 : 1 - Math.exp(-rawDt * 7.5);
+      this.camera.position.lerp(this.camLerpTarget.pos, fade);
+      this.controls.target.lerp(this.camLerpTarget.look, fade);
+      if (
+        this.camera.position.distanceTo(this.camLerpTarget.pos) < 0.25 &&
+        this.controls.target.distanceTo(this.camLerpTarget.look) < 0.25
+      ) {
+        this.camLerpTarget = null;
+      }
+    }
+
+    // Camera shake
+    if (!this.reduceMotion && this.shakeIntensity > 0.01) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shakeIntensity;
+      this.camera.position.y += (Math.random() - 0.5) * this.shakeIntensity;
+      this.shakeIntensity *= 0.88;
+    }
+
+    this.controls.update();
+    this.selectionRing.quaternion.copy(this.camera.quaternion);
+    this.sky.update(this.camera);
+    this.overlay.update(
+      this.bodies,
+      this.camera,
+      this.settings,
+      this.selectedBodyId,
+      BASE_G * this.settings.gravityG,
+    );
+    this.renderer.render(this.scene, this.camera);
+
+    // Push stats to HUD at ~14Hz
+    if (now - this.lastStatsPush > 72) {
+      this.lastStatsPush = now;
+      this.onStats({
+        bodies: this.bodies.length,
+        historyLength: this.history.length,
+        preset: this.currentPreset,
+        mission:
+          this.currentPreset === 'challenge'
+            ? {
+                orbits: Math.abs(this.missionAngle) / (2 * Math.PI),
+                complete: Math.abs(this.missionAngle) >= 2 * Math.PI,
+              }
+            : null,
+        fps: this.currentFps,
+        simTime: this.simTime,
+        mergers: this.mergers,
+        lastNote: this.lastNote,
+        eventBanner: this.eventBanner,
+        eventSeq: this.eventSeq,
+        isAiming: this.pointerDown && this.settings.tool === 'launch',
+        aimSpeed: this.aimSpeed,
+        aimOrbitStatus: this.aimOrbitStatus,
+        selected: this.computeSelectedTelemetry(),
+      });
+    }
+  };
+
+  public dispose() {
+    cancelAnimationFrame(this.rafId);
+    const el = this.renderer.domElement;
+    el.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointercancel', this.onPointerCancel);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    el.removeEventListener('contextmenu', this.onContextMenu);
+    window.removeEventListener('blur', this.onBlur);
+    window.removeEventListener('resize', this.onResize);
+    this.resetScene();
+    this.overlay.dispose();
+    this.sky.dispose();
+    this.sound.dispose();
+    this.controls.dispose();
+    this.shockwaveGeo.dispose();
+    this.sparkGeo.dispose();
+    this.scene.traverse((object) => {
+      if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
+        object.geometry.dispose();
+        object.material.dispose();
+      }
+    });
+    this.renderer.dispose();
+    if (el.parentElement) {
+      el.parentElement.removeChild(el);
+    }
+  }
+}

@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  captureSnapshot,
+  deleteSnapshot,
+  listSaves,
+  loadSnapshot,
+  readSharedSnapshot,
+  RewindBuffer,
+  saveSnapshot,
+  shareUrl,
+} from '../src/engine/snapshots.ts';
+
+function scene() {
+  return {
+    preset: 'challenge',
+    simTime: 4.25,
+    mergers: 3,
+    nextId: 9,
+    nameCounter: 5,
+    selectedBodyId: 2,
+    position: { x: 4, y: 5, z: -10 },
+    target: { x: 0, y: 0, z: 0 },
+    bodies: [
+      {
+        id: 2,
+        name: 'Étoile 🪐',
+        mass: 1.234,
+        radius: 0.58,
+        color: '#dD83af',
+        bodyClass: 'giant',
+        age: 0.2,
+        spinSpeed: -1,
+        coreMesh: { rotation: { y: 0.54 } },
+        pos: { x: -0.07, y: 0, z: 18 },
+        vel: { x: Math.PI, y: 12, z: -4 },
+        paletteIdx: 0,
+        hasRings: false,
+      },
+    ],
+    settings: {
+      tool: 'focus',
+      bodyClass: 'moon',
+      gravityG: 0,
+      timeScale: 0.25,
+      paused: true,
+      collisionMode: 'merge',
+      showTrails: true,
+      showGrid: false,
+      showVectors: false,
+      showLabels: true,
+      reverse: false,
+      showOrbits: true,
+      trailLength: 140,
+      soundEnabled: false,
+      soundPatch: 'harp',
+      customMass: 4,
+      customRadius: null,
+      customName: '二',
+    },
+  };
+}
+
+test('captured vectors, materials and settings are independent of the running scene', () => {
+  const live = scene();
+  const snapshot = captureSnapshot(live);
+  live.bodies[0].pos.x = 999;
+  live.bodies[0].coreMesh.rotation.y = 0;
+  live.settings.gravityG = 1;
+  live.target.x = -1;
+  assert.deepEqual(snapshot, captureSnapshot(scene()));
+});
+
+test('rewind has a fixed bound, truncates the abandoned future and can be cleared', () => {
+  const buffer = new RewindBuffer();
+  for (let simTime = 0; simTime < 100; simTime++) {
+    buffer.record(captureSnapshot({ ...scene(), simTime }));
+  }
+  assert.equal(buffer.length, 60);
+  assert.equal(buffer.rewind(3).simTime, 97);
+  buffer.record(captureSnapshot(scene()));
+  assert.equal(buffer.rewind().simTime, 4.25);
+  assert.equal(buffer.rewind().simTime, 96);
+  assert.equal(buffer.rewind(1000).simTime, 40);
+  assert.equal(buffer.rewind(), null);
+  buffer.record(captureSnapshot(scene()));
+  buffer.clear();
+  assert.equal(buffer.length, 0);
+});
+
+test('independent saves survive a damaged entry and delete individually', () => {
+  const storage = {
+    'orbita:save:bad': '{',
+    setItem(key, value) {
+      this[key] = value;
+    },
+    getItem(key) {
+      return this[key] ?? null;
+    },
+    removeItem(key) {
+      delete this[key];
+    },
+  };
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
+  const state = captureSnapshot(scene());
+  assert.throws(() => saveSnapshot('  ', state));
+  const first = saveSnapshot('  Binary  ', state);
+  const second = saveSnapshot('Binary', { ...state, simTime: 12 });
+  assert.equal(first.name, 'Binary');
+  assert.equal(listSaves().length, 2);
+  assert.deepEqual(loadSnapshot(first.id), state);
+  deleteSnapshot(first.id);
+  assert.throws(() => loadSnapshot(first.id));
+  assert.deepEqual(listSaves(), [second]);
+  storage.setItem = () => {
+    throw new Error('Quota exceeded');
+  };
+  assert.throws(() => saveSnapshot('Test', state), /storage/);
+});
+
+test('share fragments preserve UTF-8, orbital precision and camera state', async () => {
+  globalThis.location = new URL('https://example.test/orbita/?source=test#earlier');
+  const state = captureSnapshot(scene());
+  const link = new URL(await shareUrl(state));
+  assert.equal(link.pathname, '/orbita/');
+  assert.equal(link.search, '');
+  assert.match(link.hash, /^#orbita=g[\w-]+$/);
+  assert.deepEqual(await readSharedSnapshot(link.hash), state);
+  await assert.rejects(readSharedSnapshot(link.hash.slice(0, -5)));
+  assert.equal(await readSharedSnapshot('#other'), null);
+});
+
+test('a mission checkpoint keeps the original orbit progress after a collision removes its target', async () => {
+  globalThis.location = new URL('https://example.test/orbita/');
+  const mission = { angle: 2.5 * Math.PI, previousAngle: -1.2, target: 6 };
+  const snapshot = captureSnapshot({ ...scene(), mission });
+  mission.angle = 0;
+  const restored = await readSharedSnapshot(new URL(await shareUrl(snapshot)).hash);
+  assert.deepEqual(restored.mission, { angle: 2.5 * Math.PI, previousAngle: -1.2, target: 6 });
+});
+
+test('untrusted links cannot inject invalid inputs or unexpected fields', async () => {
+  const link = (value) => '#orbita=j' + Buffer.from(JSON.stringify(value)).toString('base64url');
+  const state = captureSnapshot(scene());
+  const [body] = state.bodies;
+  for (const override of [
+    { bodies: [body, body] },
+    { bodies: Array(186).fill(body) },
+    { bodies: [{ ...body, mass: -1 }] },
+    { bodies: [{ ...body, pos: [0, null, 1] }] },
+    { settings: { ...state.settings, gravityG: 4 } },
+    { selectedBodyId: 42 },
+    { preset: 'custom' },
+    { version: 999 },
+  ]) {
+    await assert.rejects(readSharedSnapshot(link({ ...state, ...override })));
+  }
+  const clean = await readSharedSnapshot(link({ ...state, settings: { ...state.settings, extra: 'data' } }));
+  assert.deepEqual(clean, state);
+});
+
+test('offline sharing returns an importable code without a local path', async () => {
+  globalThis.location = new URL('file:///home/example/Orbita.html');
+  const state = captureSnapshot(scene());
+  const code = await shareUrl(state);
+  assert.match(code, /^#orbita=/);
+  assert.deepEqual(await readSharedSnapshot(code), state);
+});

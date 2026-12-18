@@ -23,7 +23,7 @@ test('the installed app requests fullscreen within its GitHub Pages scope', () =
 });
 
 test(
-  'offline touch controls, solar calendar, moon catalog, orbit challenge and persistence',
+  'offline keyboard and touch controls, solar calendar, moon catalog, orbit challenge and persistence',
   { timeout: 480000 },
   async (t) => {
     const browser = await chromium.launch({
@@ -48,7 +48,7 @@ test(
     page.setDefaultTimeout(60000);
     const button = (name) => page.getByRole('button', { name, exact: true });
     const wake = page.locator('.wake-controls');
-    const tap = (name) => button(name).tap();
+    const activate = (name) => button(name).press('Enter');
     const count = (n) => page.getByText(n === 1 ? '1 body' : n + ' bodies', { exact: true }).waitFor();
     // A WebGL frame on a software renderer can take longer than the idle
     // delay. Simulate pointer activity while navigating, including during
@@ -72,73 +72,73 @@ test(
     assert.equal(await page.locator('.date-button time').textContent(), '00:00:39');
     assert.equal(await button('Playback speed').textContent(), 'Real time');
     assert.ok(await button('Rewind one checkpoint').isDisabled());
-    await tap('Fullscreen');
+    await button('Fullscreen').tap();
     await button('Exit fullscreen').waitFor();
     assert.ok(await page.evaluate(() => document.fullscreenElement === document.documentElement));
-    await tap('Exit fullscreen');
+    await button('Exit fullscreen').tap();
     await button('Fullscreen').waitFor();
     assert.ok(await page.evaluate(() => !document.fullscreenElement));
-    await tap('Reset system');
+    await activate('Reset system');
     await page.getByText('01 Jan 2026', { exact: true }).waitFor();
-    await tap('Inspect Saturn');
+    await activate('Inspect Saturn');
     await button('Focus camera').waitFor();
-    await tap('Close panel');
-    await tap('Inner planets');
-    await tap('Inspect Earth');
+    await activate('Close panel');
+    await activate('Inner planets');
+    await activate('Inspect Earth');
     await page.getByText('6,371 km', { exact: true }).waitFor();
     await page.getByText('0.98333 AU', { exact: true }).waitFor();
-    await tap('Close panel');
-    await tap('True sizes');
-    await tap('View options');
-    await tap('Earth & Moon');
-    await tap('Inspect Moon');
+    await activate('Close panel');
+    await activate('True sizes');
+    await activate('View options');
+    await activate('Earth & Moon');
+    await activate('Inspect Moon');
     await page.getByText('361,026 km', { exact: true }).waitFor();
-    await tap('Focus camera');
-    await tap('Close panel');
-    await tap('Full system');
+    await activate('Focus camera');
+    await activate('Close panel');
+    await activate('Full system');
     await button('Inspect Saturn').waitFor();
-    await tap('View options');
-    await tap('Pluto');
+    await activate('View options');
+    await activate('Pluto');
     await button('Show orbit').waitFor();
     await page.getByRole('heading', { name: 'Pluto', exact: true }).waitFor();
-    await tap('Show orbit');
-    await tap('Kuiper belt & TNOs');
+    await activate('Show orbit');
+    await activate('Kuiper belt & TNOs');
     await page.getByRole('searchbox').fill('sedna');
-    await page.locator('.catalog .choice').filter({ hasText: 'Sedna' }).tap();
+    await page.locator('.catalog .choice').filter({ hasText: 'Sedna' }).press('Enter');
     await button('Focus camera').waitFor();
-    await tap('Close panel');
-    await tap('Full system');
-    await tap('Simulation date');
+    await activate('Close panel');
+    await activate('Full system');
+    await activate('Simulation date');
     await page.locator('input[type=date]').fill('1969-07-20');
-    await tap('Go to date');
+    await activate('Go to date');
     await page.getByText('20 Jul 1969', { exact: true }).waitFor();
     await button('Play').waitFor();
-    await tap('Moons & belts');
-    await page.locator('.catalog .choice').filter({ hasText: 'Jupiter' }).tap();
+    await activate('Moons & belts');
+    await page.locator('.catalog .choice').filter({ hasText: 'Jupiter' }).press('Enter');
     await page.getByRole('searchbox').fill('euro');
-    await page.locator('.catalog .choice').filter({ hasText: 'Europa' }).tap();
-    await tap('Focus camera');
+    await page.locator('.catalog .choice').filter({ hasText: 'Europa' }).press('Enter');
+    await activate('Focus camera');
     await button('Show orbit').waitFor();
-    await tap('Close panel');
-    await tap('Full system');
-    await tap('Playback speed');
-    await tap('Real time');
+    await activate('Close panel');
+    await activate('Full system');
+    await activate('Playback speed');
+    await activate('Real time');
     await page.waitForFunction(() => {
       const value = document.querySelector('.date-button time')?.textContent;
       return value && value !== '00:00:00';
     });
-    await tap('Pause');
-    await tap('Playback speed');
-    await tap('10 yr/s');
+    await activate('Pause');
+    await activate('Playback speed');
+    await activate('10 yr/s');
     // The full range takes 18 seconds at this speed. A busy renderer can
-    // reach the automatic stop before the next tap. Check that stop directly.
+    // reach the automatic stop before the next input. Check that stop directly.
     await page.locator('.date-button span', { hasText: '31 Dec 2149' }).waitFor({
       state: 'attached',
       timeout: 120000,
     });
     await page.locator('button[aria-label="Play"]').waitFor({ state: 'attached' });
-    await tap('Solar System');
-    await page.locator('.scenes .choice').filter({ hasText: 'Orbit Challenge' }).tap();
+    await activate('Solar System');
+    await page.locator('.scenes .choice').filter({ hasText: 'Orbit Challenge' }).press('Enter');
     await count(1);
     // Chrome can synthesize a click over a button revealed by the wake tap.
     const play = await button('Play').boundingBox();
@@ -159,16 +159,16 @@ test(
     await page.evaluate(() => {
       window.testingIdle = false;
     });
-    await tap('Rewind one checkpoint');
+    await activate('Rewind one checkpoint');
     await count(1);
     await page.touchscreen.tap(265, 422);
     await count(2);
-    await tap('Playback speed');
-    await page.locator('.speeds .choice').last().tap();
+    await activate('Playback speed');
+    await page.locator('.speeds .choice').last().press('Enter');
     await page.locator('.mission strong', { hasText: 'Orbit complete' }).waitFor({ state: 'attached' });
-    await tap('Pause');
-    await tap('Save and load');
-    await tap('Save snapshot');
+    await activate('Pause');
+    await activate('Save and load');
+    await activate('Save snapshot');
     await page.locator('.saved .choice').waitFor();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.clock.setFixedTime(new Date('2030-06-15T10:20:30Z'));
@@ -182,21 +182,21 @@ test(
       (t) => document.querySelector('.date-button time').textContent !== t,
       launchClock,
     );
-    await tap('Save and load');
-    await page.locator('.saved .choice').tap();
+    await activate('Save and load');
+    await page.locator('.saved .choice').press('Enter');
     await count(2);
     await button('Try again').waitFor();
-    await tap('Share');
+    await activate('Share');
     await page.waitForFunction(() => document.querySelector('[aria-label="Simulation link"]')?.value);
     const code = await page.getByLabel('Simulation link').inputValue();
     assert.ok(code.startsWith('#orbita='));
-    await tap('Close panel');
-    await tap('Reset system');
+    await activate('Close panel');
+    await activate('Reset system');
     await count(1);
-    await tap('Save and load');
-    await page.locator('summary').tap();
+    await activate('Save and load');
+    await page.locator('summary').press('Enter');
     await page.getByLabel('Snapshot code').fill(code);
-    await tap('Open snapshot');
+    await activate('Open snapshot');
     await count(2);
     await button('Play').waitFor();
     assert.deepEqual(errors, []);

@@ -55,7 +55,9 @@ export function useIdleControls(keepVisible: boolean) {
     window.addEventListener('wheel', wake, options);
     window.addEventListener('keydown', wake, options);
     window.addEventListener('focusin', wake, options);
-    window.addEventListener('blur', reset, options);
+    // Making the HUD inert blurs its last tapped button. Only a window
+    // blur should reset pointers, or hiding the controls wakes them again.
+    window.addEventListener('blur', reset, { signal: controller.signal });
     document.addEventListener('visibilitychange', reset, options);
     wake();
     return () => {

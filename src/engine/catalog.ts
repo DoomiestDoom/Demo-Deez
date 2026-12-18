@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { majorMoonPosition } from './majorMoons.ts';
 import companions from './tnoSatellites.json' with { type: 'json' };
 import type { CatalogGroup } from '../types.ts';
 import { DISTANT_TNOS, MAIN_BELT, KUIPER_BELT, SATELLITE_HOSTS, type BeltOrbit } from './beltData.ts';
@@ -9,6 +10,7 @@ import { KM_PER_UNIT, UNITS_PER_AU } from './solar.ts';
 const TAU = Math.PI * 2;
 export interface CatalogEntry {
   name: string;
+  moonId?: number;
   radiusKm: number | null;
   estimatedRadius: boolean;
   axisKm: number;
@@ -48,10 +50,15 @@ export function fromElements(row: BeltOrbit, source: string, estimatedRadius: bo
   };
 }
 
+// The outer planet GMs already contain the satellite masses. Earth's
+// listed GM is for Earth alone, since its Moon is integrated separately.
+export const primaryGm = SOLAR_DATA.map(
+  (planet, i) => planet.gm - MOON_DATA.filter((m) => m.planet === i).reduce((sum, m) => sum + m.gm, 0),
+);
+
 function fromState(m: MoonData): CatalogEntry {
   const systemGM = SOLAR_DATA[m.planet].gm;
-  const primaryGM =
-    systemGM - MOON_DATA.filter((b) => b.planet === m.planet).reduce((sum, b) => sum + b.gm, 0);
+  const primaryGM = primaryGm[m.planet];
   const [x, y, z] = m.position,
     [vx, vy, vz] = m.velocity;
   const r = new Vector3(x, z, -y).multiplyScalar(AU_KM);
@@ -70,6 +77,7 @@ function fromState(m: MoonData): CatalogEntry {
   const E = Math.atan2(r.dot(q) / beta, r.dot(p) + axis * e);
   return {
     name: m.name,
+    moonId: m.id,
     radiusKm: m.radiusKm,
     estimatedRadius: m.estimatedRadius,
     axisKm: axis,
@@ -143,12 +151,19 @@ export function orbitAt(row: CatalogEntry, days: number, out = new Vector3()) {
     .addScaledVector(row.q, Math.sin(E));
 }
 
+// All scene positions and mass-weighted offsets use the same evaluation.
+// Keep the osculating ellipse available as a fallback and for epoch tests.
+export function satellitePosition(row: CatalogEntry, days: number, out = new Vector3()) {
+  if (row.moonId && majorMoonPosition(row.moonId, days, out)) return out.divideScalar(KM_PER_UNIT);
+  return orbitAt(row, days, out);
+}
+
 export function centerOffset(planet: CatalogGroup, days: number) {
   const offset = new Vector3(),
     p = new Vector3();
   if (typeof planet === 'number')
     for (const m of catalogEntries(planet)) {
-      if (m.massFraction) offset.addScaledVector(orbitAt(m, days, p), -m.massFraction);
+      if (m.massFraction) offset.addScaledVector(satellitePosition(m, days, p), -m.massFraction);
     }
   return offset;
 }

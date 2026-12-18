@@ -197,6 +197,7 @@ export class OrbitOverlay {
     const width = this.root.clientWidth,
       height = this.root.clientHeight;
     const small = width < 680;
+    const midX = width / 2 - (camera.view?.enabled ? camera.view.offsetX : 0);
     const midY = height / 2 - (camera.view?.enabled ? camera.view.offsetY : 0);
     const earth = bodies.find((b) => b.solarIndex === 3);
     const moon = bodies.find((b) => b.solarIndex === 9);
@@ -208,10 +209,10 @@ export class OrbitOverlay {
     const silhouettes = bodies
       .filter((b) => b.bodyClass !== 'asteroid')
       .map((b) => {
-        const p = b.pos.clone().applyMatrix4(camera.matrixWorldInverse);
+        const p = b.group.position.clone().applyMatrix4(camera.matrixWorldInverse);
         return {
           id: b.id,
-          x: width / 2 - (focal * p.x) / p.z,
+          x: midX - (focal * p.x) / p.z,
           y: midY + (focal * p.y) / p.z,
           r: (-b.displayRadius * focal) / p.z,
         };
@@ -264,10 +265,10 @@ export class OrbitOverlay {
       const inner = body.solarIndex !== undefined && body.solarIndex > 0 && body.solarIndex < 5;
       if (!settings.showLabels || occupied.length >= 24) continue;
       if (!active && ((minor && !lunarOrbit && !body.isComet) || (inner && distance > 550))) continue;
-      const p = body.pos.clone().applyMatrix4(camera.matrixWorldInverse);
+      const p = body.group.position.clone().applyMatrix4(camera.matrixWorldInverse);
       const size = (-body.displayRadius * focal) / p.z;
       if (p.z >= 0 || size > height * 0.3) continue;
-      const x = width / 2 - (focal * p.x) / p.z;
+      const x = midX - (focal * p.x) / p.z;
       const y = midY + (focal * p.y) / p.z;
       const w = Math.min(130, body.name.length * (small ? 5.5 : 6.5) + 12);
       if (x < w / 2 || x > width - w / 2 || y < 50 || y > height - 70) continue;

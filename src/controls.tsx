@@ -234,7 +234,7 @@ export function ViewOptions({
                 <button
                   onClick={() => {
                     engine.lunarView();
-                    close();
+                    openCatalog();
                   }}
                 >
                   Earth &amp; Moon
@@ -622,6 +622,11 @@ export function Inspector({
       )}
       {b.solar?.index !== undefined && [2, 3, 5, 6, 7, 8].includes(b.solar.index) && (
         <p className="note">Clouds are illustrative and independent of the selected date.</p>
+      )}
+      {(b.solar?.index === 3 || b.solar?.index === 9) && (
+        <button className="secondary" onClick={() => catalog(3)}>
+          <Orbit /> Earth &amp; Moon
+        </button>
       )}
       {b.solar?.index !== undefined && b.solar.index >= 4 && b.solar.index <= 8 && (
         <>

@@ -222,7 +222,7 @@ export class OrbitalEngine {
     container: HTMLElement,
     onStats: (stats: EngineStats) => void,
     onSettingsSync?: (patch: Partial<EngineSettings>) => void,
-    openCatalog?: () => void,
+    openCatalog?: (visible?: boolean) => void,
   ) {
     this.container = container;
     this.onStats = onStats;
@@ -269,7 +269,10 @@ export class OrbitalEngine {
       this.showCatalog(focus);
       openCatalog?.();
     });
-    this.overlay = new OrbitOverlay(this.scene, container, (id) => this.select(id));
+    this.overlay = new OrbitOverlay(this.scene, container, (id) => {
+      if (this.catalogFocus?.center) openCatalog?.(false);
+      this.select(id);
+    });
 
     // 6. Dynamic 3D Spacetime Curvature Grid (diagonal-free quad fabric with radial edge fade)
     const vertsPerSide = GRID_SEGMENTS + 1;
@@ -693,13 +696,7 @@ export class OrbitalEngine {
   }
 
   public lunarView() {
-    const earth = this.bodies.find((b) => b.solarIndex === 3);
-    if (!earth) return;
-    this.select(earth.id);
-    const offset = new THREE.Vector3(0, 0.72, 0.69).multiplyScalar(
-      0.34 * Math.max(1, 0.8 / this.camera.aspect),
-    );
-    this.camLerpTarget = { pos: earth.pos.clone().add(offset), look: earth.pos.clone() };
+    this.showCatalog({ group: 3, center: true });
   }
 
   public zoom(factor: number) {
@@ -1845,7 +1842,9 @@ export class OrbitalEngine {
     const h = Math.max(1, this.container.clientHeight);
     const aspect = w / h;
     const fit = (ratio: number) =>
-      this.catalogFocus?.system ? systemFraming(ratio) : framing(this.currentPreset, ratio).length();
+      this.catalogFocus?.system || this.catalogFocus?.center
+        ? systemFraming(ratio)
+        : framing(this.currentPreset, ratio).length();
     const ratio = fit(aspect) / fit(this.camera.aspect);
     const look = this.controls.target;
     this.camera.position.sub(look).multiplyScalar(ratio).add(look);
@@ -2034,7 +2033,10 @@ export class OrbitalEngine {
     // Smooth camera preset transition
     if (this.camLerpTarget) {
       const fade =
-        this.reduceMotion || this.catalogFocus?.closeUp || this.catalogFocus?.system
+        this.reduceMotion ||
+        this.catalogFocus?.closeUp ||
+        this.catalogFocus?.system ||
+        this.catalogFocus?.center
           ? 1
           : 1 - Math.exp(-rawDt * (this.catalogFocus ? 14 : 7.5));
       this.camera.position.lerp(this.camLerpTarget.pos, fade);
@@ -2069,7 +2071,8 @@ export class OrbitalEngine {
       // Leave room for the inspector when following a planet on a phone.
       const width = this.container.clientWidth,
         height = this.container.clientHeight;
-      const viewport = this.catalogFocus?.system && systemViewport(this.container);
+      const viewport =
+        (this.catalogFocus?.system || this.catalogFocus?.center) && systemViewport(this.container);
       if (viewport && viewport.panel) {
         const { left, right, phone } = viewport;
         this.camera.setViewOffset(
@@ -2081,7 +2084,8 @@ export class OrbitalEngine {
           height,
         );
       } else if (
-        (this.selectedBodyId !== null || (this.catalogFocus && !this.catalogFocus.system)) &&
+        (this.selectedBodyId !== null ||
+          (this.catalogFocus && !this.catalogFocus.system && !this.catalogFocus.center)) &&
         width <= 680 &&
         height > width
       ) {
@@ -2128,6 +2132,7 @@ export class OrbitalEngine {
             ? {
                 reference: this.reference,
                 focus: this.catalogFocus,
+                center: this.catalog.centerStats,
                 inner: this.controls.getDistance() < framing('solar', this.camera.aspect).length() * 0.25,
                 closeUp: this.controls.getDistance() < 5,
                 bodies: this.bodies

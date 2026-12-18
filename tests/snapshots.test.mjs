@@ -210,7 +210,19 @@ test('dated catalog views retain the camera target, filtered layers and speed', 
     catalog: { group: 'kuiper', name: 'Pluto', system: true, satellite: 'Hydra', wide: true, closeUp: true },
   });
   assert.deepEqual(await readSharedSnapshot(link(moon)), moon);
+  for (const catalog of [
+    { group: 3, center: true, closeUp: true },
+    { group: 6, center: true, wide: true },
+    { group: 5, center: true, name: 'Ganymede' },
+  ]) {
+    const centered = captureSnapshot({ ...state, catalog });
+    assert.deepEqual(await readSharedSnapshot(link(centered)), centered);
+  }
   for (const changes of [
+    { catalog: { group: 3 } },
+    { catalog: { group: 3, center: true, name: 'Charon' } },
+    { catalog: { group: 'kuiper', center: true } },
+    { catalog: { group: 5, center: true, name: 'Europa', wide: true } },
     { catalog: { group: 4, name: 'Pluto', system: true } },
     { catalog: { group: 'kuiper', name: 'Pluto', satellite: 'Charon' } },
     { reference: false },

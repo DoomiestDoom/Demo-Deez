@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { fromElements, orbitAt, catalogEntries, type CatalogEntry } from './catalog.ts';
+import { fromElements, orbitAt, satellitePosition, catalogEntries, type CatalogEntry } from './catalog.ts';
 import { AU_KM } from './solarData.ts';
 import { KM_PER_UNIT } from './solar.ts';
 import { CHARON_GM, PLUTO_GM, plutoPosition, plutoBarycenter, isPlutoDate } from './pluto.ts';
@@ -110,7 +110,7 @@ export function companionList() {
 // wide view the marker also follows that center, at the selected calendar date.
 export function catalogPosition(entry: CatalogEntry, day: number, out = new Vector3()) {
   if (entry.name === 'Pluto' && isPlutoDate(day)) return plutoBarycenter(day, out).divideScalar(KM_PER_UNIT);
-  return orbitAt(entry, day, out);
+  return satellitePosition(entry, day, out);
 }
 
 export function pairCenter(day: number) {

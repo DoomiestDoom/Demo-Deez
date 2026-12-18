@@ -11,13 +11,22 @@ export type SoundPatch = 'crystal' | 'harp' | 'synth' | 'pulsar';
 
 export type CameraPreset = 'angled' | 'top' | 'ecliptic';
 
-export type CatalogGroup = 'main' | 'kuiper' | 4 | 5 | 6 | 7 | 8;
+export type MoonPlanet = 3 | 4 | 5 | 6 | 7 | 8;
+export type CatalogGroup = 'main' | 'kuiper' | MoonPlanet;
+export interface CenterStats {
+  offsetKm: number;
+  moonOffsetKm?: number;
+  separationKm?: number;
+  magnification: number;
+  periodDays: number;
+}
 export interface CatalogFocus {
   group: CatalogGroup;
   name?: string;
   wide?: boolean;
   closeUp?: boolean;
   system?: boolean;
+  center?: boolean;
   satellite?: string;
 }
 
@@ -44,6 +53,7 @@ export interface EngineStats {
     closeUp: boolean;
     reference: boolean;
     focus: CatalogFocus | null;
+    center?: CenterStats;
     bodies: { id: number; name: string; index: number }[];
   };
   preset: ScenePresetId;

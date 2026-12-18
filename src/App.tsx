@@ -141,7 +141,9 @@ export default function App() {
   const [hide, setHide] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState(false);
-  const browsing = menu !== null && !(menu === 'catalog' && stats?.solarView?.focus?.name);
+  const browsing =
+    menu !== null &&
+    !(menu === 'catalog' && (stats?.solarView?.focus?.name || stats?.solarView?.focus?.center));
   const idle = useIdleControls(!stats || error || hide || browsing);
   const timer = useRef(0);
   const event = useRef(0);
@@ -175,7 +177,8 @@ export default function App() {
           }
         },
         sync,
-        () => setMenu('catalog'),
+        (visible = true) =>
+          setMenu((previous) => (visible ? 'catalog' : previous === 'catalog' ? null : previous)),
       );
     } catch (e) {
       console.error(e);
@@ -611,7 +614,11 @@ export default function App() {
             close={close}
             hosts={stats.solarView.bodies.map((b) => b.index)}
             days={days}
-            lunar={() => simulation.lunarView()}
+            center={stats.solarView.center}
+            speed={settings.paused ? 0 : settings.timeScale}
+            playCenter={(rate) =>
+              change({ timeScale: rate, paused: !settings.paused && settings.timeScale === rate })
+            }
             playing={!settings.paused && settings.timeScale === 0.1}
             play={() => change({ timeScale: 0.1, paused: !settings.paused && settings.timeScale === 0.1 })}
           />
@@ -733,7 +740,7 @@ export default function App() {
             engine={simulation}
             close={() => simulation.clearSelection()}
             catalog={(group) => {
-              simulation.showCatalog({ group });
+              simulation.showCatalog({ group, ...(group === 3 ? { center: true } : {}) });
               setMenu('catalog');
             }}
           />

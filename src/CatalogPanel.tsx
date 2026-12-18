@@ -1,12 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Focus, Orbit, Search } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Crosshair, Focus, Orbit, Search } from 'lucide-react';
+import { CenterPanel } from './CenterPanel';
+import { hasMajorOrbit } from './engine/majorMoons';
 import { Panel } from './controls';
 import { confirmed, CompanionLinks, searchKey, searchMoon, SystemPanel, TnoIndex } from './TnoPanel';
 import { systemFor, catalogPosition } from './engine/tnoSystems';
 import { catalogEntries, catalogTitle } from './engine/catalog';
 import { KM_PER_UNIT } from './engine/solar';
 import { AU_KM, SOLAR_DATA } from './engine/solarData';
-import type { CatalogFocus, CatalogGroup } from './types';
+import type { CatalogFocus, CatalogGroup, CenterStats } from './types';
 import './catalog.css';
 
 interface CatalogProps {
@@ -15,7 +17,9 @@ interface CatalogProps {
   close: () => void;
   hosts: number[];
   days: number;
-  lunar?: () => void;
+  center?: CenterStats;
+  speed: number;
+  playCenter: (rate: number) => void;
   play: () => void;
   playing: boolean;
 }
@@ -33,7 +37,7 @@ function period(days: number) {
   return number.format(days) + ' d';
 }
 
-function CatalogIndex({ hosts, lunar, select, close, browse }: CatalogProps & { browse: () => void }) {
+function CatalogIndex({ hosts, select, browse }: CatalogProps & { browse: () => void }) {
   function row(group: CatalogGroup) {
     const moons = typeof group === 'number';
     const total = catalogEntries(group).length;
@@ -68,16 +72,10 @@ function CatalogIndex({ hosts, lunar, select, close, browse }: CatalogProps & { 
           </button>
         </div>
       )}
-      {lunar && hosts.includes(3) && hosts.includes(9) && (
-        <button
-          className="choice"
-          onClick={() => {
-            lunar();
-            close();
-          }}
-        >
+      {hosts.includes(3) && hosts.includes(9) && (
+        <button className="choice" onClick={() => select({ group: 3, center: true })}>
           <i className="catalog-orb orb-3" aria-hidden="true" />
-          Earth
+          Earth &amp; Moon
           <span className="catalog-stat">1 moon</span>
           <ChevronRight />
         </button>
@@ -123,6 +121,29 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
         <button ref={back} className="catalog-back" onClick={() => select({ group, wide })}>
           <ArrowLeft /> {title}
         </button>
+        {moons && (
+          <>
+            <button
+              className="secondary center-link"
+              onClick={() =>
+                select({
+                  group,
+                  center: true,
+                  closeUp: true,
+                  ...(entry.massFraction ? { name: entry.name } : {}),
+                })
+              }
+            >
+              <Crosshair />
+              {entry.massFraction ? 'Shared center of mass' : 'System center of mass'}
+            </button>
+            {!entry.massFraction && (
+              <p className="note">
+                No reliable mass is listed for this moon. Its individual balance point is unknown.
+              </p>
+            )}
+          </>
+        )}
         {system && <CompanionLinks system={system} select={select} />}
         <dl>
           <div>
@@ -168,9 +189,11 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
         <p className="note">
           {entry.name === 'Pluto'
             ? 'JPL DE440 system position for 1850–2149. The ellipse shows the 2026 orbit. New Horizons mosaic with illustrative color and polar fill.'
-            : entry.source === 'Estimated orbit'
-              ? 'This orbit uses estimated elements. The position is approximate.'
-              : 'Orbit estimated from ' + entry.source + ' using fixed Keplerian elements.'}
+            : entry.moonId && hasMajorOrbit(entry.moonId)
+              ? 'Position from a JPL satellite ephemeris fit for 1850–2149. Elements describe the 2026 orbit.'
+              : entry.source === 'Estimated orbit'
+                ? 'This orbit uses estimated elements. The position is approximate.'
+                : 'Orbit estimated from ' + entry.source + ' using fixed Keplerian elements.'}
           {entry.name !== 'Pluto' && entry.radiusKm && ' Surface detail is illustrative.'}
         </p>
       </>
@@ -194,6 +217,14 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
           </button>
         )}
       </div>
+      {moons && (
+        <button
+          className="secondary center-link"
+          onClick={() => select({ group, center: true, closeUp: true })}
+        >
+          <Crosshair /> Shared center of mass
+        </button>
+      )}
       {group === 'kuiper' && (
         <p className="note">Select a trans-Neptunian object (TNO) to see its orbit beyond Neptune.</p>
       )}
@@ -247,19 +278,32 @@ export function CatalogPanel(props: CatalogProps) {
   const [query, search] = useState('');
   const system = focus?.system ? systemFor(focus.name) : undefined;
   const title = focus
-    ? system
-      ? focus.closeUp
-        ? (focus.satellite ?? focus.name!)
-        : system.primary.id
-          ? 'Pluto system'
-          : focus.name + ' · ' + (focus.satellite ?? system.moons[0].name)
-      : focus.name || catalogTitle(focus.group)
+    ? focus.center && typeof focus.group === 'number'
+      ? focus.group === 3
+        ? 'Earth & Moon'
+        : SOLAR_DATA[focus.group].name + (focus.name ? ' & ' + focus.name : ' system')
+      : system
+        ? focus.closeUp
+          ? (focus.satellite ?? focus.name!)
+          : system.primary.id
+            ? 'Pluto system'
+            : focus.name + ' · ' + (focus.satellite ?? system.moons[0].name)
+        : focus.name || catalogTitle(focus.group)
     : browse
       ? 'TNO moons'
       : 'Moons & belts';
   return (
     <Panel side="catalog" title={title} close={close}>
-      {focus && system ? (
+      {focus?.center && typeof focus.group === 'number' && props.center ? (
+        <CenterPanel
+          group={focus.group}
+          focus={focus}
+          stats={props.center}
+          select={props.select}
+          speed={props.speed}
+          play={props.playCenter}
+        />
+      ) : focus && system ? (
         <SystemPanel
           {...props}
           focus={focus}

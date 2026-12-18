@@ -106,6 +106,11 @@ test(
     await activate('True sizes');
     await activate('View options');
     await activate('Earth & Moon');
+    await page.locator('.center-markers .pair-center').waitFor();
+    await page.locator('.catalog [data-offset="planet"]').filter({ hasText: '4,386.7 km' }).waitFor();
+    await activate('Planet motion');
+    await page.locator('.planet-center').waitFor();
+    await activate('Orbits');
     await activate('Inspect Moon');
     await page.getByText('361,026 km', { exact: true }).waitFor();
     await activate('Focus camera');
@@ -152,6 +157,13 @@ test(
     await button('Play').waitFor();
     await activate('Moons & belts');
     await page.locator('.catalog .choice').filter({ hasText: 'Jupiter' }).press('Enter');
+    await activate('Shared center of mass');
+    await page.getByRole('heading', { name: 'Jupiter system', exact: true }).waitFor();
+    await page.getByText('9 of 115', { exact: true }).waitFor();
+    await page.locator('.catalog .choice').filter({ hasText: 'Jupiter & Europa' }).press('Enter');
+    await page.getByRole('heading', { name: 'Jupiter & Europa', exact: true }).waitFor();
+    await activate('Whole system');
+    await activate('Jupiter moons');
     await page.getByRole('searchbox').fill('euro');
     await page.locator('.catalog .choice').filter({ hasText: 'Europa' }).press('Enter');
     await activate('Focus camera');

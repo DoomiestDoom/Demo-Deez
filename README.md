@@ -68,6 +68,15 @@ stay visible while you browse, search or edit settings.
   designation. **All moons** zooms out to include the distant satellites.
   **Focus camera** shows a close-up when a radius is available. The layer
   switches in **View options** control markers for the moons and belts.
+- Open **Moons & belts → Earth & Moon** and switch to **Planet motion**.
+  Choose **Play orbit** to see Earth’s center move around the turquoise
+  marker. **Orbits** frames the full lunar orbit. **View options → Earth
+  & Moon** opens the same view.
+- For Mars through Neptune, choose the planet in **Moons & belts** and
+  open **Shared center of mass**. Select an individual pair to follow only
+  those two bodies, then **Whole system** to include all known mass
+  contributions. The gold marker and trace have a labeled magnification
+  when the physical displacement is too small to see.
 - Choose **Moons & belts → Pluto & Charon**. The turquoise circle marks their
   shared center of mass. **Play orbit** runs about 9.6 simulated hours per second,
   so a revolution takes about 16 seconds. **All 5 moons** also shows Styx, Nix,
@@ -177,17 +186,50 @@ including Ceres and Pluto use [Horizons elements](scripts/update-belts.mjs).
 The remaining entries come from [JPL's Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html).
 The catalog is a sample to keep the offline app small. Marker sizes are illustrative.
 
-Except for the Pluto system, the [catalog orbits](src/engine/catalog.ts)
-use fixed Keplerian elements relative to their moving hosts. They do not participate in collisions or
-exert additional forces. Their positions can drift away from observations,
-especially far from 2026 or for strongly perturbed moons. The planetary
-date checks above do not measure the accuracy of those orbits.
+Orbita uses [JPL ephemeris fits](docs/major-moons.md) for 37 moons of
+Mars through Neptune, as well as a separate model for Pluto. The remaining
+[catalog orbits](src/engine/catalog.ts) use fixed Keplerian elements.
+Their positions can drift, especially far from 2026 or for strongly
+perturbed moons. Catalog entries do not participate in collisions or add
+forces to the integrator. The planetary date checks above apply only to
+the ten integrated bodies.
 
 The data is included in the repository. To refresh it, run
 `python3 scripts/moons.py`, `node scripts/update-belts.mjs`,
 `node scripts/update-belts.mjs --distant`, and
 `python3 scripts/planet-epochs.py /path/to/de440s.bsp` with the original
 [NAIF kernel](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp).
+
+### Planetary centers of mass
+
+The [center calculation](src/engine/barycenters.ts) uses live masses and
+positions for Earth and its Moon. For Mars through Neptune, the integrator
+tracks each system's center of mass. Orbita offsets the rendered planet
+from that point using the sum of each planet-relative moon vector weighted
+by its share of the system mass. The system mass already includes the
+moons. For a pair, the denominator uses just the planet and selected moon.
+Switching the camera leaves the bodies in the same physical positions.
+
+[JPL satellite models](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/)
+supply gravitational parameters for 2 moons of Mars, 9 of Jupiter, 16 of
+Saturn, 6 of Uranus and 7 of Neptune. These include model estimates such
+as Puck’s. The 415 other catalog moons have no individual mass assigned
+and remain visible. Mercury and Venus have no moons.
+
+In **Planet motion**, the gold dot tracks the planet center and the
+turquoise marker tracks the chosen barycenter. The Earth view uses true
+scale. For the other planets only the gold displacement is magnified.
+The planet itself, the moons and the numerical distances retain their
+physical scales. A pair’s orbital guide uses the instantaneous two-body
+ellipse. In a multi-moon system the line traces recent motion as the
+clock advances. Date jumps clear that trail.
+
+[Reference tests](tests/barycenters.test.mjs) compare modeled offsets with
+[JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) on January 1 and
+December 18, 2026 TDB. The six January offsets and five December offsets
+all agree to within 20 meters. Differences reflect the included moons,
+their fitted masses and orbital approximations. These sample checks give
+no error bound for other dates.
 
 ### Pluto, Charon and other trans-Neptunian companions
 

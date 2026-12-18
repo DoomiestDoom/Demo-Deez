@@ -261,10 +261,14 @@ function parseSnapshot(value: unknown): Snapshot {
     if (item.system !== undefined)
       check(flag(item.system) && item.group === 'kuiper' && item.name !== undefined);
     if (item.satellite !== undefined) check(item.system === true);
+    if (item.center !== undefined) check(flag(item.center) && typeof item.group === 'number');
+    if (item.group === 3) check(item.center === true && item.name === undefined);
+    if (item.center) check(!item.system && !(item.wide && item.name !== undefined));
     catalog = {
       ...(item.system ? { system: true } : {}),
+      ...(item.center ? { center: true } : {}),
       ...(item.satellite !== undefined ? { satellite: label(item.satellite, 80) } : {}),
-      group: choice(item.group, ['main', 'kuiper', 4, 5, 6, 7, 8]),
+      group: choice(item.group, ['main', 'kuiper', 3, 4, 5, 6, 7, 8]),
       name: item.name === undefined ? undefined : label(item.name, 80),
       wide: item.wide === undefined ? undefined : flag(item.wide),
       closeUp: item.closeUp === undefined ? undefined : flag(item.closeUp),

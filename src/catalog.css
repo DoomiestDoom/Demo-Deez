@@ -292,3 +292,56 @@
 .diameters i + i {
   background: radial-gradient(circle at 32% 24%, #f1f5f9, #afc3d9 42%, #495869 76%, #1f2631 91%);
 }
+
+.catalog .center-link {
+  color: #8be9dc;
+  background: #77e0cf0c;
+  border-color: #77e0cf30;
+  margin: 4px 0 9px;
+}
+.center-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 8px;
+}
+.center-legend .center-key {
+  margin: 0;
+}
+.planet-key {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--amber);
+  font-size: 12px;
+}
+.planet-key i,
+.system-markers i.planet-center {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #281a0b;
+  border-radius: 50%;
+  background: #ffc277;
+  box-shadow:
+    0 0 0 1px #facb84,
+    0 0 7px #312312b0;
+}
+.center-markers i.pair-center {
+  border-width: 2px;
+  width: 14px;
+  height: 14px;
+  box-shadow:
+    0 0 0 1px #0e353b,
+    0 0 8px #072627;
+}
+.center-markers i.distant {
+  width: 18px;
+  height: 18px;
+  border-width: 1px;
+  background: transparent;
+}
+.center-markers i.distant::after {
+  width: 2px;
+  height: 2px;
+}

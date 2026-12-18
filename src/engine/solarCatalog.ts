@@ -6,10 +6,13 @@ import type { CatalogFocus, CatalogGroup, EngineSettings } from '../types';
 import { KM_PER_UNIT, UNITS_PER_AU, DAYS_PER_UNIT } from './solar';
 import { catalogPosition, systemFor } from './tnoSystems';
 import { plutoPosition } from './pluto';
-import { TnoView, systemTarget } from './tnoView';
+import { CenterView } from './centerView';
+import { moonState, planetaryCenter, type PlanetCenter } from './barycenters';
+import { writeOrbitGuide } from './orbitGuide';
+import { TnoView, systemTarget, systemFraming } from './tnoView';
 import { solarFrame } from './solarRotation';
 
-const moonSpan = [0, 0, 0, 0, 26000, 2050000, 1600000, 640000, 430000];
+const moonSpan = [0, 0, 0, 410000, 26000, 2050000, 1600000, 640000, 430000];
 const aliases = { main: 3.6, kuiper: 55 };
 export const hostIndex = (group: CatalogGroup) => (typeof group === 'number' ? group : 0);
 
@@ -99,6 +102,11 @@ export class SolarCatalog {
   private paths = new Map<CatalogEntry, ReturnType<typeof ellipse>>();
   private buttons = new Map<CatalogEntry, HTMLButtonElement>();
   private local?: TnoView;
+  private measurement?: CenterView;
+  private frame?: PlanetCenter;
+  get centerStats() {
+    return this.frame?.stats;
+  }
   private art?: ReturnType<typeof createBodyArt>;
   private current: CatalogEntry | null = null;
   private group?: CatalogGroup;
@@ -116,6 +124,31 @@ export class SolarCatalog {
     const { group } = focus;
     const host = hostOf(group, bodies);
     if (!host) return null;
+    if (focus.center && typeof group === 'number') {
+      const frame = planetaryCenter(focus, bodies, days);
+      if (!frame) return null;
+      this.frame = frame;
+      const { center, pole, pair } = frame;
+      const sun = bodies.find((b) => b.solarIndex === 0);
+      const light = sun ? sun.pos.clone().sub(center).normalize() : new THREE.Vector3(0, 0, 1);
+      const view = pole.clone();
+      if (view.dot(light) < 0) view.negate();
+      view.addScaledVector(light, focus.closeUp ? 0.98 : 0.48).normalize();
+      const span = pair
+        ? pair.axisKm * (1 + pair.eccentricity) + (pair.radiusKm ?? 0)
+        : focus.wide && group !== 3
+          ? Math.max(...catalogEntries(group).map((m) => m.axisKm * (1 + m.eccentricity)))
+          : moonSpan[group];
+      const range = focus.closeUp
+        ? host.radius * (group === 3 ? 7.65 : group === 6 ? 9.7 : 6.7)
+        : (span * 5.2) / KM_PER_UNIT;
+      return {
+        look: center,
+        offset: view.multiplyScalar(range * systemFraming(aspect)),
+        min: host.radius * 1.35 + frame.offset.length(),
+      };
+    }
+    if (group === 3) return null;
     if (focus.system) {
       const system = group === 'kuiper' && systemFor(focus.name);
       return system ? systemTarget(system, focus, host.pos, days, aspect) : null;
@@ -210,7 +243,14 @@ export class SolarCatalog {
     }
   }
 
+  private clearMeasurement() {
+    this.frame = undefined;
+    this.measurement?.dispose();
+    this.measurement = undefined;
+  }
+
   hide() {
+    this.clearMeasurement();
     this.root.visible = false;
     if (this.group !== undefined || this.local) this.clearDetails();
   }
@@ -228,6 +268,24 @@ export class SolarCatalog {
       height = this.labels.clientHeight;
     const labels: { x: number; y: number }[] = [];
     camera.updateMatrixWorld();
+    // Hiding markers must not move a planet to the center of its system.
+    // The integrated pos and the gravitational forces remain untouched.
+    for (const b of bodies) {
+      const i = b.solarIndex;
+      if (i === 4 || i === 5 || i === 6 || i === 7 || i === 8)
+        b.group.position.copy(b.pos).add(centerOffset(i, days));
+    }
+    if (focus?.center && this.frame) {
+      if (!this.measurement) this.measurement = new CenterView(this.root, this.labels);
+      this.measurement.update(this.frame, focus, days, camera, settings, width, height);
+      if (focus.group === 3) {
+        for (const b of bodies)
+          if (b.solarIndex === 3 || b.solarIndex === 9) {
+            b.displayRadius = b.radius;
+            b.group.scale.setScalar(b.radius / b.initialRadius);
+          }
+      }
+    } else if (this.measurement || this.frame) this.clearMeasurement();
     if (focus?.system) {
       const system = systemFor(focus.name);
       const sun = hostOf('kuiper', bodies);
@@ -250,7 +308,12 @@ export class SolarCatalog {
       const distance = host ? camera.position.distanceTo(host.pos) : Infinity;
       const layerOn = moon ? settings.showMoons : group === 'main' ? settings.mainBelt : settings.kuiperBelt;
       let layer = this.layers.get(group);
-      if (!host || !layerOn || (!selected && (moon ? distance > 45 : range < 8))) {
+      if (
+        !host ||
+        !layerOn ||
+        (focus?.center && !selected) ||
+        (!selected && (moon ? distance > 45 : range < 8))
+      ) {
         if (layer) layer.points.visible = false;
         continue;
       }
@@ -260,9 +323,8 @@ export class SolarCatalog {
         this.root.add(layer.points);
       }
       const { points, list } = layer;
-      const origin = host.pos.clone().add(centerOffset(group, days));
+      const origin = moon ? host.group.position : host.pos;
       if (moon) {
-        host.group.position.copy(origin);
         // Do not let an enlarged disk obscure close-in satellites.
         if (selected || range < 3) {
           host.displayRadius = host.radius;
@@ -270,7 +332,7 @@ export class SolarCatalog {
         }
       }
       points.position.copy(origin);
-      points.visible = !focus?.closeUp && (!moon || distance > host.radius * 2);
+      points.visible = !focus?.closeUp && (!moon || distance > host.radius * 2) && !this.frame?.pair;
       points.material.uniforms.pixel.value = Math.min(devicePixelRatio, 2);
       points.material.uniforms.intensity.value = selected
         ? 0.86
@@ -308,13 +370,14 @@ export class SolarCatalog {
         if (item.name === 'Pluto') obj.position.addScaledVector(plutoPosition(999, days), 1 / KM_PER_UNIT);
         // Approximate synchronous orientation for large regular satellites.
         if (moon && item.periodDays < 40) {
-          const pole = item.p.clone().cross(item.q).normalize();
+          const state = moonState(group, item, days);
+          const pole = state ? state.r.cross(state.v).normalize() : item.p.clone().cross(item.q).normalize();
           const inward = origin.clone().sub(obj.position).normalize();
           obj.setRotationFromMatrix(new THREE.Matrix4().makeBasis(pole.clone().cross(inward), pole, inward));
         }
         const d = camera.position.distanceTo(obj.position);
         obj.scale.setScalar(
-          settings.trueSize || focus?.closeUp
+          settings.trueSize || focus?.closeUp || focus?.center
             ? 1
             : Math.max(1, Math.min(item.axisKm * 0.035, d * KM_PER_UNIT * 0.009) / item.radiusKm!),
         );
@@ -340,8 +403,23 @@ export class SolarCatalog {
       for (const [entry, button] of this.buttons) {
         const line = this.paths.get(entry);
         if (line) {
-          line.position.copy(origin);
+          const pair = this.frame?.pair === entry ? this.frame : undefined;
+          line.position.copy(pair?.center ?? origin);
           line.visible = settings.showOrbits && !focus?.closeUp;
+          if (line.visible && moon) {
+            const state = moonState(group, entry, days);
+            line.scale.setScalar(1 - (pair?.fraction ?? 0));
+            if (state) {
+              line.visible = writeOrbitGuide(
+                state.r,
+                state.v,
+                state.mu,
+                line.geometry.getAttribute('position') as THREE.BufferAttribute,
+                1 / KM_PER_UNIT,
+              );
+              line.frustumCulled = false;
+            }
+          }
         }
         button.hidden = true;
         if (!settings.showLabels || focus?.closeUp || (overview && entry.name !== 'Pluto')) continue;
@@ -375,6 +453,7 @@ export class SolarCatalog {
   }
 
   dispose() {
+    this.clearMeasurement();
     this.clearDetails();
     this.labels.remove();
     for (const { points } of this.layers.values()) {

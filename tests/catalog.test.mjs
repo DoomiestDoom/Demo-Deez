@@ -3,7 +3,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import companions from '../src/engine/tnoSatellites.json' with { type: 'json' };
 import { DISTANT_TNOS, MAIN_BELT, KUIPER_BELT, SATELLITE_HOSTS } from '../src/engine/beltData.ts';
-import { catalogEntries, centerOffset, groups, orbitAt } from '../src/engine/catalog.ts';
+import { catalogEntries, centerOffset, groups, orbitAt, satellitePosition } from '../src/engine/catalog.ts';
 import { MOON_DATA } from '../src/engine/moonData.ts';
 import { KM_PER_UNIT, UNITS_PER_AU } from '../src/engine/solar.ts';
 import { SOLAR_DATA } from '../src/engine/solarData.ts';
@@ -45,7 +45,7 @@ test('every moon starts at its catalog position and moves in the supplied direct
       const dt = row.periodDays * 1e-7;
       const tangent = orbitAt(row, dt).sub(orbitAt(row, -dt));
       assert.ok(tangent.angleTo(ecliptic(m.velocity)) < 1e-6, m.name);
-      barycenter.addScaledVector(expected, m.gm / SOLAR_DATA[planet].gm);
+      barycenter.addScaledVector(satellitePosition(row, 0), m.gm / SOLAR_DATA[planet].gm);
     }
     assert.ok(barycenter.length() * KM_PER_UNIT < 1e-6, SOLAR_DATA[planet].name);
   }

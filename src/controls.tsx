@@ -241,6 +241,17 @@ export function ViewOptions({
                 </button>
               )}
           </div>
+          {solarView.bodies.some((b) => b.index === 0) && (
+            <button
+              className="secondary solar-link"
+              onClick={() => {
+                engine.showCatalog({ group: 0, center: true });
+                openCatalog();
+              }}
+            >
+              <Orbit /> Solar barycenter
+            </button>
+          )}
         </>
       )}
       <Toggle label="Body names" value={s.showLabels} toggle={() => change({ showLabels: !s.showLabels })} />
@@ -618,7 +629,14 @@ export function Inspector({
         ))}
       </dl>
       {b.solar?.index === 0 && (
-        <p className="note">Sunspots and activity are illustrative. The Sun uses a single mean spin rate.</p>
+        <>
+          <p className="note">
+            Sunspots and activity are illustrative. The Sun uses a single mean spin rate.
+          </p>
+          <button className="secondary" onClick={() => catalog(0)}>
+            <Orbit /> Solar barycenter
+          </button>
+        </>
       )}
       {b.solar?.index !== undefined && [2, 3, 5, 6, 7, 8].includes(b.solar.index) && (
         <p className="note">Clouds are illustrative and independent of the selected date.</p>

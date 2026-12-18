@@ -211,6 +211,8 @@ test('dated catalog views retain the camera target, filtered layers and speed', 
   });
   assert.deepEqual(await readSharedSnapshot(link(moon)), moon);
   for (const catalog of [
+    { group: 0, center: true },
+    { group: 0, center: true, sunYears: 60 },
     { group: 3, center: true, closeUp: true },
     { group: 6, center: true, wide: true },
     { group: 5, center: true, name: 'Ganymede' },
@@ -219,6 +221,10 @@ test('dated catalog views retain the camera target, filtered layers and speed', 
     assert.deepEqual(await readSharedSnapshot(link(centered)), centered);
   }
   for (const changes of [
+    { catalog: { group: 0 } },
+    { catalog: { group: 0, center: true, name: 'Mars' } },
+    { catalog: { group: 0, center: true, sunYears: 600 } },
+    { catalog: { group: 3, center: true, sunYears: 10 } },
     { catalog: { group: 3 } },
     { catalog: { group: 3, center: true, name: 'Charon' } },
     { catalog: { group: 'kuiper', center: true } },

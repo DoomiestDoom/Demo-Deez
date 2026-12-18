@@ -92,7 +92,7 @@ function fromState(m: MoonData): CatalogEntry {
   };
 }
 
-export const groups: CatalogGroup[] = ['main', 'kuiper', 4, 5, 6, 7, 8];
+export const groups = ['main', 'kuiper', 4, 5, 6, 7, 8] as const;
 const lists = new Map<CatalogGroup, CatalogEntry[]>();
 export function catalogEntries(group: CatalogGroup): readonly CatalogEntry[] {
   let list = lists.get(group);

@@ -7,6 +7,8 @@ import { KM_PER_UNIT, UNITS_PER_AU, DAYS_PER_UNIT } from './solar';
 import { catalogPosition, systemFor } from './tnoSystems';
 import { plutoPosition } from './pluto';
 import { CenterView } from './centerView';
+import { solarCenter, type SolarCenter } from './solarCenter';
+import { SunView } from './sunView';
 import { moonState, planetaryCenter, type PlanetCenter } from './barycenters';
 import { writeOrbitGuide } from './orbitGuide';
 import { TnoView, systemTarget, systemFraming } from './tnoView';
@@ -104,6 +106,11 @@ export class SolarCatalog {
   private local?: TnoView;
   private measurement?: CenterView;
   private frame?: PlanetCenter;
+  private solarFrame?: SolarCenter;
+  private sunView?: SunView;
+  get sunStats() {
+    return this.solarFrame?.stats;
+  }
   get centerStats() {
     return this.frame?.stats;
   }
@@ -120,10 +127,23 @@ export class SolarCatalog {
     this.open = open;
   }
 
-  target(focus: CatalogFocus, bodies: CelestialBody[], days: number, aspect: number) {
+  target(focus: CatalogFocus, bodies: CelestialBody[], days: number, aspect: number, reference: boolean) {
     const { group } = focus;
     const host = hostOf(group, bodies);
     if (!host) return null;
+    if (group === 0) {
+      const frame = solarCenter(bodies, reference);
+      if (!frame) return null;
+      this.solarFrame = frame;
+      // Look down the ecliptic pole. The Sun reaches 2.1 radii from the SSB
+      // in DE440s. Keep room for the whole disk and allow larger edited orbits.
+      const span = Math.max(3.1 * host.radius, frame.offset.length() + host.radius);
+      return {
+        look: frame.center,
+        offset: new THREE.Vector3(0, 1, 0.08).setLength(span * 4.45 * systemFraming(aspect)),
+        min: host.radius * 1.35 + frame.offset.length(),
+      };
+    }
     if (focus.center && typeof group === 'number') {
       const frame = planetaryCenter(focus, bodies, days);
       if (!frame) return null;
@@ -249,8 +269,15 @@ export class SolarCatalog {
     this.measurement = undefined;
   }
 
+  private clearSun() {
+    this.solarFrame = undefined;
+    this.sunView?.dispose();
+    this.sunView = undefined;
+  }
+
   hide() {
     this.clearMeasurement();
+    this.clearSun();
     this.root.visible = false;
     if (this.group !== undefined || this.local) this.clearDetails();
   }
@@ -275,6 +302,11 @@ export class SolarCatalog {
       if (i === 4 || i === 5 || i === 6 || i === 7 || i === 8)
         b.group.position.copy(b.pos).add(centerOffset(i, days));
     }
+    if (focus?.group === 0 && this.solarFrame) {
+      if (this.frame) this.clearMeasurement();
+      if (!this.sunView) this.sunView = new SunView(this.labels);
+      this.sunView.update(this.solarFrame, days, focus.sunYears ?? 30, camera, settings, width, height);
+    } else if (this.sunView || this.solarFrame) this.clearSun();
     if (focus?.center && this.frame) {
       if (!this.measurement) this.measurement = new CenterView(this.root, this.labels);
       this.measurement.update(this.frame, focus, days, camera, settings, width, height);
@@ -454,6 +486,7 @@ export class SolarCatalog {
 
   dispose() {
     this.clearMeasurement();
+    this.clearSun();
     this.clearDetails();
     this.labels.remove();
     for (const { points } of this.layers.values()) {

@@ -1336,6 +1336,23 @@ summary {
   width: 14px;
   height: 14px;
 }
+.solar-scale .solar-center svg {
+  display: none;
+}
+@media (max-width: 425px) {
+  .solar-scale .solar-center span {
+    display: none;
+  }
+  .solar-scale .solar-center svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+  }
+  .solar-scale .solar-center {
+    min-width: 32px;
+    color: var(--amber);
+  }
+}
 .solar-scale .separator {
   margin: 0 3px;
 }
@@ -1399,7 +1416,7 @@ summary {
 .playback .speed {
   white-space: nowrap;
 }
-@media (max-width: 1190px) {
+@media (max-width: 1280px) {
   .solar-scale {
     top: calc(var(--top) + 48px);
   }

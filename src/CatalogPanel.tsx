@@ -1,14 +1,16 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Crosshair, Focus, Orbit, Search } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Crosshair, Focus, Orbit, Pause, Play, Search } from 'lucide-react';
 import { CenterPanel } from './CenterPanel';
 import { hasMajorOrbit } from './engine/majorMoons';
 import { Panel } from './controls';
 import { confirmed, CompanionLinks, searchKey, searchMoon, SystemPanel, TnoIndex } from './TnoPanel';
 import { systemFor, catalogPosition } from './engine/tnoSystems';
 import { catalogEntries, catalogTitle } from './engine/catalog';
-import { KM_PER_UNIT } from './engine/solar';
+import { DAYS_PER_UNIT, KM_PER_UNIT, solarDate } from './engine/solar';
+import { MAX_DAY, ONE_YEAR } from './engine/calendar';
+import { nextCrossing } from './engine/solarCenter';
 import { AU_KM, SOLAR_DATA } from './engine/solarData';
-import type { CatalogFocus, CatalogGroup, CenterStats } from './types';
+import type { CatalogFocus, CatalogGroup, CenterStats, SunStats } from './types';
 import './catalog.css';
 
 interface CatalogProps {
@@ -18,6 +20,10 @@ interface CatalogProps {
   hosts: number[];
   days: number;
   center?: CenterStats;
+  sun?: SunStats;
+  jump: (day: number) => void;
+  showOrbits: boolean;
+  enableOrbits: () => void;
   speed: number;
   playCenter: (rate: number) => void;
   play: () => void;
@@ -57,6 +63,12 @@ function CatalogIndex({ hosts, select, browse }: CatalogProps & { browse: () => 
     <>
       {hosts.includes(0) && (
         <div className="catalog-belts">
+          <button className="choice" onClick={() => select({ group: 0, center: true })}>
+            <i className="catalog-orb orb-sun" aria-hidden="true" />
+            Solar barycenter
+            <span className="catalog-stat">Sun’s motion</span>
+            <ChevronRight />
+          </button>
           {belts.map(row)}
           <button className="choice" onClick={() => select({ group: 'kuiper', name: 'Pluto', system: true })}>
             <i className="catalog-orb orb-pluto" aria-hidden="true" />
@@ -272,6 +284,104 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
   );
 }
 
+function SunPanel({
+  sun,
+  focus,
+  days,
+  speed,
+  playCenter,
+  select,
+  jump,
+  showOrbits,
+  enableOrbits,
+}: CatalogProps & { sun: SunStats }) {
+  const { offsetKm, radiusKm, speedMps, reference } = sun;
+  const gap = offsetKm - radiusKm;
+  const rate = reference ? ONE_YEAR : 5;
+  const crossing = reference ? nextCrossing(days) : undefined;
+  const atEnd = reference && days >= MAX_DAY - 1e-9;
+  return (
+    <div className="sun-panel">
+      <button className="catalog-back" onClick={() => select(null)}>
+        <ArrowLeft /> Moons &amp; belts
+      </button>
+      <div className="center-legend">
+        <span className="center-key">
+          <i />
+          Barycenter
+        </span>
+        <span className="planet-key">
+          <i />
+          Sun’s center
+        </span>
+      </div>
+      <dl>
+        <div>
+          <dt>Sun to barycenter</dt>
+          <dd data-offset="sun">{count.format(Math.round(offsetKm))} km</dd>
+        </div>
+        <div>
+          <dt>Sun’s speed</dt>
+          <dd>{speedMps.toFixed(3)} m/s</dd>
+        </div>
+        <div>
+          <dt>Barycenter</dt>
+          <dd>{Math.abs(gap) < 0.5 ? 'At the surface' : gap < 0 ? 'Inside the Sun' : 'Outside the Sun'}</dd>
+        </div>
+      </dl>
+      <button className="primary" disabled={atEnd} onClick={() => playCenter(rate)}>
+        {atEnd ? (
+          'End of calendar'
+        ) : speed === rate ? (
+          <>
+            <Pause /> Pause motion
+          </>
+        ) : (
+          <>
+            <Play /> Play motion · {reference ? '1 yr/s' : '20 d/s'}
+          </>
+        )}
+      </button>
+      {crossing !== undefined && (
+        <button className="choice crossing" onClick={() => jump(crossing)}>
+          Next crossing <span className="catalog-stat">{solarDate(crossing / DAYS_PER_UNIT)}</span>
+          <ChevronRight />
+        </button>
+      )}
+      {!showOrbits ? (
+        <button className="secondary" onClick={enableOrbits}>
+          <Orbit /> Show Sun’s path
+        </button>
+      ) : (
+        reference && (
+          <>
+            <div className="sun-key">
+              <span>Past path</span>
+              <span>Future path</span>
+            </div>
+            <div className="system-views" role="group" aria-label="Sun’s path length">
+              {([10, 30, 60] as const).map((years) => (
+                <button
+                  key={years}
+                  aria-pressed={(focus?.sunYears ?? 30) === years}
+                  onClick={() => select({ group: 0, center: true, sunYears: years })}
+                >
+                  {years} years
+                </button>
+              ))}
+            </div>
+          </>
+        )
+      )}
+      <p className="note">
+        {reference
+          ? 'JPL DE440s · True scale. The Solar System’s center of mass is fixed in this view. A crossing marks when it passes through the Sun’s surface.'
+          : 'Edited system · The center and speed use the masses and velocities of all simulated bodies. The path traces motion since you opened this view.'}
+      </p>
+    </div>
+  );
+}
+
 export function CatalogPanel(props: CatalogProps) {
   const { focus, close } = props;
   const [browse, setBrowse] = useState(false);
@@ -279,9 +389,11 @@ export function CatalogPanel(props: CatalogProps) {
   const system = focus?.system ? systemFor(focus.name) : undefined;
   const title = focus
     ? focus.center && typeof focus.group === 'number'
-      ? focus.group === 3
-        ? 'Earth & Moon'
-        : SOLAR_DATA[focus.group].name + (focus.name ? ' & ' + focus.name : ' system')
+      ? focus.group === 0
+        ? 'Solar barycenter'
+        : focus.group === 3
+          ? 'Earth & Moon'
+          : SOLAR_DATA[focus.group].name + (focus.name ? ' & ' + focus.name : ' system')
       : system
         ? focus.closeUp
           ? (focus.satellite ?? focus.name!)
@@ -294,7 +406,9 @@ export function CatalogPanel(props: CatalogProps) {
       : 'Moons & belts';
   return (
     <Panel side="catalog" title={title} close={close}>
-      {focus?.center && typeof focus.group === 'number' && props.center ? (
+      {focus?.group === 0 && props.sun ? (
+        <SunPanel {...props} sun={props.sun} />
+      ) : focus?.center && typeof focus.group === 'number' && focus.group !== 0 && props.center ? (
         <CenterPanel
           group={focus.group}
           focus={focus}

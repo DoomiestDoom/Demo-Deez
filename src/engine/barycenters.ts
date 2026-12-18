@@ -74,7 +74,7 @@ export function planetaryCenter(
   day: number,
 ): PlanetCenter | null {
   const { group, name } = focus;
-  if (typeof group !== 'number') return null;
+  if (typeof group !== 'number' || group === 0) return null;
   const planet = bodies.find((b) => b.solarIndex === group);
   if (!planet) return null;
   if (group === 3) {

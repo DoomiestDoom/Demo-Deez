@@ -31,6 +31,7 @@ import {
 import { BASE_G, DAYS_PER_UNIT, solarRadius } from './solar';
 import { systemFraming, systemViewport } from './tnoView';
 import { SolarCatalog } from './solarCatalog';
+import { alignSolarFrame, massCenter } from './solarCenter';
 import { PlanetCalendar, MIN_DAY, MAX_DAY, REAL_TIME, todayTDB } from './calendar';
 import { solarFrame } from './solarRotation';
 import epochFile from './planetEpochs.bin?url&inline';
@@ -548,6 +549,7 @@ export class OrbitalEngine {
         this.bodies,
         this.simTime * DAYS_PER_UNIT,
         this.camera.aspect,
+        this.reference,
       );
       if (target) {
         this.catalogFocus = state.catalog;
@@ -618,15 +620,28 @@ export class OrbitalEngine {
 
   public showCatalog(focus: CatalogFocus | null) {
     if (!focus) return this.solarRegion(false);
+    if (focus.group === 0 && this.catalogFocus?.group === 0) {
+      // Reopening the panel preserves both the saved interval and the camera.
+      if (focus.sunYears !== undefined) this.catalogFocus = focus;
+      return;
+    }
     this.clearSelection();
-    const target = this.catalog.target(focus, this.bodies, this.simTime * DAYS_PER_UNIT, this.camera.aspect);
+    const target = this.catalog.target(
+      focus,
+      this.bodies,
+      this.simTime * DAYS_PER_UNIT,
+      this.camera.aspect,
+      this.reference,
+    );
     if (!target) return;
     const changes =
       focus.group === 'main'
         ? { mainBelt: true }
         : focus.group === 'kuiper'
           ? { kuiperBelt: true, ...(focus.system ? { showMoons: true } : {}) }
-          : { showMoons: true };
+          : focus.group === 0
+            ? {}
+            : { showMoons: true };
     this.updateSettings(changes);
     this.onSettingsSync?.(changes);
     this.catalogFocus = focus;
@@ -642,7 +657,7 @@ export class OrbitalEngine {
         ? patch.mainBelt === false
         : this.catalogFocus.group === 'kuiper'
           ? patch.kuiperBelt === false || (this.catalogFocus.system && patch.showMoons === false)
-          : patch.showMoons === false)
+          : this.catalogFocus.group !== 0 && patch.showMoons === false)
     )
       this.clearSelection();
     this.settings = { ...this.settings, ...patch };
@@ -974,15 +989,7 @@ export class OrbitalEngine {
   }
 
   private computeBarycenter(): THREE.Vector3 {
-    if (this.bodies.length === 0) return new THREE.Vector3();
-    let totalMass = 0;
-    const sum = new THREE.Vector3();
-    for (const b of this.bodies) {
-      sum.addScaledVector(b.pos, b.mass);
-      totalMass += b.mass;
-    }
-    if (totalMass <= 0) return new THREE.Vector3();
-    return sum.divideScalar(totalMass);
+    return this.reference ? new THREE.Vector3() : massCenter(this.bodies);
   }
 
   // ==================== PRESET SCENARIOS ====================
@@ -1969,6 +1976,7 @@ export class OrbitalEngine {
       this.simTime += simDt;
       this.updateMission();
     }
+    if (this.reference) alignSolarFrame(this.bodies, this.simTime * DAYS_PER_UNIT);
     this.updateTrailsAndMeshes(simDt);
     updateBodyArt(this.bodies, this.simTime);
     this.updateSpacetimeGrid();
@@ -2015,6 +2023,7 @@ export class OrbitalEngine {
         this.bodies,
         this.simTime * DAYS_PER_UNIT,
         this.camera.aspect,
+        this.reference,
       );
       if (target) {
         const delta = target.look.clone().sub(this.lastTrackedPos);
@@ -2094,9 +2103,10 @@ export class OrbitalEngine {
       else this.camera.updateProjectionMatrix();
       for (const b of this.bodies) {
         if (b.solarIndex === undefined) continue;
-        b.displayRadius = this.settings.trueSize
-          ? b.radius
-          : solarRadius(b.solarIndex, b.radius, this.camera.position.distanceTo(b.pos));
+        b.displayRadius =
+          this.settings.trueSize || this.catalogFocus?.group === 0
+            ? b.radius
+            : solarRadius(b.solarIndex, b.radius, this.camera.position.distanceTo(b.pos));
         b.group.scale.setScalar(b.displayRadius / b.initialRadius);
         b.trailLine.visible = this.settings.showTrails && range > 2 && !localView;
       }
@@ -2115,7 +2125,11 @@ export class OrbitalEngine {
     this.overlay.update(
       this.bodies,
       this.camera,
-      localView ? { ...this.settings, showOrbits: false } : this.settings,
+      this.catalogFocus?.group === 0
+        ? { ...this.settings, showOrbits: false, showLabels: false }
+        : localView
+          ? { ...this.settings, showOrbits: false }
+          : this.settings,
       this.selectedBodyId,
       BASE_G * this.settings.gravityG,
     );
@@ -2133,6 +2147,7 @@ export class OrbitalEngine {
                 reference: this.reference,
                 focus: this.catalogFocus,
                 center: this.catalog.centerStats,
+                sun: this.catalog.sunStats,
                 inner: this.controls.getDistance() < framing('solar', this.camera.aspect).length() * 0.25,
                 closeUp: this.controls.getDistance() < 5,
                 bodies: this.bodies

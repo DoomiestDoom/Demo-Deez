@@ -393,7 +393,28 @@ export default function App() {
             >
               Inner planets
             </button>
-            <button aria-pressed={!!stats.solarView.focus} onClick={() => toggle('catalog')}>
+            {stats.solarView.bodies.some((body) => body.index === 0) && (
+              <button
+                className="solar-center"
+                aria-label="Solar barycenter"
+                title="Solar barycenter"
+                aria-pressed={stats.solarView.focus?.group === 0}
+                onClick={() => {
+                  simulation?.showCatalog({ group: 0, center: true });
+                  setMenu('catalog');
+                }}
+              >
+                <Orbit />
+                <span>Barycenter</span>
+              </button>
+            )}
+            <button
+              aria-pressed={!!stats.solarView.focus && stats.solarView.focus.group !== 0}
+              onClick={() => {
+                if (stats.solarView?.focus?.group === 0) simulation?.solarRegion(false);
+                toggle('catalog');
+              }}
+            >
               Moons &amp; belts
             </button>
             <span className="separator" />
@@ -615,6 +636,10 @@ export default function App() {
             hosts={stats.solarView.bodies.map((b) => b.index)}
             days={days}
             center={stats.solarView.center}
+            sun={stats.solarView.sun}
+            jump={(day) => simulation.goToDay(day)}
+            showOrbits={settings.showOrbits}
+            enableOrbits={() => change({ showOrbits: true })}
             speed={settings.paused ? 0 : settings.timeScale}
             playCenter={(rate) =>
               change({ timeScale: rate, paused: !settings.paused && settings.timeScale === rate })
@@ -740,7 +765,7 @@ export default function App() {
             engine={simulation}
             close={() => simulation.clearSelection()}
             catalog={(group) => {
-              simulation.showCatalog({ group, ...(group === 3 ? { center: true } : {}) });
+              simulation.showCatalog({ group, ...(group === 0 || group === 3 ? { center: true } : {}) });
               setMenu('catalog');
             }}
           />

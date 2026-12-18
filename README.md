@@ -58,6 +58,14 @@ stay visible while you browse, search or edit settings.
 
 - **Full system** frames Neptune's orbit. Choose **Inner planets** to see
   Mercury through Mars. Both views use a single distance scale.
+- Choose **Barycenter**, the orbit icon between **Inner planets** and
+  **Moons & belts** on narrow screens. **View options → Solar barycenter**
+  opens the same view. **Play motion** advances one year per second.
+  The turquoise ring marks the Solar System's center of mass and the gold
+  dot follows the Sun's center. Choose 10, 30 or 60 years of motion.
+  The solid gold line shows the past and the dashed blue line shows the
+  future. **Next crossing** pauses when the barycenter crosses the Sun's
+  surface. Drag to rotate the view or use the calendar to explore another date.
 - **Enlarged** makes distant bodies visible without changing their positions,
   gravitational pull or collision radii. Click it for **True sizes**. At this
   scale, even Earth can be smaller than a pixel.
@@ -199,6 +207,29 @@ The data is included in the repository. To refresh it, run
 `node scripts/update-belts.mjs --distant`, and
 `python3 scripts/planet-epochs.py /path/to/de440s.bsp` with the original
 [NAIF kernel](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp).
+
+### The Sun's motion
+
+In the unedited Solar System, the origin is JPL's Solar System barycenter.
+Orbita evaluates the [Sun's DE440s position and velocity](docs/sun-ephemeris.md)
+directly from 1850 through 2149. The ten simulated bodies alone omit part
+of the mass in JPL's model. To keep the Sun aligned with the ephemeris,
+the [engine](src/engine/solarCenter.ts) applies the same position and
+velocity correction to all ten bodies. Their relative states stay intact.
+
+The view uses the Sun's true radius. Distance and speed use all three
+spatial components, even when looking edge-on. The path connects samples
+about a month apart, with labels at January 1 TDB. Near the ends of the
+calendar the displayed interval shifts to stay within the available data.
+For surface crossings the app solves for the instant when the distance
+equals the nominal solar radius of 695,700 km. For example, the barycenter
+enters the Sun on March 8, 2027 and exits on February 9, 2033 in this model.
+
+After an edit, Orbita uses the live mass-weighted position and velocity
+of the simulated bodies. The path records recent motion relative to that
+moving center. Playback in this view advances 20 days per second. The
+reference forecast and surface crossing controls return when you restore
+the unedited system.
 
 ### Planetary centers of mass
 

@@ -345,3 +345,100 @@
   width: 2px;
   height: 2px;
 }
+
+.catalog .orb-sun {
+  --lit: #fff2a7;
+  --shade: #f57918;
+  box-shadow:
+    0 0 10px #ff9e415e,
+    inset -3px -4px 5px #dc460438;
+}
+.solar-link {
+  width: 100%;
+  margin: 0 0 10px;
+}
+.sun-panel .center-legend,
+.sun-key {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 20px;
+}
+.sun-panel .center-legend {
+  margin-top: 6px;
+}
+.sun-panel .crossing {
+  width: 100%;
+  padding-left: 0;
+  color: var(--amber);
+}
+.sun-key {
+  font-size: 12px;
+  margin: 16px 0 10px;
+  color: #ffcc86;
+}
+.sun-key span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.sun-key span::before {
+  content: '';
+  width: 22px;
+  border-top: 2px solid currentColor;
+}
+.sun-key span + span {
+  color: #a7d6ff;
+}
+.sun-key span + span::before {
+  border-top-style: dashed;
+}
+.sun-track {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.sun-markers i.near-sun {
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  box-shadow:
+    0 0 0 1px #0e353b,
+    inset 0 0 0 1px #0e353b;
+}
+.sun-track path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.65;
+}
+.sun-past {
+  stroke: #ffcc86;
+}
+.sun-future {
+  stroke: #a7d6ff;
+  stroke-dasharray: 5 5;
+}
+.sun-track path.outline {
+  stroke: #121925bb;
+  stroke-width: 3.5;
+}
+.sun-year {
+  font: 500 12px var(--mono);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: #080e19e6;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  fill: #edf6ff;
+}
+@media (max-width: 565px) {
+  .sun-year {
+    font-size: 10px;
+  }
+  .sun-panel dl {
+    margin: 8px 0;
+  }
+}

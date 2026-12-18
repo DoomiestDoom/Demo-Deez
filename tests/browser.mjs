@@ -156,6 +156,13 @@ test(
     await page.getByText('20 Jul 1969', { exact: true }).waitFor();
     await button('Play').waitFor();
     await activate('Moons & belts');
+    await page.locator('.catalog .choice').filter({ hasText: 'Solar barycenter' }).press('Enter');
+    await page.getByRole('heading', { name: 'Solar barycenter', exact: true }).waitFor();
+    await page.locator('.center-markers .pair-center').waitFor();
+    await page.locator('.center-markers .sun-center').waitFor();
+    // Horizons geometric Sun (10) relative to 500@0 at 1969-07-20 00:00 TDB.
+    assert.equal(await page.locator('.catalog [data-offset="sun"]').textContent(), '686,449 km');
+    await page.locator('.catalog-back').press('Enter');
     await page.locator('.catalog .choice').filter({ hasText: 'Jupiter' }).press('Enter');
     await activate('Shared center of mass');
     await page.getByRole('heading', { name: 'Jupiter system', exact: true }).waitFor();

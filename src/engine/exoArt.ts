@@ -10,6 +10,7 @@ import {
 } from 'three';
 import { createNoiseVolume, noiseGLSL } from './celestialTextures.ts';
 import type { Host, Planet } from './exoplanets.ts';
+import type { Component } from './multipleTypes.ts';
 
 export type StarLight = { position: Vector3; luminosity: number };
 export type ExoArt = {
@@ -388,7 +389,17 @@ const stars = [
   [30000, 0xd2f5ff, 0x4379cb, 0x4199ff],
 ];
 
-export function makeStar(host: Host) {
+export function componentStyle(star: Component) {
+  return { ...star, spectral: star.spectral ?? (star.mass < 0.6 ? 'M' : star.mass < 0.9 ? 'K' : null) };
+}
+
+export function stellarLuminosity(star: Component) {
+  return star.radius && star.temperature
+    ? star.radius ** 2 * (star.temperature / 5772) ** 4
+    : star.mass ** 3.5;
+}
+
+export function makeStar(host: Pick<Host, 'name' | 'spectral' | 'temperature' | 'radius'>) {
   const spectral = host.spectral?.trim().charAt(0).toUpperCase() ?? '';
   const anchor = [30000, 13000, 8600, 6800, 5600, 4500, 3100]['OBAFGKM'.indexOf(spectral)];
   const t = host.temperature ?? (spectral && anchor ? anchor : 6200);

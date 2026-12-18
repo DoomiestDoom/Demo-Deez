@@ -1,0 +1,16 @@
+.screensaver-options {
+  margin: 14px 0 6px;
+  padding: 12px 0 4px;
+  border-block: 1px solid var(--rule);
+}
+.screensaver-options .row h3 {
+  margin: 0;
+}
+.screensaver-options .primary {
+  margin: 0;
+  padding: 9px 12px;
+  width: auto;
+}
+.screensaver-options .segments button {
+  text-transform: none;
+}

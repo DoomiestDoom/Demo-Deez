@@ -1,0 +1,228 @@
+import type { BodyClass } from '../types';
+import { Group, MathUtils, Matrix4, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
+import { createBodyArt, disposeBodyArt, solarSpin, updateBodyArt } from './bodyArt';
+import { componentStyle, makePlanet, makeStar, type ExoArt, type StarLight } from './exoArt';
+import { Sky } from './sky';
+import { skyDirection } from './skyCoordinates';
+import { DAYS_PER_UNIT, KM_PER_UNIT } from './solar';
+import { SOLAR_DATA } from './solarData';
+import { systemFor } from './tnoSystems';
+import { flyby } from './tourCamera';
+import { getTourCatalog, type TourDestination } from './tourCatalog';
+import { composeSystem } from './tourSystem';
+import { TourQueue } from './tourQueue';
+
+export interface TourOverlay {
+  caption: (d: TourDestination) => void;
+  frame: (fade: number, opacity: number, tag?: Vector3) => void;
+}
+
+export function createTourQueue() {
+  let storage: Storage | null = null;
+  try {
+    storage = localStorage;
+  } catch {
+    /* Use in-memory progress for this page. */
+  }
+  return new TourQueue(getTourCatalog(), storage);
+}
+
+function solarModel(title: string, index: number | undefined, belt: boolean, km?: number) {
+  const bodyClass: BodyClass =
+    index === 0 ? 'star' : index === undefined || index === 9 ? 'moon' : index >= 5 ? 'giant' : 'planet';
+  // The geometry generator uses the physical size to decide when to roughen
+  // a small world's silhouette. Normalize only after creating the mesh.
+  const r = index === undefined ? (km || 50) / KM_PER_UNIT : 1;
+  const art = createBodyArt(bodyClass, r, 0, {
+    name: title,
+    solarIndex: index,
+    catalog: index === undefined ? (belt ? 'belt' : 'moon') : undefined,
+    hasRings: index === 6,
+    flyby: true,
+  });
+  art.group.scale.setScalar(1 / r);
+  return { ...art, bodyClass, pos: art.group.position, mass: 1 };
+}
+
+function parentView({ parentIndex, parentName, title, radiusKm, axisKm, kind }: TourDestination) {
+  if (kind !== 'moon' || !radiusKm || !axisKm) return;
+  // Both distances in the Pluto system refer to its shared center of mass.
+  const pluto = title === 'Charon' && parentName === 'Pluto' ? systemFor('Pluto')!.primary : undefined;
+  const primary = parentIndex !== undefined ? SOLAR_DATA[parentIndex] : pluto;
+  if (!primary?.radiusKm) return;
+  const separation = axisKm + (pluto?.axisKm ?? 0);
+  const angularScale = primary.radiusKm / separation;
+  if (angularScale < 0.002 || separation / radiusKm > 30000) return;
+  return {
+    name: primary.name,
+    radiusKm: primary.radiusKm,
+    distance: separation / radiusKm,
+    radius: primary.radiusKm / radiusKm,
+    rise: radiusKm > 140 && angularScale < 0.14 ? MathUtils.clamp(0.28 / angularScale, 4, 40) : undefined,
+  };
+}
+
+function shot(scene: Scene, target: TourDestination, seed: number, path: number) {
+  const { solarIndex, kind, title, component, host, star, planet, parentIndex, radiusKm } = target;
+  const { transit, companions, sunrise } = composeSystem(target, seed, path);
+  const primary = parentView(target);
+  const type =
+    kind === 'star'
+      ? 'star'
+      : solarIndex === 6
+        ? 'rings'
+        : (kind === 'moon' || kind === 'belt') && (!radiusKm || radiusKm < 300)
+          ? 'rock'
+          : 'world';
+  const flight = flyby(seed, path, type, transit, sunrise ?? primary?.rise);
+  const extras: ExoArt[] = [];
+  const solar: ReturnType<typeof solarModel>[] = [];
+  const lights: StarLight[] = [];
+  const lamp = {
+    group: new Group(),
+    pos: flight.light.clone().multiplyScalar(1e7),
+    mass: 1,
+    bodyClass: 'star' as const,
+  };
+  const add = (art: ExoArt) => {
+    extras.push(art);
+    scene.add(art.group);
+    return art.group;
+  };
+  if (planet) add(makePlanet(planet));
+  else if (component || host || star) {
+    add(
+      makeStar(
+        component
+          ? componentStyle(component)
+          : (host ?? {
+              name: title,
+              spectral: star!.spectral,
+              temperature: null,
+              radius: null,
+            }),
+      ),
+    );
+  } else {
+    const body = solarModel(title, solarIndex, kind === 'belt', radiusKm);
+    solar.push(body);
+    scene.add(body.group);
+    if (type === 'rings') lamp.pos.applyQuaternion(body.group.quaternion);
+    if (primary) {
+      const parent = solarModel(primary.name, parentIndex, true, primary.radiusKm);
+      parent.group.scale.multiplyScalar(primary.radius);
+      if (primary.rise) {
+        parent.pos.z = primary.distance;
+        lamp.pos.set(seed % 2 ? -1 : 1, 0.45, -0.52).setLength(1e7);
+      } else {
+        const eye = new PerspectiveCamera();
+        flight.sample(eye, 1.6, 0.6);
+        parent.pos
+          .copy(eye.position)
+          .normalize()
+          .negate()
+          .add(new Vector3(-0.39, 0.12, 0).applyQuaternion(eye.quaternion))
+          .setLength(primary.distance);
+      }
+      solar.push(parent);
+      scene.add(parent.group);
+    }
+  }
+  for (const companion of companions) {
+    const node = add('planet' in companion ? makePlanet(companion.planet) : makeStar(companion.star));
+    node.position.copy(companion.position);
+    node.scale.setScalar(companion.radius);
+    if ('star' in companion) lights.push({ position: node.position, luminosity: companion.luminosity });
+  }
+
+  const lit = [lamp, ...solar];
+  const illumination = transit ? new Vector3(0, 0, -1) : flight.light;
+  return {
+    duration: flight.duration,
+    // Vary the field along the Galactic plane, keeping the selected drift
+    // mode. The panorama is a backdrop as seen from our Solar System.
+    backdrop: new Matrix4()
+      .makeRotationAxis(skyDirection(266.41679758, -29.00785482), ((seed % 360) * Math.PI) / 180)
+      .multiply(
+        new Matrix4().makeRotationAxis(skyDirection(192.85948, 27.12825), (seed / 2 ** 32) * 2 * Math.PI),
+      ),
+    frame(camera: PerspectiveCamera, aspect: number, seconds: number) {
+      const tag = flight.sample(camera, aspect, seconds / flight.duration);
+      if (type === 'rings') {
+        // Work in the tilted ring plane. The reference point has already
+        // been projected by the equivalent camera in local coordinates.
+        const q = solar[0].group.quaternion;
+        camera.position.applyQuaternion(q);
+        camera.quaternion.premultiply(q);
+        camera.updateMatrixWorld();
+      }
+      if (solar.length) {
+        const days = seconds / 86400;
+        if (solarIndex !== undefined)
+          solar[0].coreMesh.rotation.y = (seed / 2 ** 32) * 2 * Math.PI + solarSpin(solarIndex) * days;
+        updateBodyArt(lit, days / DAYS_PER_UNIT);
+      }
+      for (const art of extras) art.update(seconds, illumination, lights);
+      return tag;
+    },
+    dispose() {
+      for (const body of solar) {
+        body.group.removeFromParent();
+        disposeBodyArt(body.group);
+      }
+      for (const art of extras) art.dispose();
+    },
+  };
+}
+
+export class TourScene {
+  private scene = new Scene();
+  private camera = new PerspectiveCamera();
+  private sky = new Sky(this.scene);
+  private shot?: ReturnType<typeof shot>;
+  private elapsed = 0;
+  private last = 0;
+  private resetTime = () => {
+    this.last = 0;
+  };
+
+  constructor(
+    private queue: TourQueue,
+    private overlay: TourOverlay,
+  ) {
+    document.addEventListener('visibilitychange', this.resetTime);
+  }
+
+  render(renderer: WebGLRenderer, now: number) {
+    if (document.hidden) return;
+    if (this.last) this.elapsed += Math.max(0, now - this.last) / 1000;
+    this.last = now;
+    if (!this.shot || this.elapsed >= this.shot.duration) {
+      const { index, seed, path } = this.queue.next();
+      const target = getTourCatalog()[index];
+      // Keep shared GPU textures alive across the cut, then release the
+      // previous objects before rendering the new frame.
+      const next = shot(this.scene, target, seed, path);
+      this.shot?.dispose();
+      this.shot = next;
+      this.elapsed = 0;
+      this.overlay.caption(target);
+    }
+    const { width, height } = renderer.domElement;
+    const tag = this.shot.frame(this.camera, Math.max(0.1, width / Math.max(1, height)), this.elapsed);
+    this.sky.update(this.camera, false, this.shot.backdrop);
+    renderer.render(this.scene, this.camera);
+    const remaining = this.shot.duration - this.elapsed;
+    this.overlay.frame(
+      1 - MathUtils.smoothstep(Math.min(this.elapsed, remaining), 0, 0.68),
+      MathUtils.smoothstep(this.elapsed, 0.58, 1.4) * MathUtils.smoothstep(remaining, 2.15, 3.2),
+      tag,
+    );
+  }
+
+  dispose() {
+    document.removeEventListener('visibilitychange', this.resetTime);
+    this.shot?.dispose();
+    this.sky.dispose();
+  }
+}

@@ -1,0 +1,150 @@
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+
+const preference = 'orbita.screensaver';
+export const delays = [0, 1, 5, 15] as const;
+type Preferences = { delay: (typeof delays)[number]; details: boolean };
+
+function readPreferences(): Preferences {
+  const delay = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 5;
+  try {
+    const saved = JSON.parse(localStorage.getItem(preference) ?? 'null');
+    return {
+      delay: delays.includes(saved?.delay) ? saved.delay : delay,
+      details: saved?.details !== false,
+    };
+  } catch {
+    return { delay, details: true };
+  }
+}
+
+/** Independent of the short timeout that hides the HUD. */
+export function useScreensaver(blocked: boolean) {
+  const [active, setActive] = useState(false);
+  const [settings, setSettings] = useState(readPreferences);
+  const update = (patch: Partial<Preferences>) => {
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    try {
+      localStorage.setItem(preference, JSON.stringify(next));
+    } catch {
+      /* Private browsing and the standalone file can deny storage. */
+    }
+  };
+  // A gesture can span a menu closing or a tap dismissing the tour.
+  const gesture = useRef({
+    pointers: new Set<number>(),
+    wakeTap: false,
+    wakeWheel: -Infinity,
+    wakeKey: '',
+    mouse: null as { x: number; y: number } | null,
+  });
+  const returnTo = useRef<HTMLElement | null>(null);
+  const start = useCallback(() => {
+    if (gesture.current.pointers.size) return;
+    const el = document.activeElement;
+    returnTo.current = el instanceof HTMLElement && el !== document.body ? el : null;
+    setActive(true);
+  }, []);
+  const stop = useCallback(() => setActive(false), []);
+
+  useLayoutEffect(() => {
+    if (!active && returnTo.current) {
+      const target = returnTo.current;
+      returnTo.current = null;
+      if (document.activeElement === document.body) {
+        const fallback = document.querySelector<HTMLElement>('button[aria-label="View options"]');
+        (target.isConnected ? target : fallback)?.focus({ preventScroll: true });
+      }
+    }
+
+    const state = gesture.current;
+    let timer: number;
+    const schedule = () => {
+      clearTimeout(timer);
+      if (blocked || active || !settings.delay || document.hidden || state.pointers.size) return;
+      timer = window.setTimeout(() => {
+        if (
+          document.hidden ||
+          document.activeElement?.matches(':focus-visible, input, select, textarea, [contenteditable]')
+        )
+          return;
+        start();
+      }, settings.delay * 60_000);
+    };
+    const reset = () => {
+      state.pointers.clear();
+      state.wakeTap = false;
+      state.wakeKey = '';
+      schedule();
+    };
+
+    // Consume the whole waking gesture, including any synthetic click,
+    // repeated keystrokes and momentum from a trackpad scroll.
+    const consume = (event: Event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!active || (event instanceof KeyboardEvent && event.repeat)) return;
+      if (event.type !== 'keydown') returnTo.current = null;
+      stop();
+    };
+    const pointer = (event: PointerEvent) => {
+      if (event.type === 'pointerdown') {
+        if (!state.pointers.size) state.wakeTap = active;
+        state.pointers.add(event.pointerId);
+      } else {
+        state.pointers.delete(event.pointerId);
+      }
+      if (active || state.wakeTap) consume(event);
+      if (event.type === 'pointercancel' && !state.pointers.size) state.wakeTap = false;
+      schedule();
+    };
+    const move = (event: PointerEvent) => {
+      // Ignore jitter and touch hover. A tap must wake on pointerdown.
+      if (event.pointerType !== 'mouse') return;
+      const { x, y } = event;
+      if (active && state.mouse && Math.hypot(x - state.mouse.x, y - state.mouse.y) < 5) return;
+      state.mouse = { x, y };
+      if (active) consume(event);
+      schedule();
+    };
+    const click = (event: MouseEvent) => {
+      if (active || (state.wakeTap && (event.detail > 0 || event.type === 'contextmenu'))) consume(event);
+      state.wakeTap = false;
+      schedule();
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'F11') return;
+      if (!event.repeat) state.wakeKey = active ? event.key : '';
+      if (active || (event.repeat && event.key === state.wakeKey)) consume(event);
+      schedule();
+    };
+    const wheel = (event: WheelEvent) => {
+      if (active || event.timeStamp - state.wakeWheel < 180) {
+        state.wakeWheel = event.timeStamp;
+        consume(event);
+      }
+      schedule();
+    };
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    window.addEventListener('pointerdown', pointer, options);
+    window.addEventListener('pointerup', pointer, options);
+    window.addEventListener('pointercancel', pointer, options);
+    window.addEventListener('pointermove', move, options);
+    window.addEventListener('click', click, options);
+    window.addEventListener('contextmenu', click, options);
+    window.addEventListener('keydown', key, options);
+    window.addEventListener('wheel', wheel, { ...options, passive: false });
+    window.addEventListener('focusin', schedule, options);
+    window.addEventListener('focusout', schedule, options);
+    window.addEventListener('blur', reset, { signal: controller.signal });
+    document.addEventListener('visibilitychange', reset, options);
+    schedule();
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [active, blocked, settings.delay, start, stop]);
+
+  return { ...settings, update, active, start, stop };
+}

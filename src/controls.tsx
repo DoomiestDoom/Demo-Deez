@@ -177,6 +177,7 @@ function Slider({
 }
 
 export function ViewOptions({
+  screensaver,
   settings: s,
   change,
   engine,
@@ -188,6 +189,7 @@ export function ViewOptions({
   solarView,
 }: Options &
   Pick<ActionProps, 'engine' | 'close'> & {
+    screensaver: ReactNode;
     solarView?: EngineStats['solarView'];
     openCatalog: () => void;
     openGalaxy: () => void;
@@ -219,6 +221,7 @@ export function ViewOptions({
             ? 'Stars follow the camera’s true direction.'
             : 'Only the simulation is visible.'}
       </p>
+      {screensaver}
       {solarView && (
         <>
           {solarView.reference ? (
@@ -755,6 +758,7 @@ export function Help() {
         ['Center', 'C'],
         ['Grid, trails, vectors', 'G  T  V'],
         ['Body names', 'L'],
+        ['Start screensaver', 'F'],
         ['Hide interface', 'H'],
         ['Comets, rogue star', 'E  Q'],
         ['Explore / close', 'Esc'],

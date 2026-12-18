@@ -555,11 +555,21 @@ type Props = {
   days: number;
   close: () => void;
   idle: boolean;
+  touring: boolean;
   back: () => void;
   keepVisible: (value: boolean) => void;
 };
 type Panel = 'search' | 'date' | 'info' | null;
-export function ExoExplorer({ first, engine, days: initialDays, back, close, idle, keepVisible }: Props) {
+export function ExoExplorer({
+  first,
+  engine,
+  days: initialDays,
+  back,
+  close,
+  idle,
+  touring,
+  keepVisible,
+}: Props) {
   const [[to, from], route] = useState<[Destination, Destination?]>([first]);
   const system = useMemo(() => assembleVisit(to.host), [to]);
   const { host: h, hierarchy: model } = system;
@@ -590,7 +600,7 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
   const visit = useRef<ExoScene | null>(null);
   // Preview a fitted ellipse without overwriting the visit date.
   useEffect(() => {
-    if (!playing || !previewing) return;
+    if (touring || !playing || !previewing) return;
     let last = performance.now();
     let id = 0;
     const step = (now: number) => {
@@ -601,7 +611,7 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
     };
     id = requestAnimationFrame(step);
     return () => cancelAnimationFrame(id);
-  }, [playing, previewing]);
+  }, [touring, playing, previewing]);
   useEffect(() => {
     if (preview === 1) play(false);
   }, [preview]);
@@ -767,7 +777,7 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
     play(!gravity);
   };
   return (
-    <div className="hud mw-ui exo-ui" inert={idle}>
+    <div className="hud mw-ui exo-ui" inert={idle || touring}>
       <div className="exo-top">
         <button onClick={close} aria-label="Back to Solar System">
           <ArrowLeft /> Solar System

@@ -124,15 +124,17 @@ export class Sky {
     scene.add(this.sphere, this.peaks);
   }
 
-  update(camera: THREE.PerspectiveCamera, astronomy = false) {
+  update(camera: THREE.PerspectiveCamera, astronomy = false, backdrop?: THREE.Matrix4) {
     const mode = astronomy ? 'Rotating' : this.mode;
     this.peaks.visible = mode !== 'Off';
     this.sphere.visible = this.peaks.visible && !!this.texture.image;
     if (!this.peaks.visible) return;
     const steady = mode === 'Steady';
-    this.peaks.geometry.setDrawRange(0, steady ? this.steadyCount : Infinity);
+    // Only the default steady crop can use the pre-culled point set.
+    this.peaks.geometry.setDrawRange(0, steady && !backdrop ? this.steadyCount : Infinity);
     this.sphere.material.uniforms.steady.value = steady;
     skyFrame(camera, steady, this.frame.value);
+    if (backdrop) this.frame.value.multiply(backdrop);
     const fov = camera.getEffectiveFOV();
     this.sphere.material.uniforms.blur.value = steady ? 0 : 1 - THREE.MathUtils.smoothstep(fov, 4, 12);
     this.peaks.material.uniforms.size.value =

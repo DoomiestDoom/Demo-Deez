@@ -3,7 +3,14 @@ import { type ExoGravity, placeGravityCenters } from './exoGravity';
 import { GravityTrails } from './gravityTrails';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { makePlanet, makeStar, type ExoArt, type StarLight } from './exoArt';
+import {
+  componentStyle,
+  stellarLuminosity,
+  makePlanet,
+  makeStar,
+  type ExoArt,
+  type StarLight,
+} from './exoArt';
 import { hostPosition, orbitPoint, orbitPosition, type ExoOrbit, type KeplerPath } from './exoDynamics';
 import { SYSTEM_EPOCH_JD, AU_PER_LY, TravelSky, type Destination } from './stellarTravel';
 import type { Planet } from './exoplanets';
@@ -159,20 +166,12 @@ export class ExoScene {
         const g = groups.get(star.name)!;
         add(
           star.name,
-          makeStar({
-            ...h,
-            ...star,
-            spectral: star.spectral ?? (star.mass < 0.6 ? 'M' : star.mass < 0.9 ? 'K' : null),
-          }),
+          makeStar(componentStyle(star)),
           star.radius ? star.radius * sunAU : null,
           undefined,
           g,
         );
-        const luminosity =
-          star.radius && star.temperature
-            ? star.radius ** 2 * (star.temperature / 5772) ** 4
-            : star.mass ** 3.5;
-        this.lights.push({ position: g.anchor, luminosity });
+        this.lights.push({ position: g.anchor, luminosity: stellarLuminosity(star) });
       }
       for (const { group, path, scale } of hierarchy.tracks) {
         const line = makePath(path, scale < 0 ? '#ffc574' : '#91d9ff', scale);
@@ -348,6 +347,14 @@ export class ExoScene {
     // A missing size in a close-up is an illustration. Never let a wide
     // companion's orbital scale determine the size of a planet.
     return b.radius ?? (typeof b.focus === 'string' ? sunAU : earthAU);
+  }
+
+  resume(now: number) {
+    if (!this.last) return;
+    const paused = now - this.last;
+    this.start += paused;
+    if (this.view) this.view.start += paused;
+    this.last = now;
   }
 
   render(renderer: THREE.WebGLRenderer, now: number) {

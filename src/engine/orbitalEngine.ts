@@ -15,6 +15,7 @@ import { populate, framing, pace, vertical } from './presets';
 import { captureSnapshot, RewindBuffer, type Snapshot } from './snapshots';
 import { Sky, OrbitOverlay, type SkyMode } from './sky';
 import { ExoScene, type VisitOptions } from './exoScene';
+import { createTourQueue, TourScene, type TourOverlay } from './tourScene';
 import { FlightView } from './flightView';
 import type { FlightOptions } from './flightPaths';
 import { SoundEngine } from './sound';
@@ -162,6 +163,8 @@ export class OrbitalEngine {
   private sky: Sky;
   private flight?: FlightView;
   private visit?: ExoScene;
+  private tour?: TourScene;
+  private tourQueue?: ReturnType<typeof createTourQueue>;
   private overlay: OrbitOverlay;
   private catalog: SolarCatalog;
   private catalogFocus: CatalogFocus | null = null;
@@ -728,6 +731,23 @@ export class OrbitalEngine {
   }
   set skyMode(mode: SkyMode) {
     this.sky.mode = mode;
+  }
+
+  public startTour(overlay: TourOverlay) {
+    this.tourQueue ??= createTourQueue();
+    this.tour = new TourScene(this.tourQueue, overlay);
+    this.controls.enabled = false;
+    this.flight?.suspend(true);
+  }
+
+  public endTour() {
+    if (!this.tour) return;
+    this.tour.dispose();
+    this.tour = undefined;
+    this.controls.enabled = !this.flight;
+    this.flight?.suspend(!!this.visit);
+    this.lastFrameTime = performance.now();
+    this.visit?.resume(this.lastFrameTime);
   }
 
   public startVisit(options: VisitOptions) {
@@ -2010,6 +2030,10 @@ export class OrbitalEngine {
     const elapsed = (now - this.lastFrameTime) / 1000;
     const rawDt = Math.min(0.05, Math.max(0.001, elapsed));
     this.lastFrameTime = now;
+    if (this.tour) {
+      this.tour.render(this.renderer, now);
+      return;
+    }
     if (this.visit) {
       this.visit.render(this.renderer, now);
       return;
@@ -2261,6 +2285,7 @@ export class OrbitalEngine {
   };
 
   public dispose() {
+    this.endTour();
     this.setFlight(null);
     cancelAnimationFrame(this.rafId);
     const el = this.renderer.domElement;

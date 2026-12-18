@@ -1,0 +1,149 @@
+.touring > :not(.canvas-host, .screensaver),
+.touring .canvas-host > :not(canvas) {
+  visibility: hidden;
+  pointer-events: none;
+  transition: none;
+}
+.screensaver,
+.tour-info,
+.tour-fade {
+  position: absolute;
+  inset: 0;
+}
+.screensaver {
+  --display: 'Space Grotesk Variable', system-ui, sans-serif;
+  z-index: 100;
+  overflow: hidden;
+  touch-action: none;
+  cursor: none;
+  background: radial-gradient(ellipse at 54% 42%, transparent 40%, rgba(0, 0, 5, 0.22) 100%);
+}
+.tour-fade {
+  background: #010207;
+}
+.tour-info {
+  opacity: 0;
+  background: radial-gradient(
+    ellipse 74% 54% at bottom left,
+    rgba(1, 4, 10, 0.94),
+    rgba(1, 4, 10, 0.64) 51%,
+    transparent
+  );
+}
+.tour-caption {
+  position: absolute;
+  bottom: max(8%, env(safe-area-inset-bottom));
+  left: max(5.3%, env(safe-area-inset-left));
+  width: min(66%, 85ch);
+  text-shadow: 0 2px 12px #000b;
+}
+.tour-category {
+  display: flex;
+  align-items: center;
+  gap: 0.72em;
+  font: 540 clamp(12px, 1.04vw, 22px) var(--display);
+  letter-spacing: 0.04em;
+  text-wrap: balance;
+}
+.tour-category svg {
+  width: 1.5em;
+  height: 1.5em;
+  flex: none;
+  stroke-width: 1.35;
+}
+.tour-caption h1 {
+  font: 480 clamp(40px, 4.4vw, 99px)/1.03 var(--display);
+  letter-spacing: -0.049em;
+  margin: 0.17em 0 0.21em;
+  color: #f7f8fc;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.tour-caption h1.tour-long {
+  font-size: clamp(28px, 3.1vw, 70px);
+}
+.tour-fact {
+  font-size: clamp(16px, 1.38vw, 35px);
+  max-width: 48em;
+  line-height: 1.47;
+  letter-spacing: 0.005em;
+  color: #e5ebf6;
+  font-weight: 465;
+  text-wrap: balance;
+}
+.tour-mark {
+  position: absolute;
+  color: white;
+  font: 500 clamp(13px, 1.11vw, 23px) var(--display);
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+  filter: drop-shadow(0 1px 3px #000);
+}
+.tour-mark i {
+  position: absolute;
+  left: -0.31em;
+  top: -0.31em;
+  width: 0.62em;
+  height: 0.62em;
+  background: #fff5e7;
+  box-shadow:
+    0 0 0 0.2em #ffffff38,
+    0 0 0.8em #fabc66;
+  border-radius: 50%;
+}
+.tour-mark span {
+  position: absolute;
+  left: 3.85em;
+  top: -10.95em;
+  transform: translateX(-40%);
+}
+.tour-mark:before {
+  position: absolute;
+  content: '';
+  width: 9em;
+  height: 1px;
+  left: -9em;
+  transform: rotate(114deg);
+  transform-origin: right center;
+  background: #ffebccda;
+}
+@media (max-aspect-ratio: 1.4), (max-height: 520px) {
+  .tour-mark {
+    display: none;
+  }
+}
+@media (max-aspect-ratio: 1.05) {
+  .tour-caption {
+    left: 7%;
+    bottom: max(8%, env(safe-area-inset-bottom));
+    width: 86%;
+  }
+  .tour-caption h1 {
+    font-size: clamp(36px, 8.5vw, 70px);
+  }
+  .tour-caption h1.tour-long {
+    font-size: clamp(21px, 6vw, 43px);
+  }
+  .tour-fact {
+    font-size: clamp(15px, 3.3vw, 23px);
+  }
+  .tour-info {
+    background: linear-gradient(transparent 42%, #02040abf 73%, #02040af0);
+  }
+  .tour-category {
+    font-size: clamp(11px, 2.73vw, 17px);
+    gap: 0.44em;
+    letter-spacing: 0.008em;
+  }
+}
+@media (max-height: 480px) {
+  .tour-caption h1 {
+    font-size: clamp(24px, 8.7vh, 40px);
+  }
+  .tour-fact {
+    font-size: clamp(12px, 3.6vh, 16px);
+  }
+  .tour-category {
+    font-size: 11px;
+  }
+}

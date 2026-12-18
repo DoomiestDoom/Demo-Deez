@@ -67,6 +67,7 @@ type Props = {
   change: (patch: Partial<EngineSettings>) => void;
   close: () => void;
   idle: boolean;
+  touring: boolean;
   keepVisible: (active: boolean) => void;
 };
 const tabs = { paths: 'Planet paths', orbit: 'Galactic orbit', sky: 'Our sky', nearby: 'Nearby' } as const;
@@ -216,7 +217,17 @@ function Details({ tab, close }: { tab: FlightOptions['tab']; close: () => void 
   );
 }
 
-export function MilkyWay({ initial, engine, days, settings, change, close, idle, keepVisible }: Props) {
+export function MilkyWay({
+  initial,
+  engine,
+  days,
+  settings,
+  change,
+  close,
+  idle,
+  touring,
+  keepVisible,
+}: Props) {
   const [options, set] = useState<FlightOptions>({
     ...flightDefaults,
     tab: initial === 'systems' ? 'sky' : initial,
@@ -281,7 +292,7 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
   }, [engine, options, pick]);
   useLayoutEffect(() => () => engine.setFlight(null), [engine]);
   useEffect(() => {
-    if (tab !== 'orbit' || !playing) return;
+    if (tab !== 'orbit' || touring || !playing) return;
     if (time >= GALACTIC_PERIOD_MYR) {
       setPlaying(false);
       return;
@@ -296,7 +307,7 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [tab, playing, time >= GALACTIC_PERIOD_MYR]);
+  }, [tab, touring, playing, time >= GALACTIC_PERIOD_MYR]);
   useEffect(() => {
     if (visit) return;
     const key = (e: KeyboardEvent) => {
@@ -340,6 +351,7 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
         days={days}
         close={close}
         idle={idle}
+        touring={touring}
         keepVisible={keepVisible}
         back={() => {
           setVisit(null);
@@ -361,7 +373,7 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
           labels={options.labels}
         />
       )}
-      <div className={'mw-ui hud mw-' + tab} inert={idle}>
+      <div className={'mw-ui hud mw-' + tab} inert={idle || touring}>
         <div className="mw-top">
           <button className="mw-back" onClick={close} aria-label="Back to Solar System">
             <ArrowLeft /> Solar System

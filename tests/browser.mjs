@@ -252,6 +252,25 @@ test(
     await page.evaluate(() => {
       window.testingIdle = true;
     });
+    // The tour uses the existing renderer even in the offline build. It
+    // must not edit the sandbox or pass the waking gesture to its tools.
+    const info = page.locator('.tour-caption');
+    await activate('View options');
+    assert.equal(await button('Screensaver off').getAttribute('aria-pressed'), 'true');
+    await activate('Start now');
+    await info.waitFor();
+    const first = await info.locator('h1').textContent();
+    assert.ok(first && (await info.locator('.tour-fact').textContent()).length > 12);
+    assert.equal(await page.locator('canvas').count(), 1);
+    assert.ok(await page.locator('.hud').isHidden());
+    await page.touchscreen.tap(265, 422);
+    await count(1);
+    await activate('Start screensaver');
+    await info.waitFor();
+    assert.notEqual(await info.locator('h1').textContent(), first);
+    await page.keyboard.press('Space');
+    await button('Play').waitFor();
+    await page.evaluate(() => document.activeElement?.blur());
     await wake.waitFor();
     await page.touchscreen.tap(play.x + play.width / 2, play.y + play.height / 2);
     await button('Play').waitFor();

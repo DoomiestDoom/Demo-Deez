@@ -223,7 +223,7 @@ const planetFragment = /* glsl */ `
   ${planetGLSL}
   varying vec3 vPosition, vNormal, vEye;
   uniform vec3 uLight, uAir, uAxis;
-  uniform bool uRings;
+  uniform bool uRings, uFlyby;
   void main() {
     vec3 p = normalize(vPosition);
     vec3 n = normalize(vNormal);
@@ -282,10 +282,10 @@ const planetFragment = /* glsl */ `
     }
     float rim = pow(1. - view, 2.5);
     float air = uSurface == 0 ? 1. : uSurface >= 10 && uSurface < 20 ? .33 : .56 * uContrast;
-    vec3 ambient = vec3(.23,.25,.32) * (.50 + .77 * view);
-    if (uSurface == 0) ambient += vec3(.08,.15,.28) * (1. - day);
+    vec3 ambient = (uFlyby ? vec3(.047,.054,.084) : vec3(.23,.25,.32)) * (.50 + .77 * view);
+    if (uSurface == 0) ambient += (uFlyby ? vec3(.015,.035,.076) : vec3(.08,.15,.28)) * (1. - day);
     vec3 color = albedo * (direct + ambient);
-    color += uAir * (.21 + .46 * day) * rim * (.51 + air);
+    color += uAir * (uFlyby ? .085 + .55 * day : .21 + .46 * day) * rim * (.51 + air);
     color += uAir * air * smoothstep(-.26,.02,incidence) * (1. - smoothstep(.02,.46,incidence)) * .19;
     color += vec3(.57,.75,1.) * water * pow(max(.0,dot(reflect(-uLight,n),v)),52.);
     // Roll off the brightest ice and clouds without clipping surface contrast.
@@ -485,6 +485,7 @@ function cometTail(radius: number) {
 }
 
 interface ArtOptions {
+  flyby?: boolean;
   catalog?: 'moon' | 'belt';
   name?: string;
   solarIndex?: number;
@@ -680,10 +681,11 @@ export function createBodyArt(
   const moonIndex =
     bodyClass === 'moon' && !frame && !isComet ? appearances.findIndex(([key]) => key === name) : -1;
   const moon = appearances[moonIndex];
-  const phase =
+  const hash =
     options.catalog && name
-      ? (Array.from(name).reduce((sum, ch) => (Math.imul(sum, 31) + ch.charCodeAt(0)) >>> 0, 0) % 6371) / 100
+      ? Array.from(name).reduce((sum, ch) => (Math.imul(sum, 31) + ch.charCodeAt(0)) >>> 0, 0)
       : 0;
+  const phase = (hash % 6371) / 100;
   const [, base, bands, air, contrast] = colors ?? palette[index];
   const titan = moon?.[0] === 'Titan';
   const accentColor = color ?? moon?.[2] ?? (isComet ? '#93e9ff' : air);
@@ -703,10 +705,19 @@ export function createBodyArt(
     uAir: { value: srgb(accentColor) },
     uContrast: { value: titan ? 1 : contrast },
     uRings: { value: rings },
+    uFlyby: { value: !!options.flyby },
     uAxis: { value: frame?.axis ?? ringAxis },
     uSaturn: { value: options.solarIndex === 6 },
     uRingPlanet: { value: options.solarIndex ?? -1 },
   };
+  // Keep unidentified surfaces distinct in close-up. The neutral to
+  // reddish tints are illustrative, not measurements of composition.
+  if (options.flyby && options.catalog && !moon) {
+    const tone = (Math.imul(hash, 0x9e3779b9) >>> 0) / 2 ** 32;
+    uniforms.uBase.value.copy(srgb('#c4c7d0')).lerp(srgb('#d79e7d'), tone);
+    uniforms.uBands.value.copy(srgb('#494755')).lerp(srgb('#724734'), tone);
+    uniforms.uMoonOffset.value = 57 * tone;
+  }
   const coreMesh = sphere(planetFragment, uniforms);
   if (map)
     coreMesh.onBeforeRender = () => {

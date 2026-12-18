@@ -35,6 +35,31 @@ npm run dev
 Open the local URL printed by Vite. For the optimized site and standalone file,
 run `npm run build`. Use `npm run preview` to serve the site locally.
 
+## Watch the screensaver
+
+Select **Start screensaver** below **Reset view**, or press **F** from a
+simulation, the Milky Way or a star visit. **View options → Screensaver**
+also has **Start now**, a switch for object details and an idle delay of
+**Off**, **1 min**, **5 min** or **15 min**. The default is five minutes,
+or off with reduced motion. The shorter delay that fades the controls
+is independent. Tap, move the mouse, scroll or press a key to return.
+The simulation, including a running star visit, pauses during the tour.
+
+Each 11–15 second flyby follows a randomized camera path. The current
+shuffle covers 27,857 subjects, about 100 hours of viewing. It mixes
+7,493 Solar System objects with 13,876 stars beyond the Sun and all
+6,488 exoplanets. Each subject gets one turn before the next shuffle.
+Companions may appear in the background of other shots. Progress is saved
+locally in this browser. Clearing site data or changing the catalog resets
+the shuffle. If storage is unavailable it lasts until the page closes or reloads.
+
+The flybys are illustrations, independent of the simulation date. Paired
+views use catalog sizes and sampled orbital separations where available.
+The camera can line up a transit or a double sunrise that would be invisible
+from Earth. Objects without enough data for a relative orbit get solo views.
+The star map is a backdrop from our Solar System. Surface colors and features
+for unresolved objects are artistic interpretations.
+
 ## Explore the Solar System
 
 Orbita opens at **Now**, using the device clock and real-time playback.

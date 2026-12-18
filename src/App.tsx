@@ -16,6 +16,7 @@ import {
   Maximize,
   Minimize,
   Minus,
+  MonitorPlay,
   Orbit,
   Pause,
   Play,
@@ -44,6 +45,9 @@ import { CatalogPanel } from './CatalogPanel';
 import { MilkyWay, GalaxyIcon } from './MilkyWay';
 import { SolarDate } from './SolarDate';
 import { useIdleControls } from './useIdleControls';
+import { useScreensaver } from './useScreensaver';
+import { ScreensaverControls } from './ScreensaverControls';
+import { Screensaver } from './Screensaver';
 import {
   ONE_HOUR,
   ONE_YEAR,
@@ -157,7 +161,8 @@ export default function App() {
   const browsing =
     menu !== null &&
     !(menu === 'catalog' && (stats?.solarView?.focus?.name || stats?.solarView?.focus?.center));
-  const idle = useIdleControls(!stats || error || hide || browsing);
+  const tour = useScreensaver(!stats || error || hide || browsing);
+  const idle = useIdleControls(!stats || error || hide || browsing || tour.active);
   const timer = useRef(0);
   const event = useRef(0);
   const notify = useCallback((message: string) => {
@@ -284,9 +289,20 @@ export default function App() {
   }
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (galaxy) return;
-      if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      if (tour.active || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
       const key = e.key.toLowerCase();
+      if (
+        key === 'f' &&
+        simulation &&
+        !menu &&
+        !hide &&
+        !stats?.isAiming &&
+        !(e.target instanceof Element && e.target.matches('input,textarea,select,[contenteditable]'))
+      ) {
+        tour.start();
+        return;
+      }
+      if (galaxy) return;
       if (idle && (key === 'h' || key === 'escape')) return;
       if (key === 'escape') {
         if (hide) setHide(false);
@@ -320,7 +336,7 @@ export default function App() {
     };
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [settings, preset, simulation, hide, idle, menu, galaxy]);
+  }, [settings, preset, simulation, hide, idle, menu, galaxy, tour.active, tour.start, stats?.isAiming]);
 
   const speeds = preset === 'solar' ? (stats?.solarView?.reference ? allSpeeds : solarSpeeds) : regularSpeeds;
   const speedIdx = speeds.indexOf(settings.timeScale);
@@ -342,11 +358,12 @@ export default function App() {
   const controls = simulation && { engine: simulation, close, notify };
   const elapsed = stats ? stats.simTime / pace(preset) : 0;
   return (
-    <main className={'app' + (hide ? ' cinema' : idle ? ' idle' : '')}>
+    <main className={'app' + (tour.active ? ' touring' : hide ? ' cinema' : idle ? ' idle' : '')}>
       <div
         className="canvas-host"
         data-tool={settings.tool}
         ref={host}
+        inert={tour.active}
         onPointerDownCapture={galaxy ? undefined : close}
         aria-label="Interactive orbital simulation"
       />
@@ -368,10 +385,11 @@ export default function App() {
             close();
           }}
           idle={idle}
+          touring={tour.active}
           keepVisible={(value) => setMenu(value ? 'galaxy' : null)}
         />
       )}
-      <div className="hud" hidden={hide || error || !!galaxy} inert={idle}>
+      <div className="hud" hidden={hide || error || !!galaxy} inert={idle || tour.active}>
         <header>
           <div className="identity">
             <div className="wordmark">
@@ -523,6 +541,16 @@ export default function App() {
             click={() => simulation?.setCameraPreset('angled')}
           >
             <Focus />
+          </IconButton>
+          <IconButton
+            position="before"
+            label="Start screensaver"
+            click={() => {
+              close();
+              tour.start();
+            }}
+          >
+            <MonitorPlay />
           </IconButton>
           {document.fullscreenEnabled && (fullscreen || !fullscreenWindow.matches) && (
             <IconButton
@@ -757,6 +785,7 @@ export default function App() {
           <Panel title="View options" close={close}>
             <ViewOptions
               engine={simulation}
+              screensaver={<ScreensaverControls tour={tour} onStart={close} />}
               solarView={stats?.solarView}
               openGalaxy={openGalaxy}
               openSystems={openSystems}
@@ -844,6 +873,7 @@ export default function App() {
           </div>
         )}
       </div>
+      {tour.active && simulation && <Screensaver engine={simulation} details={tour.details} />}
       {/* The first tap wakes the interface without sending a launch, selection or deletion to the canvas. */}
       {idle && <div className="wake-controls" aria-hidden="true" />}
       {hide && (

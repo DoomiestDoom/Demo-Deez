@@ -24,9 +24,10 @@ export function ScreensaverControls({
         </button>
       </div>
       <p className="note">
+        Swipe left for the next object or right to go back.{' '}
         {tour.details
-          ? 'Tap an object’s name to explore it. Tap elsewhere or press Esc to return.'
-          : 'Tap, move the mouse or press a key to return.'}
+          ? 'Tap a name to explore. Tap elsewhere or press Esc to exit.'
+          : 'Tap, move the mouse or press Esc to exit.'}
       </p>
       <h3>Start after inactivity</h3>
       <div className="segments" role="group" aria-label="Start after inactivity">

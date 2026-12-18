@@ -45,6 +45,12 @@ or off with reduced motion. The shorter delay that fades the controls
 is independent. The simulation, including a running star visit, pauses
 during the tour.
 
+**Swipe left** for the next object or **swipe right** to replay the previous
+flyby from the start. On a keyboard, use **→** for next and **←** for
+previous. These controls work with or without captions. Going back keeps
+the same camera paths. Moving forward retraces your steps and then
+continues the shuffle.
+
 With **Show object details** on, tap or click the object's name or press
 **Enter** to explore it in its system. Companions without a known orbit
 open their catalog record. Opening an object from a sandbox saves a

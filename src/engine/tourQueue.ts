@@ -2,7 +2,15 @@ import type { TourDestination } from './tourCatalog.ts';
 
 type Subject = Pick<TourDestination, 'id' | 'system' | 'kind' | 'featured'>;
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
-type Progress = { catalog: number; seed: number; start: number; cursor: number; path: number };
+type Progress = {
+  catalog: number;
+  seed: number;
+  start: number;
+  cursor: number;
+  path: number;
+  incoming?: number;
+};
+type Stop = { index: number; seed: number; path: number };
 const key = 'orbita.tour.v1';
 const range = 2 ** 32;
 
@@ -66,7 +74,8 @@ function resume(storage: Store | null, subjects: readonly Subject[], random: () 
       valid(saved.seed, range) &&
       valid(saved.start, subjects.length) &&
       valid(saved.cursor, subjects.length + 1) &&
-      valid(saved.path, 5)
+      valid(saved.path, 5) &&
+      (saved.incoming === undefined || valid(saved.incoming, 5))
     )
       return saved;
   } catch {
@@ -75,11 +84,22 @@ function resume(storage: Store | null, subjects: readonly Subject[], random: () 
   return { catalog, seed: Math.floor(random() * range), start: 0, cursor: 0, path: -1 };
 }
 
+function draw(order: number[], state: Progress): Stop {
+  const index = order[(state.start + state.cursor) % order.length];
+  const seed = mix(state.seed + state.cursor++);
+  const path = Math.floor((mix(~seed) / range) * (state.path < 0 ? 5 : 4));
+  state.path = state.path >= 0 && path >= state.path ? path + 1 : path;
+  return { index, seed, path: state.path };
+}
+
 export class TourQueue {
   private subjects: readonly Subject[];
   private storage: Store | null;
   private progress: Progress;
   private order: number[];
+  // Browsing history never moves the saved cursor back or draws a new shot.
+  private history: Stop[] = [];
+  private current = -1;
 
   constructor(subjects: readonly Subject[], storage: Store | null, random = Math.random) {
     if (!subjects.length) throw new Error('No screensaver destinations');
@@ -87,18 +107,30 @@ export class TourQueue {
     this.storage = storage;
     this.progress = resume(storage, subjects, random);
     this.order = shuffle(subjects, this.progress.seed);
-    if (!this.progress.cursor) {
+    const state = this.progress;
+    if (state.cursor) {
+      // Rebuild visited shots from the small checkpoint. Each camera path
+      // depends on its predecessor, including the one before a reshuffle.
+      const replay = { ...state, cursor: 0, path: state.incoming ?? -1 };
+      while (replay.cursor < state.cursor) this.history.push(draw(this.order, replay));
+      this.current = state.cursor - 1;
+      // Older checkpoints only stored the final path.
+      this.history[this.current].path = state.path;
+    } else {
       const openings: number[] = [];
       this.order.forEach((index, i) => {
         if (subjects[index].featured) openings.push(i);
       });
-      this.progress.start = openings[Math.floor(random() * openings.length)] ?? 0;
+      state.start = openings[Math.floor(random() * openings.length)] ?? 0;
     }
   }
 
   private reshuffle() {
     const state = this.progress;
     const n = this.order.length;
+    // Keep the preceding shuffle available without accumulating every tour.
+    this.history = this.history.slice(-n);
+    state.incoming = state.path;
     const last = this.order[(state.start + n - 1) % n];
     const recent = new Set<number>();
     for (let i = 1; i <= Math.min(64, Math.floor(Math.sqrt(n))); i++) {
@@ -125,18 +157,21 @@ export class TourQueue {
     state.cursor = 0;
   }
 
+  previous() {
+    if (this.current > 0) return this.history[--this.current];
+  }
+
   next() {
+    if (this.current + 1 < this.history.length) return this.history[++this.current];
     const state = this.progress;
     if (state.cursor === this.order.length) this.reshuffle();
-    const index = this.order[(state.start + state.cursor) % this.order.length];
-    const seed = mix(state.seed + state.cursor++);
-    const path = Math.floor((mix(~seed) / range) * (state.path < 0 ? 5 : 4));
-    state.path = state.path >= 0 && path >= state.path ? path + 1 : path;
+    const stop = draw(this.order, state);
+    this.current = this.history.push(stop) - 1;
     try {
       this.storage?.setItem(key, JSON.stringify(state));
     } catch {
       // Continue the shuffle in memory when storage is full or blocked.
     }
-    return { index, seed, path: state.path };
+    return stop;
   }
 }

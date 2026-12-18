@@ -6,6 +6,12 @@ import { TourQueue } from '../src/engine/tourQueue.ts';
 const catalog = getTourCatalog();
 const take = (queue, n) => Array.from({ length: n }, () => queue.next());
 const fixed = () => 0.712;
+function memoryStore() {
+  const storage = new Map();
+  storage.setItem = storage.set;
+  storage.getItem = storage.get;
+  return storage;
+}
 
 test('every stop appears once per shuffle, with varied shots and no back-to-back systems', () => {
   const queue = new TourQueue(catalog, null, fixed);
@@ -45,9 +51,7 @@ test('the opening shot is randomized among highlights', () => {
 
 test('a small checkpoint restores the exact sequence, including at the shuffle boundary', () => {
   const uninterrupted = new TourQueue(catalog, null, fixed);
-  const storage = new Map();
-  storage.setItem = storage.set;
-  storage.getItem = storage.get;
+  const storage = memoryStore();
   let queue = new TourQueue(catalog, storage, fixed);
   for (const n of [17, catalog.length - 17, 1, 200]) {
     assert.deepEqual(take(queue, n), take(uninterrupted, n));
@@ -55,6 +59,44 @@ test('a small checkpoint restores the exact sequence, including at the shuffle b
     assert.ok([...storage.values()][0].length < 128);
     queue = new TourQueue(catalog, storage, () => 0.2);
   }
+});
+
+test('back and forward replay exact shots without consuming or rewinding saved progress', () => {
+  const sample = catalog.slice(0, 12);
+  const storage = memoryStore();
+  const queue = new TourQueue(sample, storage, fixed);
+  const [first, second, third, fourth] = take(new TourQueue(sample, null, fixed), 4);
+  assert.equal(queue.previous(), undefined);
+  assert.deepEqual(queue.next(), first);
+  assert.equal(queue.previous(), undefined);
+  assert.deepEqual(take(queue, 2), [second, third]);
+  const checkpoint = [...storage.values()];
+  assert.deepEqual(queue.previous(), second);
+  assert.deepEqual(queue.previous(), first);
+  assert.equal(queue.previous(), undefined);
+  assert.deepEqual(queue.next(), second);
+  assert.deepEqual([...storage.values()], checkpoint);
+  const resumed = new TourQueue(sample, storage);
+  assert.deepEqual(resumed.next(), fourth);
+  assert.deepEqual(resumed.previous(), third);
+  assert.deepEqual(resumed.previous(), second);
+  assert.deepEqual(resumed.previous(), first);
+  assert.deepEqual(take(queue, 2), [third, fourth]);
+});
+
+test('history crosses shuffle boundaries and replays the new shuffle exactly after reload', () => {
+  const sample = catalog.slice(0, 12);
+  const storage = memoryStore();
+  const queue = new TourQueue(sample, storage, fixed);
+  const deck = take(queue, sample.length);
+  const next = take(queue, 4);
+  for (const stop of [...deck, ...next].reverse().slice(1)) assert.deepEqual(queue.previous(), stop);
+  assert.equal(queue.previous(), undefined);
+  assert.deepEqual(take(queue, deck.length - 1 + next.length), [...deck.slice(1), ...next]);
+  const resumed = new TourQueue(sample, storage);
+  assert.deepEqual(resumed.next(), queue.next());
+  for (const stop of next.toReversed()) assert.deepEqual(resumed.previous(), stop);
+  assert.deepEqual(take(resumed, next.length - 1), next.slice(1));
 });
 
 test('blocked, broken or stale storage cannot skip destinations', () => {

@@ -170,7 +170,8 @@ export default function App() {
       (menu === 'catalog' || companion) &&
       (stats?.solarView?.focus?.name || stats?.solarView?.focus?.center)
     );
-  const tour = useScreensaver(!stats || error || hide || browsing);
+  const stepTour = useCallback((direction: -1 | 1) => engine.current?.stepTour(direction), []);
+  const tour = useScreensaver(!stats || error || hide || browsing, stepTour);
   const idle = useIdleControls(!stats || error || hide || browsing || tour.active);
   const timer = useRef(0);
   const event = useRef(0);
@@ -898,7 +899,7 @@ export default function App() {
         )}
       </div>
       {tour.active && simulation && (
-        <Screensaver engine={simulation} details={tour.details} explore={explore} />
+        <Screensaver engine={simulation} details={tour.details} explore={explore} pressed={tour.pressed} />
       )}
       {/* The first tap wakes the interface without sending a launch, selection or deletion to the canvas. */}
       {idle && <div className="wake-controls" aria-hidden="true" />}

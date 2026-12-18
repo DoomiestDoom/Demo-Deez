@@ -63,10 +63,12 @@ export function Screensaver({
   engine,
   details,
   explore,
+  pressed,
 }: {
   engine: OrbitalEngine;
   details: boolean;
   explore: Explore;
+  pressed: () => boolean;
 }) {
   const [subject, caption] = useState<TourDestination>();
   const mask = useRef<HTMLDivElement>(null);
@@ -76,7 +78,7 @@ export function Screensaver({
   useLayoutEffect(() => {
     engine.startTour({
       caption,
-      pressed: () => !!info.current?.matches(':active'),
+      pressed,
       frame(fade, opacity, point) {
         mask.current!.style.opacity = String(fade);
         if (info.current) {
@@ -95,9 +97,13 @@ export function Screensaver({
       clearTimeout(hideCursor.current);
       engine.endTour();
     };
-  }, [engine]);
+  }, [engine, pressed]);
   return (
-    <div className="screensaver" role="region" aria-label="Screensaver. Press Escape to return.">
+    <div
+      className="screensaver"
+      role="region"
+      aria-label="Screensaver. Use left and right arrow keys to change objects. Press Escape to return."
+    >
       {details && (
         <div
           className="tour-info"

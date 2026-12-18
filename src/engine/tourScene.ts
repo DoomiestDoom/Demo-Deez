@@ -181,6 +181,8 @@ export class TourScene {
   private camera = new PerspectiveCamera();
   private sky = new Sky(this.scene);
   private shot?: ReturnType<typeof shot>;
+  private pending?: ReturnType<TourQueue['next']>;
+  private manual = false;
   private elapsed = 0;
   private last = 0;
   private resetTime = () => {
@@ -194,13 +196,20 @@ export class TourScene {
     document.addEventListener('visibilitychange', this.resetTime);
   }
 
+  step(direction: -1 | 1) {
+    const stop = direction > 0 ? this.queue.next() : this.queue.previous();
+    if (stop) this.pending = stop;
+  }
+
   render(renderer: WebGLRenderer, now: number) {
     if (document.hidden) return;
-    // Don't swap a name between the user's press and release.
+    // Hold the scene until we can distinguish a tap from a swipe.
     if (this.last && !this.overlay.pressed()) this.elapsed += Math.max(0, now - this.last) / 1000;
     this.last = now;
-    if (!this.shot || this.elapsed >= this.shot.duration) {
-      const { index, seed, path } = this.queue.next();
+    if (!this.shot || this.pending || this.elapsed >= this.shot.duration) {
+      this.manual = !!this.pending;
+      const { index, seed, path } = this.pending ?? this.queue.next();
+      this.pending = undefined;
       const target = getTourCatalog()[index];
       // Keep shared GPU textures alive across the cut, then release the
       // previous objects before rendering the new frame.
@@ -215,9 +224,11 @@ export class TourScene {
     this.sky.update(this.camera, false, this.shot.backdrop);
     renderer.render(this.scene, this.camera);
     const remaining = this.shot.duration - this.elapsed;
+    // Shorten only the entrance fade when browsing by hand.
+    const intro = this.manual ? this.elapsed * 3 : this.elapsed;
     this.overlay.frame(
-      1 - MathUtils.smoothstep(Math.min(this.elapsed, remaining), 0, 0.68),
-      MathUtils.smoothstep(this.elapsed, 0.22, 0.88),
+      1 - MathUtils.smoothstep(Math.min(intro, remaining), 0, 0.68),
+      MathUtils.smoothstep(intro, 0.22, 0.88),
       tag,
     );
   }

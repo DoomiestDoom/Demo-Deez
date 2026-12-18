@@ -334,6 +334,24 @@ test(
     const name = page.locator('.tour-info:not([inert]) .tour-explore');
     await name.waitFor();
     const subject = await name.textContent();
+    // Swipe on the name itself. Its synthetic click must not open the
+    // explorer. A swipe back on the background must not wake the sandbox.
+    const touch = await page.context().newCDPSession(page);
+    const swipe = async (x, y, dx) => {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx, y }] });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    const label = await name.boundingBox();
+    await swipe(label.x + label.width - 12, label.y + label.height / 2, -80);
+    await page.waitForFunction((first) => {
+      const current = document.querySelector('.tour-info:not([inert]) .tour-explore');
+      return current && current.textContent !== first;
+    }, subject);
+    await swipe(90, 370, 160);
+    await name.filter({ hasText: subject }).waitFor();
+    assert.equal(await name.textContent(), subject);
+    await touch.detach();
     await name.hover();
     await name.tap();
     await info.waitFor({ state: 'detached' });

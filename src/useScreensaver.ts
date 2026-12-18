@@ -18,7 +18,7 @@ function readPreferences(): Preferences {
 }
 
 /** Independent of the short timeout that hides the HUD. */
-export function useScreensaver(blocked: boolean) {
+export function useScreensaver(blocked: boolean, step: (direction: -1 | 1) => void) {
   const [active, setActive] = useState(false);
   const [settings, setSettings] = useState(readPreferences);
   const update = (patch: Partial<Preferences>) => {
@@ -33,7 +33,7 @@ export function useScreensaver(blocked: boolean) {
   // A gesture can span a menu closing or a tap dismissing the tour.
   const gesture = useRef({
     pointers: new Set<number>(),
-    wakeTap: false,
+    suppressClick: false,
     wakeWheel: -Infinity,
     wakeKey: '',
     mouse: null as { x: number; y: number } | null,
@@ -46,6 +46,7 @@ export function useScreensaver(blocked: boolean) {
     setActive(true);
   }, []);
   const stop = useCallback(() => setActive(false), []);
+  const pressed = useCallback(() => gesture.current.pointers.size > 0, []);
 
   useLayoutEffect(() => {
     if (!active && returnTo.current) {
@@ -58,6 +59,7 @@ export function useScreensaver(blocked: boolean) {
     }
 
     const state = gesture.current;
+    let press: { x: number; y: number; dragged: boolean } | undefined;
     let timer: number;
     const schedule = () => {
       clearTimeout(timer);
@@ -73,35 +75,75 @@ export function useScreensaver(blocked: boolean) {
     };
     const reset = () => {
       state.pointers.clear();
-      state.wakeTap = false;
+      press = undefined;
+      state.suppressClick = false;
       state.wakeKey = '';
       schedule();
     };
 
     // Consume the whole waking gesture, including any synthetic click,
     // repeated keystrokes and momentum from a trackpad scroll.
-    const consume = (event: Event) => {
+    const block = (event: Event) => {
       event.preventDefault();
       event.stopImmediatePropagation();
+    };
+    const consume = (event: Event) => {
+      block(event);
       if (!active || (event instanceof KeyboardEvent && event.repeat)) return;
       if (event.type !== 'keydown') returnTo.current = null;
       stop();
     };
-    const onName = (event: Event) =>
-      active && event.target instanceof Element && !!event.target.closest('.tour-explore');
+    const nameButton = (event: Event) =>
+      active && event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>('.tour-explore')
+        : null;
+    // A swipe can begin on the name or the background. Decide on release,
+    // since Chrome can omit a tap's click or issue one after a drag.
+    const release = (event: PointerEvent) => {
+      state.suppressClick = true;
+      if (!press || event.type === 'pointercancel') return;
+      const dx = event.clientX - press.x;
+      const dy = event.clientY - press.y;
+      if (Math.abs(dx) >= 44 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        step(dx < 0 ? 1 : -1);
+      } else if (!press.dragged && Math.hypot(dx, dy) <= 12) {
+        const button = nameButton(event);
+        if (button) {
+          block(event);
+          button.click();
+        } else consume(event);
+      }
+    };
     const pointer = (event: PointerEvent) => {
       if (event.type === 'pointerdown') {
-        if (!state.pointers.size) state.wakeTap = active && !onName(event);
+        if (!state.pointers.size) state.suppressClick = false;
         state.pointers.add(event.pointerId);
+        if (active) {
+          press =
+            state.pointers.size === 1 && event.button === 0
+              ? { x: event.clientX, y: event.clientY, dragged: false }
+              : undefined;
+          // Touch and pen capture implicitly. Keep a mouse drag on its original target too.
+          if (event.pointerType === 'mouse' && event.isTrusted && event.target instanceof Element)
+            event.target.setPointerCapture(event.pointerId);
+        }
       } else {
         state.pointers.delete(event.pointerId);
+        if (active) release(event);
+        press = undefined;
       }
-      if (state.wakeTap || (active && !onName(event))) consume(event);
-      if (event.type === 'pointercancel' && !state.pointers.size) state.wakeTap = false;
       schedule();
     };
     const move = (event: PointerEvent) => {
-      // Ignore jitter and touch hover. A tap must wake on pointerdown.
+      if (active && state.pointers.size) {
+        if (
+          press &&
+          state.pointers.has(event.pointerId) &&
+          Math.hypot(event.clientX - press.x, event.clientY - press.y) > 12
+        )
+          press.dragged = true;
+        return;
+      }
       if (event.pointerType !== 'mouse') return;
       const { x, y } = event;
       if (active && state.mouse && Math.hypot(x - state.mouse.x, y - state.mouse.y) < 5) return;
@@ -111,21 +153,28 @@ export function useScreensaver(blocked: boolean) {
       schedule();
     };
     const click = (event: MouseEvent) => {
-      if (event.type === 'click' && onName(event) && !state.wakeTap) {
+      if (state.suppressClick && (event.detail || event.type === 'contextmenu')) {
+        block(event);
+        return;
+      }
+      if (event.type === 'click' && nameButton(event)) {
         returnTo.current = null;
         return;
       }
-      if (active || (state.wakeTap && (event.detail > 0 || event.type === 'contextmenu'))) consume(event);
-      state.wakeTap = false;
+      if (active) consume(event);
       schedule();
     };
     const key = (event: KeyboardEvent) => {
       if (event.key === 'F11') return;
+      if (active && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        block(event);
+        if (!event.repeat && !state.pointers.size) step(event.key === 'ArrowRight' ? 1 : -1);
+        return;
+      }
       if (active && settings.details) {
         if (event.key === 'Tab') return;
-        if (event.key === 'Enter' || (event.key === ' ' && onName(event))) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
+        if (event.key === 'Enter' || (event.key === ' ' && nameButton(event))) {
+          block(event);
           if (!event.repeat)
             document.querySelector<HTMLButtonElement>('.tour-info:not([inert]) .tour-explore')?.click();
           return;
@@ -161,7 +210,7 @@ export function useScreensaver(blocked: boolean) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [active, blocked, settings.delay, settings.details, start, stop]);
+  }, [active, blocked, settings.delay, settings.details, start, step, stop]);
 
-  return { ...settings, update, active, start, stop };
+  return { ...settings, update, active, start, stop, pressed };
 }

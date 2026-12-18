@@ -741,6 +741,10 @@ export class OrbitalEngine {
     this.flight?.suspend(true);
   }
 
+  public stepTour(direction: -1 | 1) {
+    this.tour?.step(direction);
+  }
+
   public endTour() {
     if (!this.tour) return;
     this.tour.dispose();

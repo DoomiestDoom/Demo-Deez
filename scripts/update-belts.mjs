@@ -1,0 +1,123 @@
+// Refresh the checked-in catalog with "node scripts/update-belts.mjs".
+// All JPL requests run sequentially. Builds and the simulation stay offline.
+// Query fields and selection criteria follow the JPL docs:
+// https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html
+// https://ssd-api.jpl.nasa.gov/doc/sbdb_filter.html
+// https://ssd-api.jpl.nasa.gov/doc/horizons.html
+import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { SOLAR_EPOCH } from '../src/engine/solarData.ts';
+
+const epoch = Date.parse(SOLAR_EPOCH + 'T00:00:00Z') / 86_400_000 + 2440587.5;
+const rad = Math.PI / 180;
+const fields = 'pdes,name,class,a,e,i,om,w,ma,epoch,n,diameter,equinox,data_arc,condition_code,sigma_a';
+
+async function query(endpoint, parameters) {
+  const url = new URL(endpoint);
+  url.search = new URLSearchParams(parameters);
+  const response = await fetch(url, { signal: AbortSignal.timeout(90_000) });
+  if (!response.ok) throw new Error(url + ' returned HTTP ' + response.status);
+  return response.json();
+}
+
+async function sbdb(parameters) {
+  const result = await query('https://ssd-api.jpl.nasa.gov/sbdb_query.api', {
+    fields,
+    'sb-kind': 'a',
+    'full-prec': 'true',
+    ...parameters,
+  });
+  assert.equal(result.fields.join(','), fields);
+  return result.data.map((row) => Object.fromEntries(result.fields.map((field, i) => [field, row[i]])));
+}
+
+// Use osculating elements at the exact reference epoch for the landmarks.
+// Pluto uses the system barycenter so Charon's short-period wobble is excluded.
+async function horizons(body) {
+  const command = body.name === 'Pluto' ? '9' : body.pdes + ';';
+  const { result } = await query('https://ssd.jpl.nasa.gov/api/horizons.api', {
+    format: 'json',
+    COMMAND: "'" + command + "'",
+    CENTER: "'500@10'",
+    EPHEM_TYPE: 'ELEMENTS',
+    TLIST: String(epoch),
+    OUT_UNITS: 'AU-D',
+    REF_PLANE: 'ECLIPTIC',
+    REF_SYSTEM: 'ICRF',
+    CSV_FORMAT: 'YES',
+    OBJ_DATA: 'NO',
+  });
+  assert.ok(result.match(/Target body name:.*/)?.[0].includes(body.name));
+  assert.match(result, /Reference frame : Ecliptic of J2000\.0/);
+  const csv = result.split('$$SOE')[1].split('$$EOE')[0].trim();
+  const [jd, , e, , i, om, w, , n, ma, , a] = csv.split(',').map(Number);
+  assert.equal(jd, epoch);
+  return { ...body, epoch: jd, a, e, i, om, w, n, ma };
+}
+
+// SBDB omits diameters for these bodies. Use the measured or estimated
+// equivalent diameter in km. An unknown diameter elsewhere remains null.
+const diameters = {
+  Pluto: 2376.6, // https://ssd.jpl.nasa.gov/planets/phys_par.html
+  Haumea: 1595, // Ortiz et al. https://doi.org/10.1038/nature24051
+  Makemake: 1430, // https://science.nasa.gov/dwarf-planets/makemake/
+  Quaoar: 1094.4, // https://doi.org/10.3847/1538-4357/ae907e
+};
+
+function orbit(b, precision) {
+  assert.equal(b.equinox, 'J2000');
+  const name = b.name || b.pdes;
+  const diameter = b.diameter === null ? diameters[name] ?? null : Number(b.diameter);
+  const m = +b.ma + b.n * (epoch - b.epoch);
+  const elements = [+b.a, +b.e, b.i * rad, b.om * rad, b.w * rad, (((m % 360) + 360) % 360) * rad, b.n * rad];
+  assert.ok(elements.every(Number.isFinite) && b.e >= 0 && b.e < 1 && b.n > 0);
+  // Check Kepler's third law in AU and days to catch field or unit changes.
+  assert.ok(Math.abs(elements[6] ** 2 * b.a ** 3 / 0.0002959122083 - 1) < 1e-6);
+  assert.ok(diameter === null || diameter > 0);
+  return [name, diameter, ...elements.map((x) => Number(x.toPrecision(precision)))];
+}
+
+async function catalog(rows, landmarks) {
+  const data = [];
+  for (const name of landmarks) {
+    const body = rows.find((row) => row.name === name);
+    assert.ok(body, 'Missing ' + name);
+    data.push(orbit(await horizons(body), 16));
+  }
+  for (const row of rows) {
+    if (!landmarks.includes(row.name)) data.push(orbit(row, 9));
+  }
+  assert.equal(new Set(data.map(([name]) => name)).size, rows.length);
+  return '[\n' + data.map((row) => JSON.stringify(row)).join(',\n') + '\n]';
+}
+
+// Sample multiple parts of the numbered catalog to include smaller, later
+// discoveries. Keep well-observed inner, main and outer belt orbits up to
+// 3.5 AU, excluding Mars crossers and the more distant Hildas and Trojans.
+const main = [];
+for (let start = 0; start < 800_000; start += 100_000) {
+  const batch = await sbdb({
+    'sb-class': 'IMB,MBA,OMB',
+    'sb-ns': 'n',
+    'sb-cdata': JSON.stringify({ AND: ['a|LE|3.5', 'q|GT|1.666', 'data_arc|GE|365', 'condition_code|LE|3'] }),
+    limit: '512',
+    'limit-from': String(start),
+  });
+  assert.equal(batch.length, 512);
+  main.push(...batch);
+}
+
+// This is a geometric sample of the main Kuiper region, including resonant
+// orbits such as Pluto's. It does not attempt a dynamical classification.
+// https://science.nasa.gov/solar-system/kuiper-belt/facts/
+const kuiper = (await sbdb({ 'sb-class': 'TNO' })).filter(
+  (b) =>
+    b.name === 'Pluto' ||
+    (b.a > 30.1 && b.a <= 50 && b.a * (1 - b.e) >= 29 &&
+      b.data_arc >= 365 && b.sigma_a !== null && b.sigma_a <= 0.1),
+);
+const asteroids = await catalog(main, ['Ceres', 'Pallas', 'Vesta', 'Hygiea']);
+const transNeptunians = await catalog(kuiper, ['Pluto', 'Haumea', 'Makemake', 'Quaoar']);
+const file = new URL('../src/engine/beltCatalog.json', import.meta.url);
+await writeFile(file, '{"main":' + asteroids + ',\n"kuiper":' + transNeptunians + '}\n');
+console.log(main.length, 'main belt objects and', kuiper.length, 'Kuiper belt objects');

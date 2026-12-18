@@ -26,9 +26,11 @@ import type {
   EngineStats,
   ScenePresetId,
   SelectedBodyInfo,
+  CatalogGroup,
   ToolId,
 } from './types';
 import { KM_PER_UNIT, MASS_KG, SPEED_KMS, UNITS_PER_AU } from './engine/solar';
+import { solarRotationInfo } from './engine/solarRotation';
 import { BODY_SPECS, type OrbitalEngine } from './engine/orbitalEngine';
 import {
   readSharedSnapshot,
@@ -184,9 +186,20 @@ export function ViewOptions({
     <>
       {solarView && (
         <>
+          <Toggle label="Asteroid belt" value={s.mainBelt} toggle={() => change({ mainBelt: !s.mainBelt })} />
+          <Toggle
+            label="Kuiper belt"
+            value={s.kuiperBelt}
+            toggle={() => change({ kuiperBelt: !s.kuiperBelt })}
+          />
+          <Toggle
+            label="Satellite markers"
+            value={s.showMoons}
+            toggle={() => change({ showMoons: !s.showMoons })}
+          />
           <Toggle label="True sizes" value={s.trueSize} toggle={() => change({ trueSize: !s.trueSize })} />
           <p className="note">
-            Distances are to scale.{' '}
+            Distances are to scale. Catalog dots mark positions.{' '}
             {s.trueSize
               ? 'Planets can be smaller than a pixel. Choose a body below to zoom in.'
               : 'Bodies are enlarged for visibility. Choose a body below to zoom in.'}
@@ -315,7 +328,7 @@ export function Lab({
       <h3>Simulation</h3>
       <p className="note">
         {stats.preset === 'solar'
-          ? 'JPL Horizons positions and velocities start on 1 Jan 2026 (TDB). Earth and the Moon move separately. Mars and the giant planets each include their moons. Reset the system to restore the initial orbits and gravity.'
+          ? 'JPL Horizons positions and velocities start on 1 Jan 2026 (TDB). Earth and the Moon move separately. Mars and the giant planets include their moons in their system masses. Reset the system to restore the initial orbits and gravity.'
           : 'Sizes, distances, masses and time use model units.'}{' '}
         Orbital paths show the current two-body estimate. Motion trails show where bodies have been.
       </p>
@@ -514,6 +527,7 @@ export function Library({ engine, close, notify, title }: ActionProps & { title:
 function readings(b: SelectedBodyInfo) {
   if (b.solar) {
     const { periodDays, inclination } = b.solar;
+    const spin = b.solar.index === undefined ? null : solarRotationInfo(b.solar.index);
     const km = (b.radius * KM_PER_UNIT).toLocaleString('en-US', { maximumFractionDigits: 1 });
     return [
       [
@@ -521,6 +535,17 @@ function readings(b: SelectedBodyInfo) {
         (b.mass * MASS_KG).toExponential(4) + ' kg',
       ],
       ['Mean radius', km + ' km'],
+      ...(spin
+        ? [
+            [
+              'Spin period',
+              spin.periodHours < 48
+                ? spin.periodHours.toFixed(2) + ' h'
+                : (spin.periodHours / 24).toFixed(2) + ' days',
+            ],
+            ['Axial tilt', spin.tiltDegrees.toFixed(2) + '°' + (spin.retrograde ? ' · retrograde' : '')],
+          ]
+        : []),
       [b.primaryName ? 'Orbital speed' : 'Speed', (b.speed * SPEED_KMS).toFixed(3) + ' km/s'],
       ...(b.primaryName && b.distFromPrimary !== null
         ? [
@@ -561,7 +586,11 @@ export function Inspector({
   body: b,
   engine,
   close,
-}: Pick<ActionProps, 'close' | 'engine'> & { body: SelectedBodyInfo }) {
+  catalog,
+}: Pick<ActionProps, 'close' | 'engine'> & {
+  body: SelectedBodyInfo;
+  catalog: (group: CatalogGroup) => void;
+}) {
   return (
     <Panel title={b.name} close={close} side="inspect">
       <div className="body-type">
@@ -577,8 +606,19 @@ export function Inspector({
           </div>
         ))}
       </dl>
+      {b.solar?.index === 0 && (
+        <p className="note">Sunspots and activity are illustrative. The Sun uses a single mean spin rate.</p>
+      )}
+      {b.solar?.index !== undefined && [2, 3, 5, 6, 7, 8].includes(b.solar.index) && (
+        <p className="note">Clouds are illustrative and independent of the selected date.</p>
+      )}
       {b.solar?.index !== undefined && b.solar.index >= 4 && b.solar.index <= 8 && (
-        <p className="note">Mass and orbit include moons. Radius is for the planet alone.</p>
+        <>
+          <p className="note">Mass and orbit include moons. Radius is for the planet alone.</p>
+          <button className="secondary" onClick={() => catalog(b.solar!.index as CatalogGroup)}>
+            <Orbit /> Explore moons
+          </button>
+        </>
       )}
       <div className="row">
         <button className="secondary" onClick={() => engine.nudgeSelectedVelocity(1.1)}>

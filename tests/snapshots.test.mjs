@@ -187,3 +187,32 @@ test('solar snapshots retain true sizes and legacy compressed saves use the orre
   saved.bodies[0].solarIndex = 10;
   await assert.rejects(readSharedSnapshot(link(saved)));
 });
+
+test('dated catalog views retain the camera target, filtered layers and speed', async () => {
+  const state = scene();
+  state.preset = 'solar';
+  state.simTime = -280.75;
+  state.reference = true;
+  state.nextId = 11;
+  state.selectedBodyId = null;
+  state.catalog = { group: 5, name: 'Europa', closeUp: true };
+  state.bodies = Array.from({ length: 10 }, (_, index) => ({
+    ...state.bodies[0],
+    id: index + 1,
+    solarIndex: index,
+  }));
+  Object.assign(state.settings, { gravityG: 1, timeScale: 913.125, mainBelt: false });
+  const saved = captureSnapshot(state);
+  const link = (value) => '#orbita=j' + Buffer.from(JSON.stringify(value)).toString('base64url');
+  assert.deepEqual(await readSharedSnapshot(link(saved)), saved);
+  for (const changes of [
+    { reference: false },
+    { simTime: -1000 },
+    { simTime: 615 },
+    { catalog: { group: 'unknown' } },
+    { selectedBodyId: 4 },
+    { bodies: saved.bodies.slice(1) },
+    { settings: { ...saved.settings, gravityG: 0.4 } },
+  ])
+    await assert.rejects(readSharedSnapshot(link({ ...saved, ...changes })));
+});

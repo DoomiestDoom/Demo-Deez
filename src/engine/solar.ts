@@ -23,8 +23,13 @@ const dateFormat = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
 });
 
+// Absorb rounding of an exact midnight after conversion to scene units and back.
+export function wholeDay(days: number) {
+  return Math.floor(days + 1e-10);
+}
+
 export function solarDate(time: number) {
-  const stamp = epoch + Math.floor(time * DAYS_PER_UNIT) * 86_400_000;
+  const stamp = epoch + wholeDay(time * DAYS_PER_UNIT) * 86_400_000;
   return stamp <= 8.64e15 ? dateFormat.format(stamp) : 'Outside calendar range';
 }
 

@@ -97,11 +97,19 @@ export const noiseGLSL = /* glsl */ `
 // All surface shader colors below are display-referred sRGB. Keeping these
 // independent of the scene's exposure makes small crescents readable at distance.
 export const planetGLSL = /* glsl */ `
-  uniform sampler2D uCoasts;
+  uniform sampler2D uCoasts, uMap;
+  uniform bool uMapped;
   uniform int uSurface;
   uniform vec3 uBase, uBands;
-  uniform float uContrast;
+  uniform float uContrast, uMoonOffset;
   varying vec2 vUv;
+
+  vec3 surfaceMap() {
+    // The map is decoded to linear RGB by WebGL. Convert back to the same
+    // display-referred space as the other materials before shading.
+    vec3 c = texture2D(uMap, vUv + vec2(.25,0.)).rgb;
+    return mix(12.92*c, 1.055*pow(c,vec3(1./2.4))-.055,step(vec3(.0031308),c));
+  }
 
   vec3 earth(vec3 p, float latitude, out float water) {
     vec2 coords = vec2(vUv.x + .25, vUv.y);
@@ -115,38 +123,67 @@ export const planetGLSL = /* glsl */ `
     vec3 terrain = mix(ocean, soil, land);
     float ice = smoothstep(.91,.97, latitude + .16 * (relief - .5));
     terrain = mix(terrain, vec3(.89,.96,1.), ice);
+    if (uMapped) {
+      terrain = surfaceMap();
+      land = 1. - smoothstep(.02,.13,terrain.b - max(terrain.r,terrain.g));
+      ice = smoothstep(.56,.92,terrain.r);
+    }
 
     vec3 wind = vec3(p.x + .22 * sin(p.y * 8.), p.y * 1.75, p.z);
     wind += .18 * fbm(wind * 7. + uTime * .09);
     float coverage = fbm(wind * 9. + uTime * .14) + .18 * (fbm(wind * 46.) - .5);
-    float clouds = smoothstep(.48,.7,coverage);
+    float clouds = smoothstep(.49,.72,coverage);
     water = (1. - clouds) * (1. - ice) * (1. - land);
     return mix(terrain, vec3(1.), clouds * .98);
   }
 
   vec3 giant(vec3 p) {
+    // Low-contrast cloud streamers on Venus. These soften toward the poles.
+    if (uSurface == 5) {
+      vec3 jet = p * vec3(5.,18.,5.);
+      jet.y += 3.2 * p.x * p.y + 1.7 * fbm(6. * p);
+      float mist = fbm(jet + 1.7 * fbm(jet * .64));
+      return mix(uBase,uBands,.54 * mist + .24 * abs(p.y) + .12 * sin(jet.y));
+    }
     // Stretch and advect the cloud layers along latitude. The belts are
     // distorted near the Great Red Spot on the Jovian surface.
     vec3 flow = p * vec3(7.,24.,7.);
-    vec3 spot = (p - vec3(.25,-.33,.91)) * vec3(3.5,7.5,2.9);
+    vec3 spot = (p - vec3(.25,-.375,.893)) * vec3(7.8,12.4,5.);
     float storm = length(spot);
     float lat = p.y;
     if (uSurface == 10)
-      lat += .17 * (1. - smoothstep(.7,2.1,storm)) * tanh(3. * spot.y);
+      lat += .11 * (1. - smoothstep(.7,2.8,storm)) * tanh(3. * spot.y);
     float wisps = fbm(flow + 2. * fbm(flow * .7));
     lat += (.014 + .04 * uContrast) * (wisps - .5);
+    float shear = fbm(vec3(p.x * 19.,lat * 95.,p.z * 19.) + 3.8 * wisps);
+    lat += .019 * uContrast * (shear - .5);
     float stripe = noise3(vec3(lat * 13.,7.,45.));
     float belts = smoothstep(.04,.16,abs(lat)) * (1. - smoothstep(.25,.42,abs(lat)));
     float ribbons = noise3(vec3(lat * 47.,4.,18.));
     float frost = smoothstep(.64,.9,abs(lat));
+    float fine = noise3(vec3(lat * 148. + 1.7 * wisps,5.,23.));
     float density = .34 * stripe + .23 * ribbons + .4 * belts + .25 * frost + .32 * (wisps - .5);
+    density += .34 * (fine - .5) + .31 * (shear - .5);
+    if (uSurface == 12 || uSurface == 14) density = mix(.47,density,.37);
     vec3 clouds = mix(uBase, uBands, density) + (wisps - .5) * (.09 + .4 * uContrast);
     if (uSurface == 10) {
       float eye = storm + (wisps - .5) * .3;
-      float vortex = .35 + .65 * noise3(vec3(spot.xy * 2., eye * 12.));
+      float vortex = .35 + .65 * noise3(vec3(spot.xy * 2., eye * 16. + atan(spot.y,spot.x)));
       clouds = mix(clouds, vec3(1.,.9,.76), 1. - smoothstep(.98,1.2,eye));
-      clouds = mix(clouds, mix(vec3(.65,.21,.06),vec3(.99,.65,.45),vortex * wisps * 1.3),
+      clouds = mix(clouds, mix(vec3(.68,.22,.08),vec3(1.,.66,.43),vortex * wisps * 1.8),
                    1. - smoothstep(.76,.94,eye));
+    } else if (uSurface == 11 && p.y > .88) {
+      // Saturn's north polar jet follows a roughly hexagonal path.
+      // https://science.nasa.gov/saturn/facts/
+      vec2 q = abs(p.xz);
+      float hex = max(q.x,.5 * q.x + .8660254 * q.y) + .018 * (shear - .5);
+      clouds = mix(clouds,vec3(.35,.56,.58) + .29 * wisps,1. - smoothstep(.20,.224,hex));
+      clouds *= .62 + .38 * smoothstep(.027,.085,length(q));
+    } else if (uSurface == 12) {
+      float cloud = smoothstep(.64,.81,shear) * smoothstep(.27,.67,abs(lat));
+      clouds += vec3(.24,.20,.15) * cloud;
+    } else if (uSurface == 14) {
+      clouds += vec3(.11,.08,.035) * smoothstep(.72,.92,lat);
     }
     return clouds;
   }
@@ -162,7 +199,112 @@ export const planetGLSL = /* glsl */ `
     return 1. + (rim - shadow) * (1. - smoothstep(.10,.48,length(fwidth(q))));
   }
 
+  // Approximate feature centers from https://planetarynames.wr.usgs.gov/.
+  // Local longitude zero is +Z. Convert Mercury's west longitudes to east.
+  vec3 landmark(float latitude, float east) {
+    vec2 a = radians(vec2(latitude,east));
+    return vec3(cos(a.x) * sin(a.y),sin(a.x),cos(a.x) * cos(a.y));
+  }
+
+  // Long crossing fractures sampled in 3D, continuous across the UV seam.
+  float iceFaults(vec3 p) {
+    vec3 phase = p * 9. + uMoonOffset + 1.35 * fbm(3. * p + uMoonOffset);
+    float a = abs(sin(dot(phase,vec3(1.1,.37,.28))));
+    float b = abs(sin(dot(phase,vec3(-.43,1.42,.87))));
+    float c = abs(sin(dot(phase,vec3(.21,-.64,.92))));
+    float width = max(.065,length(fwidth(phase))*.5);
+    float faded = smoothstep(.24,.58,fbm(5. * p + 7.));
+    return (1. - smoothstep(.0, width, min(a,min(b,c)))) * faded * .065 / width;
+  }
+
+  // Distinctive large-scale features of the major satellites. The surface IDs
+  // match the small-world palettes in bodyArt.ts. Relief is illustrative.
+  vec3 satellite(vec3 p) {
+    float field = fbm(4.8 * p + 1.6 * fbm(9. * p) + uMoonOffset);
+    float detail = fbm(52. * p + uMoonOffset);
+    float grain = noise3(180. * p);
+    float ice = smoothstep(.32,.67,field + .37 * (detail - .5));
+    if (uSurface == 20) { // Io: sulfur plains, lava fields and dark calderas
+      vec3 sulfur = mix(uBase,uBands,.8 * ice);
+      sulfur = mix(sulfur,vec3(.99,.94,.78),1. - smoothstep(.27,.42,field));
+      float vents = fbm(16. * p + detail) + .15 * (grain - .5);
+      sulfur = mix(sulfur,vec3(.82,.27,.08),smoothstep(.68,.77,vents));
+      return mix(sulfur,vec3(.20,.13,.10),smoothstep(.73,.79,vents)) + .2 * (detail - .5);
+    }
+    if (uSurface == 21) { // Europa: reddish lineae and disrupted equatorial ice
+      float chaos = .44 * (1. - p.y*p.y) * ice;
+      float cracks = iceFaults(p) + .54 * iceFaults(p.zxy * 1.6 + 9.);
+      return mix(uBase,uBands,clamp(chaos + .83 * cracks,0.,1.)) + .08 * (grain - .5);
+    }
+    if (uSurface == 24) { // Titan's thick haze hides surface craters and lakes
+      float haze = smoothstep(-.92,.87,p.y + .22 * (field - .5));
+      return mix(uBase,uBands,.22 + .58 * haze + .045 * sin(p.y * 18. + field));
+    }
+    if (uSurface == 25) { // Enceladus: ice fractures, four southern tiger stripes
+      float stripe = abs(sin(24. * p.x + .8 * (field - .5) + 1.57));
+      float south = smoothstep(.91,.96,-p.y) * (1. - smoothstep(.21,.27,abs(p.x)));
+      float lines = .67 * south * (1. - smoothstep(.03,.38,stripe)) + .42 * iceFaults(1.2 * p);
+      return mix(uBase,uBands,lines + .12 * ice) * mix(1.,craterField(13. * p),.4 * ice);
+    }
+    if (uSurface == 26) { // Triton: bright nitrogen cap and mottled plains
+      float cap = smoothstep(.03,.36,-p.y + .45 * (field - .5));
+      vec3 plain = mix(uBands,uBase,.68 * ice) * (.94 + .13 * detail);
+      return mix(plain,uBase + .13 * (grain - .5),cap);
+    }
+
+    float craters = craterField(6. * p + uMoonOffset) * craterField(21. * p) * craterField(61. * p);
+    vec3 rock = mix(uBase,uBands,ice) * (.88 + .24 * detail);
+    if (uSurface == 32) { // Ceres: Occator's basin and bright salt deposits
+      vec3 offset = p - landmark(19.82,239.33);
+      float r = length(offset) + .011 * (grain - .5);
+      float rim = 1. - smoothstep(.002,.012,abs(r - .098));
+      vec3 ground = rock * craters * (.62 + .38 * smoothstep(.06,.1,r) + .24 * rim);
+      float salts = 1. - smoothstep(.009,.02,r);
+      salts += .64 * (1. - smoothstep(.002,.011,length(offset - vec3(-.023,.01,.046))));
+      return mix(ground,vec3(1.,.97,.93),salts);
+    }
+    if (uSurface == 33) { // Pluto: Sputnik Planitia and the darker equatorial belt
+      vec3 terrain = mix(uBase,uBands,.36 * ice + .64 * (1. - smoothstep(.08,.41,abs(p.y))));
+      terrain = mix(terrain,vec3(.89,.79,.63),smoothstep(.42,.98,p.y + .2 * (field - .5)));
+      vec2 q = (p - landmark(19.51,178.69)).xy * vec2(-1.,1.) - vec2(.26,0.);
+      float west = length(vec2((q.x + .26 + .34 * q.y) * 3.15,q.y * 1.88));
+      float east = length(vec2((q.x - .23 - .66 * q.y) * 2.67,(q.y - .05) * 2.7));
+      float edge = min(west,east) + .58 * (field - .5) + .22 * (detail - .5);
+      float heart = (1. - smoothstep(.89,1.16,edge)) * smoothstep(.28,.56,-p.z);
+      vec3 frost = mix(vec3(.95,.87,.76),vec3(.82,.69,.57),smoothstep(-.2,.28,q.x));
+      return mix(terrain * craters,frost + .12 * (detail - .5),heart);
+    }
+    if (uSurface == 34) { // Vesta: Rheasilvia and equatorial troughs
+      float basin = smoothstep(.42,.76,-p.y + .15 * field);
+      float ridge = .10 * sin(110. * p.y + 4. * field) * (1. - smoothstep(.0,.26,abs(p.y)));
+      return rock * craters + .18 * basin + ridge;
+    }
+    if (uSurface == 22) { // Ganymede: ancient dark patches amid grooved ice
+      float grooves = sin(185. * dot(p,vec3(.6,.7,.2)) + 30. * field);
+      return (rock + .1 * grooves * (1. - ice) + .27 * smoothstep(.71,.96,abs(p.y))) * craters;
+    }
+    if (uSurface == 23) { // Callisto: bright crater ejecta on an old dark surface
+      float basin = distance(p,normalize(vec3(-.3,.25,.9)));
+      float arcs = smoothstep(.5,1.,cos(92. * basin + 2. * field)) * (1. - smoothstep(.1,.62,basin));
+      return rock * craters + 1.6 * max(0.,craters - 1.) + .18 * arcs * ice;
+    }
+    if (uSurface == 27) { // Iapetus: dark leading hemisphere, bright polar ice
+      float dark = smoothstep(.0,.28,-p.x + .7 * (field - .5) - .65 * p.y * p.y);
+      return mix(uBase,uBands,dark) * craters * (.8 + .36 * detail);
+    }
+    if (uSurface == 28 || uSurface == 29) { // Mimas, Tethys and Phobos
+      float bowl = distance(p,normalize(vec3(.48 * sin(uMoonOffset),.34 * cos(uMoonOffset),.9)));
+      float rim = 1. - smoothstep(.0,.05,abs(bowl - .37));
+      rock *= .62 + .38 * smoothstep(.29,.40,bowl) + .34 * rim;
+    }
+    if (uSurface == 30) return rock * mix(1.,craters,.36); // Deimos
+    if (uSurface == 31) rock += .21 * iceFaults(p * .63); // faulted ice
+    return rock * craters;
+  }
+
   vec3 rocky(vec3 p) {
+    vec3 point = p;
+    p += uMoonOffset;
     float relief = fbm(p * 4. + fbm(p * 9.) * 1.8);
     float detail = fbm(p * 41.);
     float grain = noise3(p * 197.);
@@ -175,6 +317,17 @@ export const planetGLSL = /* glsl */ `
     }
     if (uSurface == 3 || uSurface == 6) {
       rock *= craterField(p * 4.2 + .3) * craterField(p * 13. + .1) * craterField(p * 28.);
+      rock *= craterField(p * 66. + .81);
+    }
+    if (uSurface == 3) {
+      // Mercury's Caloris basin and an illustrative rayed impact.
+      float basin = length(point - landmark(31.65,-198.02)) + .08 * (relief - .5);
+      rock = mix(rock,rock * .78 + vec3(.23,.21,.15),1. - smoothstep(.29,.34,basin));
+      vec3 origin = point - landmark(57.84,-343.35);
+      float r = length(origin);
+      float rays = noise3(normalize(origin) * 21. + grain * .23);
+      rock += .32 * smoothstep(.54,.94,rays) * exp(-4. * r);
+      rock += .23 * exp(-190. * abs(r - .023));
     }
     return rock;
   }

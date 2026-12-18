@@ -1,0 +1,79 @@
+// Add installation support only to the production web page. The development
+// server and self-contained file:// edition must never register this worker.
+import { createHash } from 'node:crypto';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const web = new URL('../dist/', import.meta.url);
+const index = new URL('index.html', web);
+const html = await readFile(index, 'utf8');
+const install = `<link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <script>
+      if (window.isSecureContext && location.protocol !== 'file:' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' })
+          .catch(error => console.warn('Offline installation failed', error));
+      }
+    </script>`;
+if (!html.includes(install)) await writeFile(index, html.replace('</head>', install + '\n  </head>'));
+
+// Pin the shell, Vite bundles, fonts, icons and standalone edition to one
+// build. A stale CDN response or interrupted download must fail installation
+// before replacing the active worker or its offline copy.
+const files = {};
+const entries = await readdir(web, { recursive: true, withFileTypes: true });
+for (const entry of entries) {
+  if (!entry.isFile() || entry.name.startsWith('.') || entry.name === 'sw.js') continue;
+  const file = pathToFileURL(join(entry.parentPath, entry.name));
+  const path = file.href.slice(web.href.length);
+  const digest = createHash('sha256').update(await readFile(file)).digest('base64');
+  files[path] = 'sha256-' + digest;
+}
+const manifest = JSON.stringify(files, Object.keys(files).sort(), 2);
+const version = createHash('sha256').update(manifest).digest('hex').slice(0, 20);
+
+const worker = `const scope = self.registration.scope;
+const prefix = 'orbita:' + scope + ':';
+const version = prefix + '${version}';
+const files = ${manifest};
+const assets = new Map(Object.entries(files).map(([path, hash]) => [new URL(path, scope).href, hash]));
+
+self.addEventListener('install', event => {
+  const requests = [...assets].map(([url, integrity]) => new Request(url, { cache: 'reload', integrity }));
+  event.waitUntil(caches.open(version).then(cache => cache.addAll(requests)));
+});
+
+// Wait for older tabs to close before retiring their assets. Other projects
+// hosted on the same github.io origin have independent cache namespaces.
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter(key => key.startsWith(prefix) && key !== version).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET' || request.headers.has('range')) return;
+  const url = new URL(request.url);
+  url.search = url.hash = '';
+  if (url.href === scope) url.pathname += 'index.html';
+  if (!assets.has(url.href)) return;
+
+  event.respondWith((async () => {
+    // Check for a new release on launch. Content-hashed assets are immutable.
+    if (!url.href.startsWith(scope + 'assets/')) {
+      try {
+        const response = await fetch(request, { cache: 'no-cache' });
+        if (response.ok) return response;
+      } catch { /* The precached response also works without a network. */ }
+    }
+    const cache = await caches.open(version);
+    return (await cache.match(url.href)) || fetch(request);
+  })());
+});
+`;
+await writeFile(new URL('sw.js', web), worker);
+console.log('Offline cache', version, 'covers', Object.keys(files).length, 'files');

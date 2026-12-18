@@ -1,4 +1,6 @@
-import type { BodyClass, EngineSettings, ScenePresetId } from '../types.ts';
+import type { CatalogFocus, BodyClass, EngineSettings, ScenePresetId } from '../types.ts';
+import { MAX_DAY, MIN_DAY, ONE_YEAR, REAL_TIME } from './calendar.ts';
+import { DAYS_PER_UNIT } from './solar.ts';
 
 type Point = [number, number, number];
 type Vector = { x: number; y: number; z: number };
@@ -25,6 +27,8 @@ interface BodyState {
 export interface Snapshot {
   version: 2;
   preset: ScenePresetId;
+  reference?: boolean;
+  catalog?: CatalogFocus;
   settings: EngineSettings;
   simTime: number;
   mergers: number;
@@ -55,7 +59,15 @@ export function captureSnapshot(state: LiveState): Snapshot {
   return {
     version: 2,
     preset: state.preset,
-    settings: { ...state.settings, trueSize: state.settings.trueSize ?? false },
+    reference: state.reference,
+    catalog: state.catalog && { name: undefined, wide: undefined, closeUp: undefined, ...state.catalog },
+    settings: {
+      ...state.settings,
+      trueSize: state.settings.trueSize ?? false,
+      mainBelt: state.settings.mainBelt ?? true,
+      kuiperBelt: state.settings.kuiperBelt ?? true,
+      showMoons: state.settings.showMoons ?? true,
+    },
     simTime: state.simTime,
     mergers: state.mergers,
     nextId: state.nextId,
@@ -167,7 +179,7 @@ function parseSettings(value: unknown): EngineSettings {
     tool: choice(s.tool, ['launch', 'orbit', 'focus', 'well', 'belt', 'nova']),
     bodyClass: choice(s.bodyClass, classes),
     gravityG: scalar(s.gravityG, 0, 3),
-    timeScale: scalar(s.timeScale, 0.1, 5),
+    timeScale: scalar(s.timeScale, REAL_TIME, ONE_YEAR * 10),
     paused: flag(s.paused),
     collisionMode: choice(s.collisionMode, ['merge', 'shatter', 'bounce']),
     showTrails: flag(s.showTrails),
@@ -175,6 +187,9 @@ function parseSettings(value: unknown): EngineSettings {
     showVectors: flag(s.showVectors),
     showLabels: flag(s.showLabels),
     reverse: s.reverse === undefined ? false : flag(s.reverse),
+    mainBelt: s.mainBelt === undefined ? true : flag(s.mainBelt),
+    kuiperBelt: s.kuiperBelt === undefined ? true : flag(s.kuiperBelt),
+    showMoons: s.showMoons === undefined ? true : flag(s.showMoons),
     trueSize: s.trueSize === undefined ? false : flag(s.trueSize),
     showOrbits: flag(s.showOrbits),
     trailLength: integer(s.trailLength, 20, 260),
@@ -232,11 +247,31 @@ function parseSnapshot(value: unknown): Snapshot {
       target: m.target === null ? null : integer(m.target, 1, nextId - 1),
     };
   }
+  const settings = parseSettings(s.settings);
+  const reference = preset === 'solar' && s.reference !== undefined ? flag(s.reference) : undefined;
+  const simTime = scalar(s.simTime, preset === 'solar' ? MIN_DAY / DAYS_PER_UNIT : 0);
+  if (reference) {
+    check(simTime <= MAX_DAY / DAYS_PER_UNIT + 1e-10 && settings.gravityG === 1 && bodies.length === 10);
+    check(bodies.every((b, i) => b.solarIndex === i));
+  } else check(settings.timeScale <= 5 && (preset === 'solar' || settings.timeScale >= 0.1));
+  let catalog: CatalogFocus | undefined;
+  if (s.catalog !== undefined && preset === 'solar') {
+    check(selectedBodyId === null);
+    const item = object(s.catalog);
+    catalog = {
+      group: choice(item.group, ['main', 'kuiper', 4, 5, 6, 7, 8]),
+      name: item.name === undefined ? undefined : label(item.name, 80),
+      wide: item.wide === undefined ? undefined : flag(item.wide),
+      closeUp: item.closeUp === undefined ? undefined : flag(item.closeUp),
+    };
+  }
   return {
     version: 2,
     preset,
-    settings: parseSettings(s.settings),
-    simTime: scalar(s.simTime, 0),
+    reference,
+    catalog,
+    settings,
+    simTime,
     mergers: integer(s.mergers),
     nameCounter: integer(s.nameCounter),
     nextId,

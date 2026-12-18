@@ -8,6 +8,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes('/planetEpochs.bin')) return 'epochs';
+          if (id.endsWith('/beltCatalog.json') || id.endsWith('/moonData.ts')) return 'catalog-data';
           if (id.includes('/three/build/three.core')) return 'three-core';
           if (id.includes('/three/')) return 'three-renderer';
           if (id.includes('/node_modules/')) return 'ui';

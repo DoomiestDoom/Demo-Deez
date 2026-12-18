@@ -11,6 +11,14 @@ export type SoundPatch = 'crystal' | 'harp' | 'synth' | 'pulsar';
 
 export type CameraPreset = 'angled' | 'top' | 'ecliptic';
 
+export type CatalogGroup = 'main' | 'kuiper' | 4 | 5 | 6 | 7 | 8;
+export interface CatalogFocus {
+  group: CatalogGroup;
+  name?: string;
+  wide?: boolean;
+  closeUp?: boolean;
+}
+
 export interface SelectedBodyInfo {
   id: number;
   name: string;
@@ -29,7 +37,13 @@ export interface SelectedBodyInfo {
 export interface EngineStats {
   bodies: number;
   historyLength: number;
-  solarView?: { inner: boolean; closeUp: boolean; bodies: { id: number; name: string }[] };
+  solarView?: {
+    inner: boolean;
+    closeUp: boolean;
+    reference: boolean;
+    focus: CatalogFocus | null;
+    bodies: { id: number; name: string; index: number }[];
+  };
   preset: ScenePresetId;
   mission: { orbits: number; complete: boolean } | null;
   fps: number;
@@ -52,6 +66,9 @@ export interface EngineSettings {
   paused: boolean;
   collisionMode: CollisionMode;
   reverse: boolean;
+  mainBelt: boolean;
+  kuiperBelt: boolean;
+  showMoons: boolean;
   trueSize: boolean;
   showOrbits: boolean;
   showLabels: boolean;
@@ -78,6 +95,9 @@ export const defaults: EngineSettings = {
   showGrid: false,
   showVectors: false,
   showLabels: true,
+  mainBelt: true,
+  kuiperBelt: true,
+  showMoons: true,
   trueSize: false,
   showOrbits: true,
   trailLength: 120,

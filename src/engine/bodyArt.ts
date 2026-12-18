@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { BodyClass } from '../types';
 import { createEarthMask, createNoiseVolume, noiseGLSL, planetGLSL } from './celestialTextures';
-import { solarFrame } from './solarRotation';
+import { catalogFrame, solarFrame } from './solarRotation';
+import { DAYS_PER_UNIT, KM_PER_UNIT } from './solar';
+import { loadSurfaceMap } from './surfaceMaps';
 export { solarSpin } from './solarRotation';
 
 type Palette = [name: string, base: string, shadow: string, atmosphere: string, contrast: number];
@@ -9,7 +11,7 @@ const planets: Palette[] = [
   ['Earth', '#3368ad', '#237465', '#61beff', 1],
   ['Mars', '#ff995e', '#93432e', '#ff9266', 0.48],
   ['Ice', '#dbe7ff', '#398dc6', '#88dffe', 0.7],
-  ['Mercury', '#d6c9b7', '#70645a', '#d2c5af', 0.1],
+  ['Mercury', '#bfb7ae', '#79736f', '#d2c5af', 0.03],
   ['Verdant', '#cecc93', '#33876a', '#77e2c1', 0.69],
   ['Venus', '#ffebbd', '#bd7637', '#ffd285', 0.85],
   ['Moon', '#e2dedb', '#797679', '#cad0df', 0.12],
@@ -29,6 +31,57 @@ const solarColors: Partial<Record<number, Palette>> = {
   2: ['Venus', '#fff3d9', '#e0cda4', '#ffe9bf', 0.12],
   8: ['Neptune', '#a4d8e6', '#659ebc', '#84c4eb', 0.17],
 };
+
+// Procedural interpretations of NASA's moon descriptions and Cassini,
+// Galileo and Voyager imagery. Axes in km follow NAIF PCK 00011.
+// https://science.nasa.gov/solar-system/moons/
+// https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc
+type MoonAppearance = [
+  name: string,
+  surface: number,
+  light: string,
+  dark: string,
+  axes?: [number, number, number],
+];
+const smallWorlds: MoonAppearance[] = [
+  ['Phobos', 29, '#a29286', '#493e3a', [13, 11.4, 9.1]],
+  ['Deimos', 30, '#b5a799', '#746259', [7.8, 6, 5.1]],
+  ['Io', 20, '#f8df8d', '#b96334', [1829.4, 1819.4, 1815.7]],
+  ['Europa', 21, '#f4ebd5', '#92543c', [1562.6, 1560.3, 1559.5]],
+  ['Ganymede', 22, '#cfc8b8', '#65594c'],
+  ['Callisto', 23, '#968977', '#393936'],
+  ['Amalthea', 6, '#bf7859', '#68332e', [125, 73, 64]],
+  ['Titan', 24, '#ffcd71', '#bd6a24', [2575.15, 2574.78, 2574.47]],
+  ['Enceladus', 25, '#f8fcff', '#6896b7', [256.6, 251.4, 248.3]],
+  ['Iapetus', 27, '#e4ded6', '#49392c', [745.7, 745.7, 712.1]],
+  ['Mimas', 28, '#d2ceca', '#736d68', [207.8, 196.7, 190.6]],
+  ['Tethys', 28, '#ededed', '#a5a5a8', [538.4, 528.3, 526.3]],
+  ['Dione', 31, '#dddfe0', '#8a827e', [563.4, 561.3, 559.6]],
+  ['Rhea', 6, '#dfdedc', '#a7a197', [765, 763.1, 762.4]],
+  ['Hyperion', 6, '#c5aa94', '#624738', [180.1, 133, 102.7]],
+  ['Miranda', 31, '#cbc7c2', '#777373', [240.4, 234.2, 232.9]],
+  ['Ariel', 31, '#cbc9c5', '#87817b', [581.1, 577.9, 577.7]],
+  ['Umbriel', 6, '#898483', '#4e4a48'],
+  ['Titania', 31, '#bab5af', '#716e69'],
+  ['Oberon', 6, '#a09994', '#605954'],
+  ['Triton', 26, '#f1d5cb', '#919487'],
+  ['Proteus', 6, '#90867e', '#494144', [218, 208, 201]],
+];
+// Asteroids and moons can share names, including Europa, Io and Dione.
+const beltWorlds: MoonAppearance[] = [
+  // Dawn shape models of Ceres and Vesta, and stellar occultation of Haumea:
+  // https://sbnarchive.psi.edu/pds3/dawn/grav/DWNCGRS_2_v3_181005/DOCUMENT/CERES_COORD_SYS_180628.PDF
+  // https://elib.dlr.de/190267/1/Michalik%20-%202022%20-%20The%20Pitted%20Impact%20Deposits%20on%20Asteroid%204%20Vesta%20An.pdf
+  // https://academic.oup.com/mnras/article/478/3/3159/5042072
+  ['Ceres', 32, '#ada79f', '#575656', [482.1, 482.1, 445.94]],
+  ['Pluto', 33, '#d6b592', '#875343'],
+  ['Vesta', 34, '#bbb4aa', '#615959', [286, 279, 223]],
+  ['Pallas', 6, '#a7a398', '#645e57'],
+  ['Hygiea', 6, '#8a817a', '#474442'],
+  ['Haumea', 6, '#e8e8e5', '#989390', [1161, 852, 513]],
+  ['Makemake', 6, '#d6a588', '#965039'],
+  ['Quaoar', 6, '#b18270', '#6d4939'],
+];
 const stars = [
   ['#fffbd9', '#ffa83f', '#ff5d13'],
   ['#f3ffff', '#65ceff', '#2e62ff'],
@@ -51,6 +104,8 @@ const surfaceVertex = /* glsl */ `
   }
 `;
 
+// The stellar activity is illustrative. Sunspots, faculae and photospheric
+// granules are attached to the rotating core. https://science.nasa.gov/sun/facts/
 const starFragment = /* glsl */ `
   ${noiseGLSL}
   varying vec3 vPosition, vNormal, vEye;
@@ -63,13 +118,22 @@ const starFragment = /* glsl */ `
     vec3 flow = 1.55 * (vec3(activity,fbm(p * 7.1 - t),fbm(p * 11.)) - .5);
     float cells = fbm(p * 21. + flow * 3.);
     float grain = fbm(p * 104. + 6. * flow + t * 4.);
+    float granules = noise3(p * 388. + flow * 7. - t * 3.);
+    float fine = 1. - smoothstep(.004,.023,length(fwidth(p)));
     float filaments = 1. - smoothstep(.01,.06,abs(cells - .42));
     float heat = (activity - .5) * 1.06 + (cells - .5) * .69 + (grain - .5) * .62 + filaments * .11;
-    heat += .23 + face * .65;
+    heat += .24 + face * .54 + .42 * (granules - .5) * fine;
     vec3 gas = mix(uGlow, uFire, smoothstep(-.1,.38,heat));
     gas = mix(gas,uCore,smoothstep(.26,1.,heat));
     gas += uFire * .45 * smoothstep(.79,1.2,heat);
-    gas += .65 * uCore * (1. - smoothstep(.06,.31,face));
+    float activeZone = 1. - smoothstep(.38,.73,abs(p.y));
+    float groups = fbm(p * 9. + .67 * flow + .06 * t);
+    float spots = groups + .24 * (cells - .5) + .17 * (grain - .5) + .08 * (granules - .5);
+    float penumbra = smoothstep(.725,.79,spots) * activeZone;
+    float umbra = smoothstep(.79,.85,spots) * activeZone;
+    gas += .24 * uCore * smoothstep(.62,.73,spots) * (1. - penumbra) * activeZone;
+    gas *= (1. - .46 * penumbra) * (1. - .76 * umbra);
+    gas += .34 * uCore * (1. - smoothstep(.02,.17,face));
     gl_FragColor = vec4(gas,1.);
   }
 `;
@@ -125,8 +189,14 @@ const coronaFragment = /* glsl */ `
       float sparks = smoothstep(.46,.74,plume * .65 + rays * .35);
       glow += (uGlow * 1.2 + uFire * .96) * sparks * exp(-4.5 * d);
       glow += .19 * uFire * smoothstep(.37,.79, rays) * exp(-1.8 * d);
-      float loops = abs(fbm(vec3(vPlane * 18., t)) - .49);
-      glow += uFire * .85 * (1. - smoothstep(.01,.12,loops)) * sparks * exp(-7. * d);
+      // Arched prominences follow the limb, brighter at both footpoints.
+      float angle = atan(arc.y,arc.x);
+      float cell = angle * (9. / 3.14159265);
+      float strength = smoothstep(.50,.80,noise3(vec3(floor(cell),.2,.25*t)));
+      float height = .06 + .22 * strength;
+      vec2 arch = vec2((fract(cell)-.5)*2.2,d / height);
+      float loop = abs(length(arch) - 1. + .19 * (plume - .5));
+      glow += (uFire + .35 * uCore) * exp(-11. * loop) * strength;
     }
     float spike = abs(vPlane.y) * 29. + d * .68;
     glow += uFire * .30 * exp(-spike);
@@ -149,9 +219,33 @@ const planetFragment = /* glsl */ `
     float water = 0.;
     vec3 albedo;
     if (uSurface == 0) albedo = earth(p,abs(p.y),water);
+    else if (uMapped) {
+      albedo = surfaceMap();
+      // Preserve the observed cloud structures while reducing false-color
+      // contrast on Venus and the two ice giants. See docs/map-credits.md.
+      if (uSurface == 5) albedo = mix(giant(p),albedo,.28);
+      if (uSurface == 12 || uSurface == 14) {
+        float detail = dot(albedo,vec3(.25,.6,.15)) - (uSurface == 12 ? .43 : .77);
+        albedo = giant(p) + .44 * detail;
+      }
+      if (uSurface == 11) albedo = mix(albedo,giant(p),smoothstep(.954,.984,p.y));
+    }
+    else if (uSurface >= 20) albedo = satellite(p);
     else if (uSurface >= 10 || uSurface == 5) albedo = giant(p);
     else albedo = rocky(p);
 
+    // Small changes in sunlight across crater rims and fissures make relief
+    // visible near the terminator. Derivatives use local angular scale, so
+    // magnifying a disk does not inflate its topography.
+    if (uSurface == 3 || uSurface == 6 || (uSurface >= 20 && uSurface != 24)) {
+      vec3 dx = dFdx(vEye), dy = dFdy(vEye);
+      vec3 tx = cross(dy,n), ty = cross(n,dx);
+      float h = dot(albedo,vec3(.25,.6,.15));
+      float scale = length(dx) / max(1e-7,length(dFdx(p)));
+      float area = max(1e-20,abs(dot(tx,dx)));
+      vec3 slope = (dFdx(h)*tx + dFdy(h)*ty) * (.003 * scale / area);
+      n = normalize(n + slope / (1. + 3. * length(slope)));
+    }
     float incidence = dot(n,uLight);
     float day = smoothstep(-.35,.24,incidence);
     float direct = day * (.42 + .49 * sqrt(max(0.,incidence)));
@@ -163,14 +257,16 @@ const planetFragment = /* glsl */ `
       if (distanceToRing > 0.) direct *= 1. - .52 * smoothstep(1.25,1.55,r) * (1. - smoothstep(2.17,2.44,r));
     }
     float rim = pow(1. - view, 2.5);
-    float air = uSurface == 0 ? 1. : uSurface >= 10 ? .33 : .56 * uContrast;
+    float air = uSurface == 0 ? 1. : uSurface >= 10 && uSurface < 20 ? .33 : .56 * uContrast;
     vec3 ambient = vec3(.23,.25,.32) * (.50 + .77 * view);
     if (uSurface == 0) ambient += vec3(.08,.15,.28) * (1. - day);
     vec3 color = albedo * (direct + ambient);
     color += uAir * (.21 + .46 * day) * rim * (.51 + air);
     color += uAir * air * smoothstep(-.26,.02,incidence) * (1. - smoothstep(.02,.46,incidence)) * .19;
     color += vec3(.57,.75,1.) * water * pow(max(.0,dot(reflect(-uLight,n),v)),52.);
-    gl_FragColor = vec4(color,1.);
+    // Roll off the brightest ice and clouds without clipping surface contrast.
+    vec3 excess = max(vec3(0.),color - .8);
+    gl_FragColor = vec4(min(color,vec3(.8)) + excess / (1. + 3.7 * excess),1.);
   }
 `;
 
@@ -190,16 +286,37 @@ const ringFragment = /* glsl */ `
   ${noiseGLSL}
   uniform vec3 uAir, uLight;
   uniform bool uSaturn;
+  uniform int uRingPlanet;
   varying vec3 vPoint;
+  float narrow(float r, float center, float edge) {
+    float width = max(.003,edge * .72);
+    return (1. - smoothstep(0.,width,abs(r - center))) * min(1.,.026 / width);
+  }
   void main() {
     float r = length(vPoint);
     float edge = max(fwidth(r), .002);
     // Shadow of the giant on the far arc, with a soft penumbra.
     float shadow = smoothstep(.9,1.04,length(vPoint - min(dot(vPoint,uLight),0.) * uLight));
+    // Selected ring radii from https://pds-rings.seti.org/ . Enhance opacity
+    // and width to resolve faint rings at the scale of a browser display.
+    if (uRingPlanet == 5 || uRingPlanet == 7 || uRingPlanet == 8) {
+      float dust;
+      if (uRingPlanet == 5) {
+        dust = .06 * smoothstep(1.74,1.76,r) * (1. - smoothstep(1.84,1.85,r));
+      } else if (uRingPlanet == 7) {
+        dust = .28 * narrow(r,51149./25362.,edge) + .18 * narrow(r,48300./25362.,edge)
+             + .17 * narrow(r,45661./25362.,edge) + .13 * narrow(r,44718./25362.,edge);
+      } else {
+        dust = .17 * narrow(r,62933./24622.,edge) + .12 * narrow(r,53200./24622.,edge)
+             + .03 * exp(-38. * abs(r - 42000./24622.));
+      }
+      gl_FragColor = vec4(vec3(.80,.76,.73) * (.15 + .85 * shadow),dust);
+      return;
+    }
     float band = noise3(vec3(30. * r,.13,.55)) + noise3(vec3(87. * r,.2,.52));
     float inner = smoothstep(1.22,1.63,r);
     float cassini = smoothstep(.032 - edge,.032 + edge,abs(r - 2.04));
-    float grain = .82 + .28 * (band - 1.);
+    float grain = .82 + .28 * (band - 1.) + .17 * (noise3(vec3(330.*r,.2,.51)) - .5);
     float density = (.4 + .59 * inner) * cassini;
     density *= 1. - .35 * smoothstep(2.04,2.14,r);
     density *= 1. - .7 * (1. - smoothstep(.008,.008 + edge,abs(r - 2.32)));
@@ -241,13 +358,20 @@ const holeFragment = /* glsl */ `
     float lens = arc * (1. - smoothstep(.32,.92,tilt)) * smoothstep(.03,.4,abs(p.y));
     if (y > 0. && r < 1.) heat = 0.;
     float ring = heat > lens ? discR : arcR;
-    float swirl = theta + ring * 2.8 + uTime * .48;
-    float grain = fbm(vec3(3. * vec2(cos(swirl),sin(swirl)),ring * 17.));
-    float fuel = (grain + .36) * (.97 - .22 * tanh(p.x));
+    float swirl = theta + ring * 2.8 + uTime * .75;
+    vec2 flow = vec2(cos(swirl),sin(swirl));
+    float grain = fbm(vec3(3. * flow,ring * 17.));
+    float filaments = fbm(vec3(flow * 7. + uTime * .21,ring * 77. + 4. * grain));
+    // Illustrative disk beaming and a stack of narrow photon arcs.
+    // https://science.nasa.gov/universe/black-holes/anatomy/
+    float beam = clamp(-p.x / max(.8,ring),-1.,1.) * sqrt(1. - tilt * tilt);
+    float fuel = (grain + .68 * filaments + .04) * (1. + .5 * beam);
     float light = (heat + lens * 1.45) * fuel;
     vec3 color = vec3(1.,.34,.1) * .35 * exp(-1.9 * photonR) * smoothstep(.9,1.,r);
     color += mix(vec3(1.,.31,.05),vec3(1.,.94,.77),smoothstep(.60,1.33,light)) * light * 1.32;
-    color += vec3(1.,.89,.65) * .96 * exp(-28. * photonR);
+    color += vec3(1.,.89,.65) * (.89 + .23 * beam) * exp(-38. * photonR);
+    color += vec3(1.,.76,.51) * .33 * exp(-85. * abs(r - 1.09)) * lens;
+    color = mix(color, color.bgr, .19 * max(0.,beam));
     gl_FragColor = vec4(color, 1.);
   }
 `;
@@ -337,6 +461,7 @@ function cometTail(radius: number) {
 }
 
 interface ArtOptions {
+  catalog?: 'moon' | 'belt';
   name?: string;
   solarIndex?: number;
   color?: string;
@@ -365,8 +490,26 @@ const srgb = (hex: string) => new THREE.Color(hex).convertLinearToSRGB();
 const ringAxis = new THREE.Vector3(-0.35, 1, -0.24).normalize();
 const fallback = new THREE.Vector3(-0.6, 0.75, 0.55).normalize();
 const lighting = new WeakMap<THREE.Group, THREE.Vector3>();
+const surfaceMaps = new WeakMap<THREE.Group, THREE.Texture>();
+const smallWorldSpin = new WeakMap<THREE.Group, (days: number) => void>();
 const clock = { value: 0 };
 let atlas: { volume: THREE.Data3DTexture; coasts: THREE.CanvasTexture; refs: number } | null = null;
+
+// Rocks without imaged shape models get a stable illustrative silhouette.
+function roughen(geometry: THREE.BufferGeometry, radius: number, phase: number, strength: number) {
+  const vertices = geometry.attributes.position;
+  const p = new THREE.Vector3();
+  for (let i = 0; i < vertices.count; i++) {
+    p.fromBufferAttribute(vertices, i).normalize();
+    const { x, y, z } = p;
+    const ridges = Math.sin(6 * x + phase) * Math.cos(5 * z - phase) * Math.cos(4 * y + phase);
+    const detail = Math.cos(17 * x - phase) * Math.sin(22 * y) * Math.cos(23 * z + phase);
+    const dents = Math.sin(39 * x) * Math.cos(31 * z + 28 * y);
+    p.multiplyScalar(radius * (1 + strength * (ridges + 0.34 * detail + 0.14 * dents)));
+    vertices.setXYZ(i, p.x, p.y, p.z);
+  }
+  geometry.computeVertexNormals();
+}
 
 export function createBodyArt(
   bodyClass: BodyClass,
@@ -390,7 +533,7 @@ export function createBodyArt(
 
   function sphere(fragmentShader: string, uniforms: THREE.ShaderMaterialParameters['uniforms']) {
     const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(radius, 64, 40),
+      new THREE.SphereGeometry(radius, frame ? 112 : 64, frame ? 72 : 40),
       new THREE.ShaderMaterial({ vertexShader: surfaceVertex, fragmentShader, uniforms }),
     );
     if (frame) {
@@ -478,16 +621,23 @@ export function createBodyArt(
   if (bodyClass === 'asteroid') {
     const accentColor = color ?? '#adbacd';
     if (accentColor !== '#adbacd') illuminateDust(accentColor);
+    // An indexed mesh keeps the vertex count low in dense sandbox belts.
+    const rock = new THREE.SphereGeometry(radius, 18, 12);
+    roughen(rock, radius, seed, 0.16);
+    rock.scale(1.16, 0.82, 1);
     const coreMesh = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(radius, 0),
+      rock,
       new THREE.ShaderMaterial({
-        uniforms: { uLight: common.uLight, uTint: { value: srgb(accentColor) } },
+        uniforms: { ...common, uTint: { value: srgb(accentColor) } },
         vertexShader: surfaceVertex,
         fragmentShader: /* glsl */ `
+          ${noiseGLSL}
           uniform vec3 uTint, uLight;
-          varying vec3 vNormal;
+          varying vec3 vNormal, vPosition;
           void main() {
-            gl_FragColor = vec4(uTint * (.32 + .76 * max(0.,dot(normalize(vNormal),uLight))),1.);
+            float grains = .6 + .5 * noise3(vPosition * 9.) + .3 * noise3(vPosition * 63.);
+            grains += .17 * (noise3(vPosition * 181.) - .5);
+            gl_FragColor = vec4(grains * uTint * (.28 + .80 * max(0.,dot(normalize(vNormal),uLight))),1.);
           }
         `,
       }),
@@ -502,32 +652,71 @@ export function createBodyArt(
   const index =
     bodyClass === 'moon' ? 6 : named >= 0 ? named : (paletteIdx ?? seed) % (giant ? giants.length : 6);
   const colors = options.solarIndex === undefined ? undefined : solarColors[options.solarIndex];
+  const appearances = options.catalog === 'belt' ? beltWorlds : smallWorlds;
+  const moonIndex =
+    bodyClass === 'moon' && !frame && !isComet ? appearances.findIndex(([key]) => key === name) : -1;
+  const moon = appearances[moonIndex];
+  const phase =
+    options.catalog && name
+      ? (Array.from(name).reduce((sum, ch) => (Math.imul(sum, 31) + ch.charCodeAt(0)) >>> 0, 0) % 6371) / 100
+      : 0;
   const [, base, bands, air, contrast] = colors ?? palette[index];
-  const accentColor = color ?? (isComet ? '#93e9ff' : air);
+  const titan = moon?.[0] === 'Titan';
+  const accentColor = color ?? moon?.[2] ?? (isComet ? '#93e9ff' : air);
   const rings =
     giant && (options.hasRings ?? (index === 1 || (name !== palette[index][0] && seed % 3 === 1)));
+  const map = loadSurfaceMap(options.solarIndex);
+  if (map) surfaceMaps.set(group, map);
   const uniforms = {
     ...common,
-    uSurface: { value: giant ? index + 10 : index },
+    uSurface: { value: moon?.[1] ?? (giant ? index + 10 : index) },
+    uMoonOffset: { value: moon ? (moonIndex + 1) * 1.137 : phase },
     uCoasts: { value: atlas.coasts },
-    uBase: { value: srgb(base) },
-    uBands: { value: srgb(bands) },
+    uMapped: { value: false },
+    uMap: { value: map },
+    uBase: { value: srgb(moon?.[2] ?? (options.catalog ? '#b3a89c' : base)) },
+    uBands: { value: srgb(moon?.[3] ?? (options.catalog ? '#574f4b' : bands)) },
     uAir: { value: srgb(accentColor) },
-    uContrast: { value: contrast },
+    uContrast: { value: titan ? 1 : contrast },
     uRings: { value: rings },
     uAxis: { value: frame?.axis ?? ringAxis },
     uSaturn: { value: options.solarIndex === 6 },
+    uRingPlanet: { value: options.solarIndex ?? -1 },
   };
   const coreMesh = sphere(planetFragment, uniforms);
-  if (!frame) {
+  if (map)
+    coreMesh.onBeforeRender = () => {
+      uniforms.uMapped.value = !!map.image;
+    };
+  if (moon?.[4]) {
+    // Align the long axis with the subplanet point (+Z), north with +Y.
+    const [a, b, c] = moon[4];
+    coreMesh.scale.set(b, c, a).divideScalar(Math.cbrt(a * b * c));
+  } else if (!frame && !moon && !options.catalog) {
     coreMesh.rotation.order = 'ZXY';
     coreMesh.rotation.z = rings ? 0.337 : giant ? -0.105 : -0.28;
     coreMesh.rotation.x = rings ? -0.223 : 0.08;
   }
+  if (options.catalog) {
+    const dimensions = catalogFrame(name);
+    if (dimensions) {
+      group.setRotationFromMatrix(dimensions.orientation);
+      smallWorldSpin.set(group, (days) => {
+        coreMesh.rotation.y = dimensions.longitude(days);
+      });
+    }
+    if (radius * KM_PER_UNIT < 220) {
+      roughen(coreMesh.geometry, radius, phase, moon ? 0.045 : 0.12);
+      if (!moon) {
+        const a = 1.18 + 0.12 * Math.sin(phase);
+        coreMesh.scale.set(1, 1 / a, a);
+      }
+    }
+  }
 
-  if (rings) {
+  if (rings || (giant && frame)) {
     const belt = new THREE.Mesh(
-      new THREE.RingGeometry(1.22, 2.45, 160),
+      new THREE.RingGeometry(1.22, options.solarIndex === 8 ? 2.6 : 2.45, 160),
       new THREE.ShaderMaterial({
         uniforms,
         vertexShader: /* glsl */ `
@@ -551,9 +740,9 @@ export function createBodyArt(
 
   const tailMesh = isComet ? cometTail(radius) : undefined;
   if (tailMesh) group.add(tailMesh);
-  if (bodyClass === 'moon' && accentColor !== air) illuminateDust(accentColor);
-  if (isComet || (bodyClass !== 'moon' && options.solarIndex !== 1)) {
-    const haze = isComet ? 3 : giant ? 0.54 : contrast;
+  if (bodyClass === 'moon' && !moon && accentColor !== air) illuminateDust(accentColor);
+  if (isComet || titan || (bodyClass !== 'moon' && options.solarIndex !== 1)) {
+    const haze = isComet ? 3 : titan ? 0.8 : giant ? 0.54 : contrast;
     billboard(1.65, atmosphereFragment, { ...uniforms, uHaze: { value: haze } });
   }
   return { group, coreMesh, tailMesh, accentColor };
@@ -565,6 +754,7 @@ export function updateBodyArt(bodies: readonly LitBody[], simTime: number) {
   // Choose the brightest apparent source independently for each body.
   // This also avoids shader recompilation when the number of stars changes.
   for (const b of bodies) {
+    smallWorldSpin.get(b.group)?.(simTime * DAYS_PER_UNIT);
     if (b.bodyClass === 'star' || b.bodyClass === 'blackhole') continue;
     const direction = lighting.get(b.group);
     if (!direction) continue;
@@ -583,6 +773,9 @@ export function updateBodyArt(bodies: readonly LitBody[], simTime: number) {
 
 export function disposeBodyArt(group: THREE.Group) {
   if (!lighting.delete(group)) return;
+  surfaceMaps.get(group)?.dispose();
+  surfaceMaps.delete(group);
+  smallWorldSpin.delete(group);
   group.traverse((node) => {
     if (!(node instanceof THREE.Mesh || node instanceof THREE.Points)) return;
     node.geometry.dispose();

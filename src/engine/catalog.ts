@@ -1,0 +1,134 @@
+import { Vector3 } from 'three';
+import type { CatalogGroup } from '../types.ts';
+import { MAIN_BELT, KUIPER_BELT, type BeltOrbit } from './beltData.ts';
+import { MOON_DATA, type MoonData } from './moonData.ts';
+import { SOLAR_DATA, AU_KM } from './solarData.ts';
+import { KM_PER_UNIT, UNITS_PER_AU } from './solar.ts';
+
+const TAU = Math.PI * 2;
+export interface CatalogEntry {
+  name: string;
+  radiusKm: number | null;
+  estimatedRadius: boolean;
+  axisKm: number;
+  periodDays: number;
+  retrograde: boolean;
+  source: string;
+  eccentricity: number;
+  massFraction: number;
+  // Ellipse axes point towards periapsis and 90° ahead in the orbital plane.
+  p: Vector3;
+  q: Vector3;
+  phase: number;
+}
+
+function fromElements(row: BeltOrbit, index: number): CatalogEntry {
+  const [name, diameter, axis, e, i, node, arg, M, n] = row;
+  // Rz(node) Rx(i) Rz(arg), followed by the ecliptic to Y-up rotation.
+  const dir = (a: number) =>
+    new Vector3(
+      Math.cos(node) * Math.cos(a) - Math.sin(node) * Math.sin(a) * Math.cos(i),
+      Math.sin(a) * Math.sin(i),
+      -Math.sin(node) * Math.cos(a) - Math.cos(node) * Math.sin(a) * Math.cos(i),
+    );
+  return {
+    name,
+    radiusKm: diameter ? diameter / 2 : null,
+    estimatedRadius: index >= 4,
+    axisKm: axis * AU_KM,
+    eccentricity: e,
+    periodDays: TAU / n,
+    retrograde: i > Math.PI / 2,
+    p: dir(arg).multiplyScalar(axis * UNITS_PER_AU),
+    q: dir(arg + Math.PI / 2).multiplyScalar(axis * UNITS_PER_AU * Math.sqrt(1 - e * e)),
+    phase: M,
+    massFraction: 0,
+    source: index < 4 ? 'JPL Horizons' : 'JPL SBDB',
+  };
+}
+
+function fromState(m: MoonData): CatalogEntry {
+  const systemGM = SOLAR_DATA[m.planet].gm;
+  const primaryGM =
+    systemGM - MOON_DATA.filter((b) => b.planet === m.planet).reduce((sum, b) => sum + b.gm, 0);
+  const [x, y, z] = m.position,
+    [vx, vy, vz] = m.velocity;
+  const r = new Vector3(x, z, -y).multiplyScalar(AU_KM);
+  const v = new Vector3(vx, vz, -vy).multiplyScalar(AU_KM / 86400);
+  const h = r.clone().cross(v);
+  const evec = v
+    .clone()
+    .cross(h)
+    .divideScalar(primaryGM + m.gm)
+    .sub(r.clone().normalize());
+  const e = evec.length();
+  const axis = h.lengthSq() / ((primaryGM + m.gm) * (1 - e * e));
+  const p = e < 1e-10 ? r.clone().normalize() : evec.normalize();
+  const q = h.normalize().cross(p);
+  const beta = Math.sqrt(1 - e * e);
+  const E = Math.atan2(r.dot(q) / beta, r.dot(p) + axis * e);
+  return {
+    name: m.name,
+    radiusKm: m.radiusKm,
+    estimatedRadius: m.estimatedRadius,
+    axisKm: axis,
+    eccentricity: e,
+    periodDays: Math.abs(m.periodDays),
+    retrograde: m.retrograde,
+    p: p.multiplyScalar(axis / KM_PER_UNIT),
+    q: q.multiplyScalar((axis * beta) / KM_PER_UNIT),
+    phase: E - e * Math.sin(E),
+    massFraction: m.gm / systemGM,
+    source: m.source === 'Estimate' ? 'Estimated orbit' : 'JPL ' + m.source,
+  };
+}
+
+export const groups: CatalogGroup[] = ['main', 'kuiper', 4, 5, 6, 7, 8];
+const lists = new Map<CatalogGroup, CatalogEntry[]>();
+export function catalogEntries(group: CatalogGroup): readonly CatalogEntry[] {
+  let list = lists.get(group);
+  if (!list) {
+    list =
+      typeof group === 'number'
+        ? MOON_DATA.filter((m) => m.planet === group)
+            .map(fromState)
+            .sort((a, b) => (b.radiusKm ?? 0) - (a.radiusKm ?? 0) || a.axisKm - b.axisKm)
+        : (group === 'main' ? MAIN_BELT : KUIPER_BELT).map(fromElements);
+    lists.set(group, list);
+  }
+  return list;
+}
+export function catalogTitle(group: CatalogGroup) {
+  return group === 'main'
+    ? 'Asteroid belt'
+    : group === 'kuiper'
+      ? 'Kuiper belt'
+      : SOLAR_DATA[group].name + ' moons';
+}
+
+// Evaluate relative to the moving host. The catalog is kinematic: its GM is
+// already accounted for in the system mass, and no extra force is applied.
+export function orbitAt(row: CatalogEntry, days: number, out = new Vector3()) {
+  const e = row.eccentricity;
+  const m = row.phase + TAU * ((days / row.periodDays) % 1);
+  let E = m + e * Math.sin(m);
+  for (let i = 0; i < 10; i++) {
+    const delta = (E - e * Math.sin(E) - m) / (1 - e * Math.cos(E));
+    E -= delta;
+    if (Math.abs(delta) < 1e-11) break;
+  }
+  return out
+    .copy(row.p)
+    .multiplyScalar(Math.cos(E) - e)
+    .addScaledVector(row.q, Math.sin(E));
+}
+
+export function centerOffset(planet: CatalogGroup, days: number) {
+  const offset = new Vector3(),
+    p = new Vector3();
+  if (typeof planet === 'number')
+    for (const m of catalogEntries(planet)) {
+      if (m.massFraction) offset.addScaledVector(orbitAt(m, days, p), -m.massFraction);
+    }
+  return offset;
+}

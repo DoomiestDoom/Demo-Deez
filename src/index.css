@@ -1356,3 +1356,119 @@ summary {
     padding: 0 8px;
   }
 }
+.date-button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 500 12px var(--mono);
+  padding: 7px 1px;
+}
+.date-button svg:last-child {
+  width: 13px;
+}
+.date-button:is(:hover, [aria-expanded='true']),
+.date-button time {
+  color: var(--amber);
+}
+.calendar {
+  left: var(--edge);
+  right: auto;
+  top: auto;
+  bottom: calc(var(--bottom) + 78px);
+}
+.calendar input {
+  width: 100%;
+  color-scheme: dark;
+}
+.calendar .row {
+  margin-block: 15px;
+}
+.playback .speed {
+  white-space: nowrap;
+}
+@media (max-width: 1190px) {
+  .solar-scale {
+    top: calc(var(--top) + 48px);
+  }
+}
+@media (max-width: 1010px) {
+  .date-button {
+    gap: 4px;
+    font-size: 11px;
+  }
+  .date-button time {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  .install-app {
+    display: none;
+  }
+  .solar-scale {
+    top: calc(var(--top) + 77px);
+    gap: 0;
+  }
+  .solar-scale button {
+    padding: 0 7px;
+    font-size: 11px;
+  }
+  .solar-scale button svg {
+    display: none;
+  }
+  .solar-scale .separator {
+    margin: 0 1px;
+  }
+}
+@media (max-width: 565px) {
+  .calendar {
+    bottom: var(--bottom);
+    top: auto;
+  }
+  .date-button {
+    padding: 0 1px;
+  }
+  .date-button time {
+    display: block;
+    font-size: 10px;
+  }
+  .date-button svg {
+    display: none;
+  }
+  .date-button svg:last-child {
+    display: block;
+    width: 11px;
+  }
+  .playback .speed {
+    font-size: 11px;
+  }
+  .solar-scale button {
+    padding: 0 6px;
+  }
+}
+@media (max-width: 365px) {
+  .solar-scale button {
+    font-size: 10px;
+    padding: 0 5px;
+  }
+  .date-button time {
+    font-size: 9px;
+  }
+}
+@media (max-height: 535px) and (orientation: landscape) {
+  .solar-scale {
+    top: calc(var(--top) + 40px);
+  }
+  .date-button {
+    font-size: 10px;
+  }
+  .readings {
+    flex-direction: column;
+    gap: 0;
+  }
+  .readings .date-button span {
+    display: flex;
+  }
+  .date-button svg {
+    display: none;
+  }
+}

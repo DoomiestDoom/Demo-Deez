@@ -39,6 +39,7 @@ const notices = await Promise.all(
     '@fontsource-variable/space-grotesk',
   ].map(async (pkg) => pkg + '\n' + (await readFile('node_modules/' + pkg + '/LICENSE', 'utf8'))),
 );
+notices.push(await readFile('docs/map-credits.md', 'utf8'));
 await mkdir('dist', { recursive: true });
 await writeFile('dist/THIRD-PARTY-NOTICES.txt', notices.join('\n\n'));
 await writeFile(

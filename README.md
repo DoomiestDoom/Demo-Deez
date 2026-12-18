@@ -2,8 +2,9 @@
 
 [Launch Orbita](https://doomiestdoom.github.io/Demo-Deez/) · [Standalone edition](https://doomiestdoom.github.io/Demo-Deez/Orbita.html)
 
-Orbita is a 3D gravity sandbox for desktop and touch screens. Launch a planet,
-watch its path change as the stars move, then rewind and try a different speed.
+Orbita is a 3D Solar System explorer and gravity sandbox. Find where the
+planets were on a particular day, follow a moon, or launch a planet and
+see how its gravity changes the system.
 
 ![Solar System in Orbita](docs/solar-system.png)
 
@@ -11,9 +12,15 @@ watch its path change as the stars move, then rewind and try a different speed.
 
 ## Open Orbita
 
-Open `dist/Orbita.html` in a WebGL 2 browser to play offline. That single file
-contains the renderer, procedural textures, interface and fonts. If you're
-starting from source, use Node.js 24 and npm.
+In Chrome, open the [live app](https://doomiestdoom.github.io/Demo-Deez/)
+and select **Install Orbita** in Settings when offered, or use Chrome's
+install icon in the address bar. Let the first online load finish before
+going offline. The installed app opens in its own window. Close older
+Orbita tabs and windows to finish installing an update.
+
+The standalone edition also works offline. Save `Orbita.html` and open it
+in a WebGL 2 browser. It contains the maps, orbit data, renderer and fonts.
+To run from source, use Node.js 24 and npm.
 
 ```sh
 npm ci
@@ -25,9 +32,18 @@ run `npm run build`. Use `npm run preview` to serve the site locally.
 
 ## Explore the Solar System
 
-The Sun, eight planets and Moon start at **1 January 2026, 00:00 TDB**.
-At 1× speed the simulation advances four days per second of playback. The
-date on screen is the simulated date. Reset returns to the starting epoch.
+The Sun, eight planets and Earth's Moon start at **1 January 2026, 00:00 TDB**.
+Reset returns to that date.
+
+- Click the **date** and choose **Go to date** to pause at midnight on
+  any day from 1850 through 2149. **Now** follows the current time at one
+  simulated second per second. The clock uses barycentric dynamical time
+  (TDB). Positions are geometric, without light travel time to an observer.
+- Open **Playback speed** to choose real time, one hour per second or
+  accelerated playback. **1×** is four days per second. **1 yr/s** and
+  **10 yr/s** are available in the unedited Solar System. Editing orbits
+  or gravity switches to sandbox evolution. Choosing a date restores the
+  original system, and **Rewind** returns to the edits.
 
 - **Full system** frames Neptune's orbit. Choose **Inner planets** to see
   Mercury through Mars. Both views use a single distance scale.
@@ -35,8 +51,12 @@ date on screen is the simulated date. Reset returns to the starting epoch.
   gravitational pull or collision radii. Click it for **True sizes**. At this
   scale, even Earth can be smaller than a pixel.
 - Open **View options** and choose a body for a close look. **Earth & Moon**
-  frames the lunar orbit. Click a name to see speed, radius, distance and
-  orbital estimates. Inclinations use the J2000 ecliptic as their reference.
+  frames the lunar orbit. Click a name to see spin, axial tilt, speed,
+  radius, distance and orbital estimates. Inclinations use the J2000 ecliptic.
+- In **Moons & belts**, choose a planet or belt and search by name or
+  designation. **All moons** zooms out to include the distant satellites.
+  **Focus camera** shows a close-up when a radius is available. The layer
+  switches in **View options** control markers for the moons and belts.
 - **Orrery** keeps the original compressed layout and loads older Solar System
   saves. Use it to see the eight planets together at larger apparent sizes.
 
@@ -94,7 +114,11 @@ Moon move separately. Mars and the four giant planets each represent a
 planetary system at its center of mass. Their displayed radii describe the
 planets alone. [Rotation axes and rates](src/engine/solarRotation.ts) use
 [JPL's planetary constants](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc).
-Axes stay fixed at the epoch. Surface textures and atmospheres are illustrative.
+Axes stay fixed at the epoch. The Sun and planets use mean spin rates.
+All eight planets and the Moon have [2K maps](docs/map-credits.md). The
+renderer adds atmospheric lighting, rings and shadows. Cloud patterns,
+solar activity and the modeled surfaces of other moons and small bodies
+are illustrative. They do not reconstruct observations on the selected day.
 
 The [integrator](src/engine/physics.ts) advances all ten bodies together.
 It uses a fourth-order composition of velocity Verlet for Newtonian gravity,
@@ -102,8 +126,46 @@ the leading solar relativistic correction and Earth's quadrupole term for
 the Moon. Steps span at most 36 simulated minutes. An [independent check](tests/solar.test.mjs)
 compares Sun-relative positions against Horizons on 1 January 2027. At
 that date, all eight planet positions were within 1 km and the Moon within
-5 km. Errors vary with time. Asteroids, higher-order terms and most
-individual satellites are omitted. Editing the system changes its future.
+5 km. Errors vary with time. The force model omits individual asteroids
+and higher-order terms.
+
+### Dates and satellite orbits
+
+The [calendar](src/engine/calendar.ts) uses states sampled every 64 days
+from [JPL DE440s](https://ssd.jpl.nasa.gov/planets/eph_export.html).
+It integrates from the nearest sample and refreshes the unedited system as
+the date advances. At [five test dates](tests/calendar.test.mjs) across
+the supported range, planet and planetary system positions differed from
+the original kernel by less than 9 m, and the Moon by less than 398 m.
+These checks measure agreement with the kernel at specific times. Actual
+uncertainties depend on the object and date.
+
+The **10 bodies** counter tracks objects under mutual gravity. The
+[satellite catalog](https://ssd.jpl.nasa.gov/sats/discovery.html) adds
+455 orbits to Earth's independently integrated Moon. That gives 456 moons
+of the eight planets, including 2 at Mars, 115 at Jupiter, 293 at Saturn,
+29 at Uranus and 16 at Neptune. The catalog uses JPL satellite kernels and
+Horizons at the starting epoch. Daphnis and S/2009 S 1 use estimated
+orbits. Unknown radii appear as markers and estimated radii are labeled.
+
+The two belts sample 4,096 main-belt asteroids and 2,743 Kuiper-region
+objects from [JPL's Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html).
+Eight landmarks including Ceres and Pluto use Horizons elements. The
+[selection criteria](scripts/update-belts.mjs) limit the sample to keep
+the offline app small. Marker sizes are illustrative.
+
+The [catalog orbits](src/engine/catalog.ts) use fixed Keplerian elements
+relative to their moving hosts. They do not participate in collisions or
+exert additional forces. Their positions can drift away from observations,
+especially far from 2026 or for strongly perturbed moons. The planetary
+date checks above do not measure the accuracy of those orbits.
+
+The data is included in the repository. To refresh it, run
+`python3 scripts/moons.py`, `node scripts/update-belts.mjs`, and
+`python3 scripts/planet-epochs.py /path/to/de440s.bsp` with the original
+[NAIF kernel](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp).
+
+### Sandbox
 
 The sandbox scenes use softened gravity, velocity Verlet and a playback
 clock in model units. The black hole, dust and gravity grid are illustrative.
@@ -138,7 +200,8 @@ npm run test:browser
 
 The browser test runs the standalone file offline in an isolated Chrome or
 Chromium session. Set `CHROME_BIN` if the browser is outside your PATH.
-It checks true sizes, planetary readings, lunar distance, touch selection,
-orbit completion, rewind, reload persistence and snapshot import. The unit
-tests cover gravity, collisions, orbital stability, the solar ephemeris,
-the Figure Eight forecast and snapshot validation.
+It checks true sizes, planetary readings, lunar distance, date jumps, real
+time, fast playback, catalog search, touch selection, orbit completion,
+rewind, reload persistence and snapshot import. The unit tests cover
+gravity, collisions, the solar ephemeris, catalog orbits, the Figure Eight
+forecast and snapshot validation.

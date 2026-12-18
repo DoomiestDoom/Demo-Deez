@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type {
   BodyClass,
+  CatalogFocus,
   CameraPreset,
   EngineSettings,
   EngineStats,
@@ -28,6 +29,13 @@ import {
 } from './physics';
 
 import { BASE_G, DAYS_PER_UNIT, solarRadius } from './solar';
+import { SolarCatalog } from './solarCatalog';
+import { PlanetCalendar, MIN_DAY, MAX_DAY, REAL_TIME } from './calendar';
+import { solarFrame } from './solarRotation';
+import epochFile from './planetEpochs.bin?url&inline';
+const calendar = new PlanetCalendar(
+  Uint8Array.from(atob(epochFile.slice(epochFile.indexOf(',') + 1)), (c) => c.charCodeAt(0)),
+);
 const MAX_BODIES = 185;
 const MAX_TRAIL_POINTS = 260;
 const GRID_SIZE = 160;
@@ -146,6 +154,9 @@ export class OrbitalEngine {
   private touches = new Set<number>();
   private sky: Sky;
   private overlay: OrbitOverlay;
+  private catalog: SolarCatalog;
+  private catalogFocus: CatalogFocus | null = null;
+  private reference = false;
 
   // Spacetime gravity-well grid (clean quad-only LineSegments)
   private gridMesh: THREE.LineSegments;
@@ -210,6 +221,7 @@ export class OrbitalEngine {
     container: HTMLElement,
     onStats: (stats: EngineStats) => void,
     onSettingsSync?: (patch: Partial<EngineSettings>) => void,
+    openCatalog?: () => void,
   ) {
     this.container = container;
     this.onStats = onStats;
@@ -252,6 +264,10 @@ export class OrbitalEngine {
       RIGHT: THREE.MOUSE.ROTATE,
     };
 
+    this.catalog = new SolarCatalog(this.scene, container, (focus) => {
+      this.showCatalog(focus);
+      openCatalog?.();
+    });
     this.overlay = new OrbitOverlay(this.scene, container, (id) => this.select(id));
 
     // 6. Dynamic 3D Spacetime Curvature Grid (diagonal-free quad fabric with radial edge fade)
@@ -458,6 +474,8 @@ export class OrbitalEngine {
   public snapshot() {
     return captureSnapshot({
       preset: this.currentPreset,
+      catalog: this.catalogFocus ?? undefined,
+      reference: this.currentPreset === 'solar' ? this.reference : undefined,
       settings: this.settings,
       simTime: this.simTime,
       mergers: this.mergers,
@@ -517,12 +535,26 @@ export class OrbitalEngine {
     this.nameCounter = state.nameCounter;
     this.mergers = state.mergers;
     this.simTime = state.simTime;
+    this.reference = state.reference ?? false;
+    if (state.catalog) {
+      const target = this.catalog.target(
+        state.catalog,
+        this.bodies,
+        this.simTime * DAYS_PER_UNIT,
+        this.camera.aspect,
+      );
+      if (target) {
+        this.catalogFocus = state.catalog;
+        this.lastTrackedPos.copy(target.look);
+      }
+    }
     if (state.mission) {
       this.missionAngle = state.mission.angle;
       this.missionTarget = state.mission.target;
       this.previousAngle = state.mission.previousAngle;
     }
     this.aimCamera();
+    if (this.catalogFocus) this.controls.minDistance = 1e-10;
     this.camera.position.fromArray(state.position);
     this.controls.target.fromArray(state.target);
     this.controls.update();
@@ -548,7 +580,61 @@ export class OrbitalEngine {
     }
   }
 
+  private editSolar() {
+    if (!this.reference) return;
+    this.reference = false;
+    if (this.settings.timeScale > 5) {
+      this.settings.timeScale = 1;
+      this.onSettingsSync?.({ timeScale: 1 });
+    }
+  }
+
+  public goToDay(day: number, live = false) {
+    if (!Number.isFinite(day) || day < MIN_DAY || day > MAX_DAY) return;
+    this.checkpoint();
+    if (!this.reference) this.loadPreset('solar', false);
+    calendar.set(this.bodies, day);
+    this.simTime = day / DAYS_PER_UNIT;
+    for (const b of this.bodies) {
+      b.coreMesh.rotation.y = solarFrame(b.solarIndex!).meridian + b.spinSpeed * day;
+      b.trailPoints = [b.pos.clone()];
+      b.lastTrailPos.copy(b.pos);
+    }
+    this.lastFrameTime = performance.now();
+    const changes = { paused: !live, timeScale: live ? REAL_TIME : this.settings.timeScale };
+    this.updateSettings(changes);
+    this.onSettingsSync?.(changes);
+  }
+
+  public showCatalog(focus: CatalogFocus | null) {
+    if (!focus) return this.solarRegion(false);
+    this.clearSelection();
+    const target = this.catalog.target(focus, this.bodies, this.simTime * DAYS_PER_UNIT, this.camera.aspect);
+    if (!target) return;
+    const changes =
+      focus.group === 'main'
+        ? { mainBelt: true }
+        : focus.group === 'kuiper'
+          ? { kuiperBelt: true }
+          : { showMoons: true };
+    this.updateSettings(changes);
+    this.onSettingsSync?.(changes);
+    this.catalogFocus = focus;
+    this.lastTrackedPos.copy(target.look);
+    this.camLerpTarget = { pos: target.offset.add(target.look), look: target.look };
+  }
+
   public updateSettings(patch: Partial<EngineSettings>) {
+    if (patch.gravityG !== undefined && patch.gravityG !== this.settings.gravityG) this.editSolar();
+    if (
+      this.catalogFocus &&
+      (this.catalogFocus.group === 'main'
+        ? patch.mainBelt === false
+        : this.catalogFocus.group === 'kuiper'
+          ? patch.kuiperBelt === false
+          : patch.showMoons === false)
+    )
+      this.clearSelection();
     this.settings = { ...this.settings, ...patch };
     if (patch.showGrid !== undefined) {
       this.gridMesh.visible = patch.showGrid;
@@ -623,6 +709,7 @@ export class OrbitalEngine {
   public select(id: number) {
     const body = this.bodies.find((b) => b.id === id);
     if (!body) return;
+    this.catalogFocus = null;
     this.selectedBodyId = id;
     this.lastTrackedPos.copy(body.pos);
     const offset = this.camera.position.clone().sub(this.controls.target);
@@ -633,14 +720,23 @@ export class OrbitalEngine {
   public focusSelected() {
     const body = this.bodies.find((b) => b.id === this.selectedBodyId);
     if (!body) return;
-    const offset = this.camera.position
-      .clone()
-      .sub(this.controls.target)
-      .setLength(
-        body.solarIndex !== undefined
-          ? body.radius * (body.hasRings ? 19 : 12) * Math.max(1, 0.8 / this.camera.aspect)
-          : Math.max(7, body.radius * 10),
-      );
+    const offset = this.camera.position.clone().sub(this.controls.target).normalize();
+    if (body.solarIndex !== undefined) {
+      // Give a first-time viewer a lit hemisphere and an oblique view of
+      // Saturn's rings. Move only the camera, preserving the actual phase.
+      const sun = this.bodies.find((b) => b.solarIndex === 0);
+      if (sun && sun !== body) {
+        const light = sun.pos.clone().sub(body.pos).normalize();
+        if (offset.dot(light) < 0.2) offset.addScaledVector(light, 1.3).normalize();
+      }
+      if (body.solarIndex === 6) {
+        const pole = solarFrame(6).axis;
+        const elevation = pole.dot(offset);
+        if (Math.abs(elevation) < 0.4)
+          offset.addScaledVector(pole, (elevation < 0 ? -0.52 : 0.52) - elevation);
+      }
+      offset.setLength(body.radius * (body.hasRings ? 16 : 10) * Math.max(1, 0.85 / this.camera.aspect));
+    } else offset.setLength(Math.max(7, body.radius * 10));
     this.camLerpTarget = { pos: body.pos.clone().add(offset), look: body.pos.clone() };
   }
 
@@ -657,10 +753,13 @@ export class OrbitalEngine {
 
   public clearAll() {
     this.checkpoint();
+    this.editSolar();
     this.resetScene();
   }
 
   private resetScene() {
+    this.reference = false;
+    this.catalog.hide();
     this.clearSelection();
     for (const b of [...this.bodies]) this.removeBody(b);
     this.updateFX(10);
@@ -676,6 +775,7 @@ export class OrbitalEngine {
   }
 
   private removeBody(body: CelestialBody) {
+    this.editSolar();
     const idx = this.bodies.indexOf(body);
     if (idx !== -1) this.bodies.splice(idx, 1);
     this.scene.remove(body.group);
@@ -705,6 +805,7 @@ export class OrbitalEngine {
     const b = this.bodies.find((x) => x.id === this.selectedBodyId);
     if (!b) return;
     this.checkpoint();
+    this.editSolar();
     const primary = this.findDominantAttractor(b.pos, b.id);
     if (primary && primary.mass > b.mass) {
       b.vel.sub(primary.vel).multiplyScalar(factor).add(primary.vel);
@@ -718,6 +819,7 @@ export class OrbitalEngine {
   }
 
   public clearSelection() {
+    this.catalogFocus = null;
     this.selectedBodyId = null;
     this.camLerpTarget = null;
     this.selectionRing.visible = false;
@@ -750,6 +852,7 @@ export class OrbitalEngine {
       isComet?: boolean;
     },
   ): CelestialBody {
+    if (!this.buildingScene) this.editSolar();
     // Enforce cap by recycling oldest small body first
     if (this.bodies.length >= MAX_BODIES) {
       const victim =
@@ -885,6 +988,10 @@ export class OrbitalEngine {
     this.currentPreset = preset;
     this.resetScene();
 
+    if (preset !== 'solar' && (this.settings.timeScale < 0.1 || this.settings.timeScale > 5)) {
+      this.settings.timeScale = 1;
+      this.onSettingsSync?.({ timeScale: 1 });
+    }
     // Ensure non-zero gravity when switching presets
     if (preset === 'solar' || this.settings.gravityG < 0.1) {
       this.settings.gravityG = 1.0;
@@ -894,6 +1001,7 @@ export class OrbitalEngine {
 
     this.buildingScene = true;
     populate(preset, G, this.spawnBody.bind(this));
+    this.reference = preset === 'solar';
     this.buildingScene = false;
     this.aimCamera();
     this.camera.position.copy(framing(preset, this.camera.aspect));
@@ -1591,6 +1699,7 @@ export class OrbitalEngine {
       this.aimStart.copy(pt);
     } else if (tool === 'well') {
       this.checkpoint();
+      this.editSolar();
       this.wellActive = true;
       this.wellPos.copy(pt);
       this.wellRing.position.copy(pt);
@@ -1734,7 +1843,7 @@ export class OrbitalEngine {
     const reset = vertical(this.currentPreset, this.camera.aspect) !== vertical(this.currentPreset, aspect);
     this.camera.aspect = aspect;
     this.aimCamera();
-    if (reset && !this.selectedBodyId) {
+    if (reset && !this.selectedBodyId && !this.catalogFocus) {
       const inner = this.currentPreset === 'solar' && this.controls.getDistance() < fit(aspect) * 0.25;
       this.camera.position.copy(framing(this.currentPreset, aspect, inner ? 'inner' : 'angled')).add(look);
     }
@@ -1830,10 +1939,25 @@ export class OrbitalEngine {
     }
 
     // Let the inner planets breathe. The sandbox presets run at a quicker pace.
-    const simDt = this.settings.paused ? 0 : rawDt * this.settings.timeScale * pace(this.currentPreset);
+    const solar = this.currentPreset === 'solar';
+    const wallTime = solar && this.reference ? Math.max(elapsed, 0) : rawDt;
+    let simDt = this.settings.paused ? 0 : wallTime * this.settings.timeScale * pace(this.currentPreset);
     if (simDt) {
       if (now - this.checkpointTime > 1000 && !this.pointerDown) this.checkpoint();
-      this.stepPhysics(simDt);
+      const oldDay = this.simTime * DAYS_PER_UNIT;
+      if (this.reference && oldDay + simDt * DAYS_PER_UNIT >= MAX_DAY) {
+        simDt = Math.max(0, (MAX_DAY - oldDay) / DAYS_PER_UNIT);
+        this.settings.paused = true;
+        this.onSettingsSync?.({ paused: true });
+        this.pushEvent('Reached the end of 2149');
+      }
+      const newDay = oldDay + simDt * DAYS_PER_UNIT;
+      if (
+        this.reference &&
+        (calendar.anchor(oldDay) !== calendar.anchor(newDay) || simDt * DAYS_PER_UNIT > 32)
+      )
+        calendar.set(this.bodies, Math.min(MAX_DAY, newDay));
+      else this.stepPhysics(simDt);
       this.simTime += simDt;
       this.updateMission();
     }
@@ -1877,14 +2001,33 @@ export class OrbitalEngine {
       }
     }
 
-    if (this.currentPreset === 'solar') {
+    if (this.catalogFocus) {
+      const target = this.catalog.target(
+        this.catalogFocus,
+        this.bodies,
+        this.simTime * DAYS_PER_UNIT,
+        this.camera.aspect,
+      );
+      if (target) {
+        const delta = target.look.clone().sub(this.lastTrackedPos);
+        this.camera.position.add(delta);
+        this.controls.target.add(delta);
+        this.camLerpTarget?.pos.add(delta);
+        this.camLerpTarget?.look.add(delta);
+        this.lastTrackedPos.copy(target.look);
+        this.controls.minDistance = target.min;
+      } else this.clearSelection();
+    } else if (this.currentPreset === 'solar') {
       const tracked = this.bodies.find((body) => body.id === this.selectedBodyId);
       this.controls.minDistance = tracked ? tracked.radius * 1.3 : 0.0005;
     }
 
     // Smooth camera preset transition
     if (this.camLerpTarget) {
-      const fade = this.reduceMotion ? 1 : 1 - Math.exp(-rawDt * 7.5);
+      const fade =
+        this.reduceMotion || this.catalogFocus?.closeUp
+          ? 1
+          : 1 - Math.exp(-rawDt * (this.catalogFocus ? 14 : 7.5));
       this.camera.position.lerp(this.camLerpTarget.pos, fade);
       this.controls.target.lerp(this.camLerpTarget.look, fade);
       const { pos, look } = this.camLerpTarget;
@@ -1907,6 +2050,7 @@ export class OrbitalEngine {
     }
 
     this.controls.update();
+    const localView = this.catalogFocus?.closeUp || typeof this.catalogFocus?.group === 'number';
     if (this.currentPreset === 'solar') {
       // Keep enough depth precision to focus on a true-scale Mercury and
       // still frame Neptune's entire orbit in the overview.
@@ -1915,7 +2059,7 @@ export class OrbitalEngine {
       // Leave room for the inspector when following a planet on a phone.
       const width = this.container.clientWidth,
         height = this.container.clientHeight;
-      if (this.selectedBodyId !== null && width <= 680 && height > width) {
+      if ((this.selectedBodyId !== null || this.catalogFocus) && width <= 680 && height > width) {
         this.camera.setViewOffset(width, height, 0, height * 0.13, width, height);
       } else if (this.camera.view?.enabled) this.camera.clearViewOffset();
       else this.camera.updateProjectionMatrix();
@@ -1925,15 +2069,24 @@ export class OrbitalEngine {
           ? b.radius
           : solarRadius(b.solarIndex, b.radius, this.camera.position.distanceTo(b.pos));
         b.group.scale.setScalar(b.displayRadius / b.initialRadius);
-        b.trailLine.visible = this.settings.showTrails && range > 2;
+        b.trailLine.visible = this.settings.showTrails && range > 2 && !localView;
       }
     }
+    if (solar)
+      this.catalog.update(
+        this.bodies,
+        this.simTime * DAYS_PER_UNIT,
+        this.catalogFocus,
+        this.camera,
+        this.controls.getDistance(),
+        this.settings,
+      );
     this.selectionRing.quaternion.copy(this.camera.quaternion);
     this.sky.update(this.camera);
     this.overlay.update(
       this.bodies,
       this.camera,
-      this.settings,
+      localView ? { ...this.settings, showOrbits: false } : this.settings,
       this.selectedBodyId,
       BASE_G * this.settings.gravityG,
     );
@@ -1948,11 +2101,13 @@ export class OrbitalEngine {
         solarView:
           this.currentPreset === 'solar'
             ? {
+                reference: this.reference,
+                focus: this.catalogFocus,
                 inner: this.controls.getDistance() < framing('solar', this.camera.aspect).length() * 0.25,
                 closeUp: this.controls.getDistance() < 5,
                 bodies: this.bodies
                   .filter((b) => b.solarIndex !== undefined)
-                  .map(({ id, name }) => ({ id, name })),
+                  .map(({ id, name, solarIndex }) => ({ id, name, index: solarIndex! })),
               }
             : undefined,
         preset: this.currentPreset,
@@ -1989,6 +2144,7 @@ export class OrbitalEngine {
     window.removeEventListener('resize', this.onResize);
     this.resetScene();
     this.overlay.dispose();
+    this.catalog.dispose();
     this.sky.dispose();
     this.sound.dispose();
     this.controls.dispose();

@@ -5,6 +5,7 @@ import {
   CircleHelp,
   Clock3,
   Copy,
+  Download,
   FastForward,
   Focus,
   Fullscreen,
@@ -32,20 +33,49 @@ import {
 } from 'lucide-react';
 import { OrbitalEngine, BODY_SPECS } from './engine/orbitalEngine';
 import { pace } from './engine/presets';
-import { DAYS_PER_SECOND, solarDate, SPEED_KMS } from './engine/solar';
+import { DAYS_PER_SECOND, DAYS_PER_UNIT, solarDate, SPEED_KMS } from './engine/solar';
 import { readSharedSnapshot, shareUrl } from './engine/snapshots';
 import { defaults, type EngineSettings, type EngineStats, type ScenePresetId, type ToolId } from './types';
 import { scenes, tools, Panel, Library, Lab, ViewOptions, Help, Inspector, Builder } from './controls';
 
+import { CatalogPanel } from './CatalogPanel';
+import { SolarDate } from './SolarDate';
+import { ONE_HOUR, ONE_YEAR, REAL_TIME, solarClock } from './engine/calendar';
+
+interface InstallPrompt extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 const offline = location.protocol === 'file:';
-const speeds = [0.1, 0.25, 0.5, 1, 2, 3, 5];
+const regularSpeeds = [0.1, 0.25, 0.5, 1, 2, 3, 5];
+const solarSpeeds = [REAL_TIME, ONE_HOUR, ...regularSpeeds];
+const allSpeeds = [...solarSpeeds, ONE_YEAR, ONE_YEAR * 10];
+function speedLabel(speed: number) {
+  if (speed === REAL_TIME) return 'Real time';
+  if (speed === ONE_HOUR) return '1 h/s';
+  if (speed === ONE_YEAR) return '1 yr/s';
+  if (speed === ONE_YEAR * 10) return '10 yr/s';
+  return speed + '×';
+}
 const predictions = {
   impact: 'Collision course',
   escape: 'Escape trajectory',
   circular: 'Circular orbit',
   elliptical: 'Elliptical orbit',
 };
-type Menu = 'scenes' | 'builder' | 'lab' | 'view' | 'save' | 'share' | 'speed' | 'help' | 'events' | null;
+type Menu =
+  | 'catalog'
+  | 'date'
+  | 'scenes'
+  | 'builder'
+  | 'lab'
+  | 'view'
+  | 'save'
+  | 'share'
+  | 'speed'
+  | 'help'
+  | 'events'
+  | null;
 
 function IconButton({
   label,
@@ -87,6 +117,21 @@ export default function App() {
   const engine = useRef<OrbitalEngine | null>(null);
   const [settings, setSettings] = useState(defaults);
   const [stats, setStats] = useState<EngineStats | null>(null);
+  const [install, setInstall] = useState<InstallPrompt | null>(null);
+  useEffect(() => {
+    const available = (event: Event) => {
+      if (window.matchMedia('(display-mode: standalone)').matches) return;
+      event.preventDefault();
+      setInstall(event as InstallPrompt);
+    };
+    const clear = () => setInstall(null);
+    window.addEventListener('beforeinstallprompt', available);
+    window.addEventListener('appinstalled', clear);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', available);
+      window.removeEventListener('appinstalled', clear);
+    };
+  }, []);
   const [menu, setMenu] = useState<Menu>(null);
   const [toast, setToast] = useState('');
   const [link, setLink] = useState('');
@@ -125,6 +170,7 @@ export default function App() {
           }
         },
         sync,
+        () => setMenu('catalog'),
       );
     } catch (e) {
       console.error(e);
@@ -242,7 +288,20 @@ export default function App() {
     return () => window.removeEventListener('keydown', keys);
   }, [settings, preset, simulation, hide, menu]);
 
+  const speeds = preset === 'solar' ? (stats?.solarView?.reference ? allSpeeds : solarSpeeds) : regularSpeeds;
   const speedIdx = speeds.indexOf(settings.timeScale);
+  const days = (stats?.simTime ?? 0) * DAYS_PER_UNIT;
+  async function installApp() {
+    if (!install) return;
+    try {
+      await install.prompt();
+      await install.userChoice;
+    } catch {
+      notify('Use Install in Chrome’s menu.');
+    } finally {
+      setInstall(null);
+    }
+  }
   const shared = { settings, change, close };
   const placing = tool.id === 'launch' || tool.id === 'orbit';
   const controls = simulation && { engine: simulation, close, notify };
@@ -280,6 +339,11 @@ export default function App() {
             </button>
           </div>
           <nav aria-label="Simulation options">
+            {install && (
+              <IconButton label="Install Orbita" styleName="install-app" click={installApp}>
+                <Download />
+              </IconButton>
+            )}
             <IconButton
               label={settings.soundEnabled ? 'Mute sound' : 'Enable sound'}
               click={() => {
@@ -308,16 +372,19 @@ export default function App() {
         {stats?.solarView && !menu && tool.id === 'focus' && (
           <nav aria-label="Solar System scale" className="solar-scale surface">
             <button
-              aria-pressed={!stats.solarView.closeUp && !stats.solarView.inner}
+              aria-pressed={!stats.solarView.focus && !stats.solarView.closeUp && !stats.solarView.inner}
               onClick={() => simulation?.solarRegion(false)}
             >
               Full system
             </button>
             <button
-              aria-pressed={!stats.solarView.closeUp && stats.solarView.inner}
+              aria-pressed={!stats.solarView.focus && !stats.solarView.closeUp && stats.solarView.inner}
               onClick={() => simulation?.solarRegion(true)}
             >
               Inner planets
+            </button>
+            <button aria-pressed={!!stats.solarView.focus} onClick={() => toggle('catalog')}>
+              Moons &amp; belts
             </button>
             <span className="separator" />
             <button
@@ -387,14 +454,28 @@ export default function App() {
         </nav>
         <footer>
           <div className="readings">
-            <span title="Number of simulated bodies">
+            <span title="Bodies integrated under mutual gravity. Catalog orbits are displayed separately.">
               <Orbit />
               {stats?.bodies ?? 0} {stats?.bodies === 1 ? 'body' : 'bodies'}
             </span>
-            <span title={preset === 'solar' ? 'Simulation date (TDB)' : 'Elapsed simulation time'}>
-              <Clock3 />
-              {preset === 'solar' ? solarDate(stats?.simTime ?? 0) : clock(elapsed)}
-            </span>
+            {preset === 'solar' ? (
+              <button
+                className="date-button"
+                aria-label="Simulation date"
+                aria-expanded={menu === 'date'}
+                onClick={() => toggle('date')}
+              >
+                <Clock3 />
+                <span>{solarDate(stats?.simTime ?? 0)}</span>
+                {settings.timeScale < 0.1 && <time>{solarClock(days)}</time>}
+                <ChevronDown />
+              </button>
+            ) : (
+              <span title="Elapsed simulation time">
+                <Clock3 />
+                {clock(elapsed)}
+              </span>
+            )}
           </div>
           <nav className="playback surface" aria-label="Time controls">
             <IconButton position="above" label="Reset system" click={() => choose(preset)}>
@@ -440,7 +521,8 @@ export default function App() {
               aria-expanded={menu === 'speed'}
               onClick={() => toggle('speed')}
             >
-              {settings.timeScale}×<ChevronDown />
+              {speedLabel(settings.timeScale)}
+              <ChevronDown />
             </button>
           </nav>
           <button className="help" aria-label="Controls" onClick={() => toggle('help')}>
@@ -515,6 +597,19 @@ export default function App() {
             {stats.mission.complete && <button onClick={() => choose('challenge')}>Try again</button>}
           </div>
         )}
+        {menu === 'catalog' && simulation && stats?.solarView && (
+          <CatalogPanel
+            focus={stats.solarView.focus}
+            select={(focus) => simulation.showCatalog(focus)}
+            close={close}
+            hosts={stats.solarView.bodies.map((b) => b.index)}
+            days={days}
+            lunar={() => simulation.lunarView()}
+          />
+        )}
+        {menu === 'date' && simulation && stats?.solarView && (
+          <SolarDate engine={simulation} days={days} reference={stats.solarView.reference} close={close} />
+        )}
         {menu === 'scenes' && (
           <Panel title="Systems" side="scenes" close={close}>
             {scenes.map(({ id, title, icon: Icon, description }) => (
@@ -544,7 +639,8 @@ export default function App() {
                 aria-pressed={speed === settings.timeScale}
                 onClick={() => setSpeed(speed)}
               >
-                {speed}×{speed === settings.timeScale && <Check />}
+                {speedLabel(speed)}
+                {speed === settings.timeScale && <Check />}
               </button>
             ))}
           </Panel>
@@ -561,6 +657,12 @@ export default function App() {
         )}
         {menu === 'lab' && stats && controls && (
           <Panel title="Settings" close={close}>
+            {install && (
+              <button className="primary" onClick={installApp}>
+                <Download />
+                Install Orbita
+              </button>
+            )}
             <Lab {...shared} {...controls} stats={stats} />
           </Panel>
         )}
@@ -612,7 +714,15 @@ export default function App() {
           </Panel>
         )}
         {!menu && stats?.selected && simulation && (
-          <Inspector body={stats.selected} engine={simulation} close={() => simulation.clearSelection()} />
+          <Inspector
+            body={stats.selected}
+            engine={simulation}
+            close={() => simulation.clearSelection()}
+            catalog={(group) => {
+              simulation.showCatalog({ group });
+              setMenu('catalog');
+            }}
+          />
         )}
         {toast && (
           <div role="status" className="toast surface">

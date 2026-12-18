@@ -13,8 +13,8 @@ const chrome =
     .find(existsSync);
 
 test(
-  'offline touch controls, orbit challenge, checkpoints and persistence',
-  { timeout: 90000 },
+  'offline touch controls, solar calendar, moon catalog, orbit challenge and persistence',
+  { timeout: 150000 },
   async (t) => {
     const browser = await chromium.launch({
       ...(chrome ? { executablePath: chrome } : { channel: 'chrome' }),
@@ -61,6 +61,31 @@ test(
     await tap('Close panel');
     await tap('Full system');
     await button('Inspect Saturn').waitFor();
+    await tap('Simulation date');
+    await page.locator('input[type=date]').fill('1969-07-20');
+    await tap('Go to date');
+    await page.getByText('20 Jul 1969', { exact: true }).waitFor();
+    await button('Play').waitFor();
+    await tap('Moons & belts');
+    await page.locator('.catalog .choice').filter({ hasText: 'Jupiter' }).tap();
+    await page.getByRole('searchbox').fill('euro');
+    await page.locator('.catalog .choice').filter({ hasText: 'Europa' }).tap();
+    await tap('Focus camera');
+    await button('Show orbit').waitFor();
+    await tap('Close panel');
+    await tap('Full system');
+    await tap('Playback speed');
+    await tap('Real time');
+    await page.waitForFunction(() =>
+      document.querySelector('.date-button time')?.textContent?.match(/^00:00:0[1-9]$/),
+    );
+    await tap('Pause');
+    await tap('Playback speed');
+    await tap('10 yr/s');
+    await page.waitForFunction(
+      () => !document.querySelector('.date-button span')?.textContent?.includes('1969'),
+    );
+    await tap('Pause');
     await tap('Solar System');
     await page.locator('.scenes .choice').filter({ hasText: 'Orbit Challenge' }).tap();
     await count(1);

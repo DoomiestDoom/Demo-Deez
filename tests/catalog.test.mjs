@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { MAIN_BELT, KUIPER_BELT } from '../src/engine/beltData.ts';
+import { catalogEntries, centerOffset, groups, orbitAt } from '../src/engine/catalog.ts';
+import { MOON_DATA } from '../src/engine/moonData.ts';
+import { KM_PER_UNIT, UNITS_PER_AU } from '../src/engine/solar.ts';
+import { SOLAR_DATA } from '../src/engine/solarData.ts';
+
+function ecliptic([x, y, z]) {
+  return new Vector3(x, z, -y).multiplyScalar(UNITS_PER_AU);
+}
+
+test('planetary catalogs contain each moon once and preserve unknown sizes', () => {
+  // JPL discovery list, excluding Pluto. Earth's Moon is integrated separately.
+  assert.equal(MOON_DATA.length, 455);
+  assert.equal(new Set(MOON_DATA.map((m) => m.id)).size, 455);
+  assert.deepEqual([4, 5, 6, 7, 8].map((i) => catalogEntries(i).length), [2, 115, 293, 29, 16]);
+  const moons = [4, 5, 6, 7, 8].flatMap(catalogEntries);
+  const byName = new Map(moons.map((m) => [m.name, m]));
+  assert.equal(byName.size, 455);
+  assert.equal(byName.has('Moon'), false);
+  assert.equal(byName.get('Ganymede').radiusKm, 2631.2);
+  assert.equal(byName.get('Titan').radiusKm, 2574.76);
+  assert.equal(byName.get('Triton').retrograde, true);
+  assert.equal(byName.get('S/2009 S 2').radiusKm, null);
+  for (const name of ['Daphnis', 'S/2009 S 1']) {
+    assert.equal(byName.get(name).source, 'Estimated orbit');
+  }
+});
+
+test('every moon starts at its catalog position and moves in the supplied direction', () => {
+  for (const planet of [4, 5, 6, 7, 8]) {
+    const rows = new Map(catalogEntries(planet).map((row) => [row.name, row]));
+    const barycenter = centerOffset(planet, 0);
+    for (const m of MOON_DATA.filter((m) => m.planet === planet)) {
+      const row = rows.get(m.name);
+      const expected = ecliptic(m.position);
+      assert.ok(orbitAt(row, 0).distanceTo(expected) * KM_PER_UNIT < 0.001, m.name);
+      assert.equal(row.radiusKm, m.radiusKm);
+      const dt = row.periodDays * 1e-7;
+      const tangent = orbitAt(row, dt).sub(orbitAt(row, -dt));
+      assert.ok(tangent.angleTo(ecliptic(m.velocity)) < 1e-6, m.name);
+      barycenter.addScaledVector(expected, m.gm / SOLAR_DATA[planet].gm);
+    }
+    assert.ok(barycenter.length() * KM_PER_UNIT < 1e-6, SOLAR_DATA[planet].name);
+  }
+});
+
+test('belt landmarks agree with independent JPL Horizons vectors at the epoch', () => {
+  // VECTORS, TLIST=2461041.5 TDB, CENTER=500@10, geometric J2000 ecliptic AU.
+  // Targets are 1; (Ceres) and 9 (Pluto system barycenter).
+  const landmarks = [
+    ['main', 'Ceres', 469.7, [2.547982816654031, 1.287973113680162, -0.4286307219181571]],
+    ['kuiper', 'Pluto', 1188.3, [19.22791884619062, -29.65238003300192, -2.38752537546694]],
+  ];
+  for (const [group, name, radiusKm, position] of landmarks) {
+    const row = catalogEntries(group).find((r) => r.name === name);
+    assert.equal(row.radiusKm, radiusKm);
+    assert.ok(orbitAt(row, 0).distanceTo(ecliptic(position)) * KM_PER_UNIT < 0.001, name);
+  }
+  assert.equal(MAIN_BELT.length, 4096);
+  assert.ok(KUIPER_BELT.length > 2000);
+  for (const [group, data] of [['main', MAIN_BELT], ['kuiper', KUIPER_BELT]]) {
+    const rows = catalogEntries(group);
+    assert.equal(rows.length, data.length);
+    const sizes = new Map(data.map(([name, diameter]) => [name, diameter]));
+    assert.equal(sizes.size, rows.length);
+    for (const row of rows) {
+      const diameter = sizes.get(row.name);
+      assert.equal(row.radiusKm, diameter === null ? null : diameter / 2, row.name);
+    }
+  }
+});
+
+test('all catalog orbits remain finite and inside their radial limits in both time directions', () => {
+  const point = new Vector3();
+  for (const group of groups) {
+    const primary = SOLAR_DATA[typeof group === 'number' ? group : 0];
+    for (const row of catalogEntries(group)) {
+      const { name, axisKm, eccentricity, periodDays, radiusKm } = row;
+      assert.ok(radiusKm === null || radiusKm > 0, name);
+      assert.ok(Number.isFinite(periodDays) && periodDays > 0, name);
+      assert.ok(eccentricity >= 0 && eccentricity < 1, name);
+      const periapsis = axisKm * (1 - eccentricity);
+      const apoapsis = axisKm * (1 + eccentricity);
+      assert.ok(periapsis > primary.radiusKm + (radiusKm ?? 0), name);
+      for (const day of [-36525, 0, 0.25 * periodDays, 36525]) {
+        const distance = orbitAt(row, day, point).length() * KM_PER_UNIT;
+        assert.ok(distance >= periapsis - 0.001 && distance <= apoapsis + 0.001, name);
+      }
+      assert.ok(orbitAt(row, 0).distanceTo(orbitAt(row, periodDays)) * KM_PER_UNIT < 0.001, name);
+    }
+  }
+});

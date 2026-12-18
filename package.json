@@ -9,8 +9,7 @@
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
     "standalone": "node scripts/standalone.mjs",
-    "test:browser": "node --test tests/browser.mjs",
-    "deploy": "npm test && npm run build && bash scripts/publish-pages.sh"
+    "test:browser": "node --test tests/browser.mjs"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.1",

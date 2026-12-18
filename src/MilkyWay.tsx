@@ -23,11 +23,14 @@ import { flightDefaults, flightSpan, type FlightOptions } from './engine/flightP
 import { StarFinder, StarInfo } from './StarFinder';
 import { StarNeighborhood } from './StarNeighborhood';
 import { STARS, type Star } from './engine/stars';
+import { ExoExplorer, SystemFinder } from './ExoExplorer';
+import { fromStar, type Destination } from './engine/stellarTravel';
 import { GalaxyMap } from './GalaxyMap';
 import { SolarDate } from './SolarDate';
 import type { OrbitalEngine } from './engine/orbitalEngine';
 import type { EngineSettings } from './types';
 import './milkyWay.css';
+import './exoplanets.css';
 
 export function GalaxyIcon() {
   return (
@@ -48,7 +51,7 @@ export function GalaxyIcon() {
 }
 
 type Props = {
-  initial: 'paths' | 'sky';
+  initial: 'paths' | 'sky' | 'systems';
   engine: OrbitalEngine;
   days: number;
   settings: EngineSettings;
@@ -205,9 +208,16 @@ function Details({ tab, close }: { tab: FlightOptions['tab']; close: () => void 
 }
 
 export function MilkyWay({ initial, engine, days, settings, change, close, idle, keepVisible }: Props) {
-  const [options, set] = useState<FlightOptions>({ ...flightDefaults, tab: initial });
+  const [options, set] = useState<FlightOptions>({
+    ...flightDefaults,
+    tab: initial === 'systems' ? 'sky' : initial,
+  });
+  const [visit, setVisit] = useState<Destination | null>(null);
+  const [query, setQuery] = useState('');
   const { tab, scope } = options;
-  const [panel, setPanel] = useState<'date' | 'info' | 'search' | null>(initial === 'sky' ? 'search' : null);
+  const [panel, setPanel] = useState<'date' | 'info' | 'search' | 'systems' | null>(
+    initial === 'systems' ? 'systems' : initial === 'sky' ? 'search' : null,
+  );
   const [nearbyReset, resetNearby] = useState(0);
   const [miss, setMiss] = useState(0);
   const [time, setTime] = useState(0);
@@ -280,6 +290,7 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
     return () => cancelAnimationFrame(frame);
   }, [tab, playing, time >= GALACTIC_PERIOD_MYR]);
   useEffect(() => {
+    if (visit) return;
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (panel) menu(null);
@@ -305,6 +316,29 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
       document.removeEventListener('fullscreenchange', update);
     };
   });
+  const travel = (d: Destination) => {
+    menu(null);
+    setVisit(d);
+  };
+  const systems = (q: string) => {
+    setQuery(q);
+    menu('systems');
+  };
+  if (visit)
+    return (
+      <ExoExplorer
+        first={visit}
+        engine={engine}
+        days={days}
+        close={close}
+        idle={idle}
+        keepVisible={keepVisible}
+        back={() => {
+          setVisit(null);
+          menu(null);
+        }}
+      />
+    );
   const total = flightSpan(scope).days;
   const length = Math.min(total, Math.max(0, days - MIN_DAY));
   const activeRate = animating ? settings.timeScale : speed;
@@ -524,6 +558,7 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
             {options.star && (
               <StarInfo
                 star={options.star}
+                travel={() => travel(fromStar(options.star!))}
                 sky={tab === 'sky'}
                 close={() => patch({ star: undefined })}
                 switchView={() => patch({ tab: tab === 'sky' ? 'nearby' : 'sky' })}
@@ -531,9 +566,14 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
             )}
             <div className="mw-bottom">
               {miss > 0 && <small role="status">No catalog star here. Try searching by name.</small>}
-              <button className="surface star-find" onClick={() => menu('search')}>
-                <Search /> Find a star
-              </button>
+              <div className="exo-links">
+                <button className="surface star-find" onClick={() => menu('search')}>
+                  <Search /> Find a star
+                </button>
+                <button className="surface star-find" onClick={() => systems('')}>
+                  Exoplanets
+                </button>
+              </div>
               {!options.star && tab === 'sky' && (
                 <div className="mw-camera surface">
                   <Segments
@@ -557,7 +597,8 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
             </div>
           </>
         )}
-        {panel === 'search' && <StarFinder select={selectStar} close={() => menu(null)} />}
+        {panel === 'systems' && <SystemFinder initial={query} close={() => menu(null)} travel={travel} />}
+        {panel === 'search' && <StarFinder systems={systems} select={selectStar} close={() => menu(null)} />}
         {panel === 'date' && (
           <SolarDate engine={engine} days={days} reference={true} close={() => menu(null)} />
         )}

@@ -56,8 +56,8 @@ export function inFlight(scope: FlightScope, index: number) {
     : scope === 'all' || (scope === 'inner' ? index < 5 : index >= 5);
 }
 
-// A floating origin at today's SSB avoids subtracting two ~10^10-AU GPU
-// coordinates. Only the sampling time changes the galactic displacement.
+// A floating origin at the current simulation day's Solar System barycenter
+// avoids subtracting two ~10^10-AU GPU coordinates.
 export function sampleTrack(
   paths: PlanetPaths,
   index: number,
@@ -92,7 +92,7 @@ export function flightFraming(scope: FlightScope, angle: FlightOptions['angle'],
       ? Math.PI / 2
       : angle === 'along'
         ? Math.PI
-        : Math.asin(Math.min(0.75, (4.6 * radius) / length));
+        : Math.asin(Math.min(0.75, (2.8 * radius) / length));
   const normal = direction.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(side, Math.sin(tilt));
   const up = side.clone().cross(direction);
   const right = up.clone().cross(normal);
@@ -100,15 +100,28 @@ export function flightFraming(scope: FlightScope, angle: FlightOptions['angle'],
   up.multiplyScalar(vertical ? 0.12 : 1)
     .addScaledVector(right, vertical ? 1 : 0.18)
     .normalize();
-  const width = length * Math.sin(tilt) + radius * 2.25;
-  const height = radius * 2.5 + width * 0.16;
-  const available = vertical
-    ? Math.max(width / 0.59, height / (aspect * 0.85))
-    : Math.max(width / (aspect * 0.82), height / 0.56);
-  const target = direction
-    .clone()
-    .multiplyScalar(angle === 'along' ? 0 : -length * (angle === 'side' ? 0.49 : 0.4));
-  const distance = Math.max(available * 2.15, length * (angle === 'along' ? 4.5 : 1.6));
+  // sampleTrack already follows the current barycenter. Keep the controls
+  // centered there even when the history extends far to one side. Frame
+  // the two ends of the trail as spheres enclosing the selected orbits.
+  const target = new Vector3();
+  right.crossVectors(up, normal);
+  const margin = radius * 1.04;
+  const extent = (offset: number) =>
+    2 *
+    Math.max(
+      (margin + offset * Math.abs(direction.dot(right))) / (aspect * 0.85),
+      (margin + offset * Math.abs(direction.dot(up))) / (vertical ? 0.59 : 0.56),
+    );
+  const head = extent(0);
+  const past = extent(length);
+  const distance = Math.max(past * 2.15, length * (angle === 'along' ? 4.5 : 1.6));
+  // The far end recedes in Perspective, but is closer in Along motion.
+  const available =
+    distance *
+    Math.max(head / (distance - margin), past / (distance + length * direction.dot(normal) - margin));
   const fov = (Math.atan(available / (2 * distance)) * 360) / Math.PI;
-  return { target, up, fov, position: normal.multiplyScalar(distance).add(target), distance };
+  // Long broadside tracks can span hundreds of orbital radii. Let the
+  // user still zoom in to see the present-day system at that scale.
+  const minDistance = distance * Math.min(0.05, (0.5 * radius) / available);
+  return { target, up, fov, position: normal.multiplyScalar(distance), distance, minDistance };
 }

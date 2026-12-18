@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Box, Search, Telescope, X } from 'lucide-react';
+import { hostForStar } from './engine/exoplanets';
 import { STARS, searchStars, type Star } from './engine/stars';
 
 const examples = [
@@ -17,7 +18,15 @@ const distance = (s: Star) =>
   s.distanceLy === null ? 'Unknown' : Number(s.distanceLy.toPrecision(3)).toLocaleString('en-US') + ' ly';
 const count = STARS.length.toLocaleString('en-US');
 
-export function StarFinder({ select, close }: { select: (s: Star) => void; close: () => void }) {
+export function StarFinder({
+  select,
+  close,
+  systems,
+}: {
+  select: (s: Star) => void;
+  close: () => void;
+  systems: (q: string) => void;
+}) {
   const [value, setValue] = useState('');
   const [limit, setLimit] = useState(30);
   const stars = useMemo(() => (value.trim() ? searchStars(value) : highlights), [value]);
@@ -52,6 +61,9 @@ export function StarFinder({ select, close }: { select: (s: Star) => void; close
             }}
           />
         </label>
+        <button className="exo-more" onClick={() => systems(value)}>
+          <Telescope /> Search exoplanets <ArrowRight />
+        </button>
         <div className="star-caption">
           {value.trim()
             ? stars.length.toLocaleString('en-US') + (stars.length === 1 ? ' match' : ' matches')
@@ -63,7 +75,15 @@ export function StarFinder({ select, close }: { select: (s: Star) => void; close
             <button key={s.id} onClick={() => select(s)}>
               <span>
                 <b>{s.name}</b>
-                <small>{s.constellation}</small>
+                <small>
+                  {s.constellation}
+                  {hostForStar(s)
+                    ? ' · ' +
+                      hostForStar(s)!.planets.length +
+                      ' ' +
+                      (hostForStar(s)!.planets.length === 1 ? 'planet' : 'planets')
+                    : ''}
+                </small>
               </span>
               <span>{distance(s)}</span>
               <ArrowRight />
@@ -79,15 +99,18 @@ export function StarFinder({ select, close }: { select: (s: Star) => void; close
 
 export function StarInfo({
   star: s,
+  travel,
   sky,
   switchView,
   close,
 }: {
   star: Star;
+  travel: () => void;
   sky: boolean;
   switchView: () => void;
   close: () => void;
 }) {
+  const planets = hostForStar(s)?.planets.length ?? 0;
   const id = s.hip ? 'HIP ' + s.hip : s.aliases.find((a) => a.startsWith('Gl ') || a.startsWith('2MASS '));
   return (
     <aside className="star-info surface" aria-label="Selected star">
@@ -112,19 +135,24 @@ export function StarInfo({
           <dd>{s.magnitude?.toFixed(2) ?? 'Unknown'}</dd>
         </div>
       </dl>
-      {(!sky || s.distanceLy !== null) && (
-        <button className="star-switch" onClick={switchView}>
-          {sky ? (
-            <>
-              <Box /> Show in 3D
-            </>
-          ) : (
-            <>
-              <Telescope /> Show in sky
-            </>
-          )}
+      <div className="star-trips">
+        <button className="star-travel" onClick={travel} aria-label={'Travel to ' + s.name}>
+          Travel{planets ? ' · ' + planets + ' ' + (planets === 1 ? 'planet' : 'planets') : ''}
         </button>
-      )}
+        {(!sky || s.distanceLy !== null) && (
+          <button className="star-switch" onClick={switchView}>
+            {sky ? (
+              <>
+                <Box /> Show in 3D
+              </>
+            ) : (
+              <>
+                <Telescope /> Show in sky
+              </>
+            )}
+          </button>
+        )}
+      </div>
     </aside>
   );
 }

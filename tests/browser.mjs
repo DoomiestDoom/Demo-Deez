@@ -113,6 +113,14 @@ test(
     await page.locator('.star-neighborhood canvas').waitFor();
     await page.getByRole('heading', { name: 'Vega', exact: true }).waitFor();
     await activate('Back to Solar System');
+    await activate('Exoplanets');
+    await page.getByRole('searchbox').fill('TRAPPIST-1');
+    await activate('Travel to TRAPPIST-1');
+    await page.locator('.exo-labels span:not([hidden])').first().waitFor();
+    await activate('Visit TRAPPIST-1 e');
+    await page.getByRole('heading', { name: 'TRAPPIST-1 e', exact: true }).waitFor();
+    await activate('Back to Solar System');
+    assert.equal(await page.locator('.exo-labels').count(), 0);
     assert.equal(await page.locator('.date-button span').textContent(), '01 Jan 2026');
     await activate('Inspect Saturn');
     await button('Focus camera').waitFor();

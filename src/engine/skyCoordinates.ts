@@ -23,10 +23,10 @@ export function skyDirection(raDeg: number, decDeg: number): Vector3 {
   ).applyAxisAngle(equinox, tilt);
 }
 
-// The steady backdrop looks toward Cygnus. Frame the Galactic plane on a
+// The steady backdrop centers on Sagittarius A*. Frame the Galactic plane on a
 // diagonal, then use the same small screen-space drift as the original view.
 const fixedView = new Matrix4()
-  .lookAt(new Vector3(), skyDirection(300, 38), skyDirection(192.85948, 27.12825))
+  .lookAt(new Vector3(), skyDirection(266.41679758, -29.00785482), skyDirection(192.85948, 27.12825))
   .multiply(new Matrix4().makeRotationZ(-0.38))
   .transpose();
 const forward = new Vector3();

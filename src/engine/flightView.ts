@@ -105,7 +105,7 @@ export class FlightView {
   private aim = document.createElement('i');
   private down?: { x: number; y: number; id: number };
   private startPick = (e: PointerEvent) => {
-    if (e.button !== 0 || this.options.tab !== 'sky') return;
+    if (!this.controls.enabled || e.button !== 0 || this.options.tab !== 'sky') return;
     this.down = e.isPrimary ? { x: e.clientX, y: e.clientY, id: e.pointerId } : undefined;
   };
   private endPick = (e: PointerEvent) => {
@@ -154,6 +154,13 @@ export class FlightView {
     this.reset();
   }
 
+  suspend(paused:boolean){
+    const active=this.options.tab==='paths'||this.options.tab==='sky';
+    this.controls.enabled=active&&!paused;
+    this.labels.hidden=!this.controls.enabled;
+    this.down=undefined;
+  }
+
   configure(options: FlightOptions) {
     const old = this.options;
     this.options = options;
@@ -181,13 +188,15 @@ export class FlightView {
     this.names = [];
     camera.up.set(0, 1, 0);
     const target = new THREE.Vector3();
+    let minDistance: number | undefined;
     if (tab === 'paths') {
       const frame = flightFraming(scope, angle, aspect);
       camera.position.copy(frame.position);
       camera.up.copy(frame.up);
       target.copy(frame.target);
       camera.fov = frame.fov;
-      camera.near = 0.001 * frame.distance;
+      minDistance = frame.minDistance;
+      camera.near = Math.min(0.001 * frame.distance, 0.1 * minDistance);
       camera.far = 120 * frame.distance;
     } else {
       camera.position.copy(this.options.star?.direction ?? directions[sky]).negate();
@@ -203,7 +212,7 @@ export class FlightView {
     orbit.enablePan = false;
     orbit.enabled = tab === 'paths' || tab === 'sky';
     const distance = camera.position.distanceTo(target);
-    orbit.minDistance = tab === 'sky' ? 0.09 : distance * 0.05;
+    orbit.minDistance = minDistance ?? (tab === 'sky' ? 0.09 : distance * 0.05);
     orbit.maxDistance = tab === 'sky' ? 1.35 : distance * 12;
     orbit.update();
     this.controls = orbit;

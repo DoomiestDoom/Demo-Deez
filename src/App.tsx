@@ -1,3 +1,4 @@
+import { Telescope } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronDown,
@@ -138,7 +139,7 @@ export default function App() {
     };
   }, []);
   const [menu, setMenu] = useState<Menu>(null);
-  const [galaxy, setGalaxy] = useState<'paths' | 'sky' | null>(null);
+  const [galaxy, setGalaxy] = useState<'paths' | 'sky' | 'systems' | null>(null);
   const [toast, setToast] = useState('');
   const [link, setLink] = useState('');
   const [hide, setHide] = useState(false);
@@ -219,6 +220,11 @@ export default function App() {
   const tool = tools.find((t) => t.id === settings.tool)!;
   const simulation = engine.current;
   const close = () => setMenu(null);
+  const openSystems = () => {
+    if (!stats?.solarView?.reference) return;
+    setMenu('galaxy');
+    setGalaxy('systems');
+  };
   const openGalaxy = () => {
     if (!stats?.solarView?.reference) return;
     close();
@@ -407,10 +413,22 @@ export default function App() {
         {stats?.solarView && !menu && tool.id === 'focus' && (
           <nav aria-label="Solar System scale" className="solar-scale surface">
             {stats.solarView.reference && (
-              <button className="galaxy-link" aria-label="Milky Way" title="Milky Way" onClick={openGalaxy}>
-                <GalaxyIcon />
-                <span>Milky Way</span>
-              </button>
+              <>
+                {' '}
+                <button className="galaxy-link" aria-label="Milky Way" title="Milky Way" onClick={openGalaxy}>
+                  <GalaxyIcon />
+                  <span>Milky Way</span>
+                </button>
+                <button
+                  className="galaxy-link exo-link"
+                  aria-label="Exoplanets"
+                  title="Exoplanets"
+                  onClick={openSystems}
+                >
+                  <Telescope />
+                  <span>Exoplanets</span>
+                </button>
+              </>
             )}
             <button
               aria-pressed={!stats.solarView.focus && !stats.solarView.closeUp && !stats.solarView.inner}
@@ -728,6 +746,7 @@ export default function App() {
               engine={simulation}
               solarView={stats?.solarView}
               openGalaxy={openGalaxy}
+              openSystems={openSystems}
               openStars={() => {
                 setMenu('galaxy');
                 setGalaxy('sky');

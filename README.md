@@ -3,7 +3,7 @@
 [Launch Orbita](https://doomiestdoom.github.io/Demo-Deez/) · [Standalone edition](https://doomiestdoom.github.io/Demo-Deez/Orbita.html)
 
 Orbita is a 3D space explorer and gravity sandbox. Follow a moon, trace the
-planets' paths through the Milky Way, explore nearby stars, or launch a
+planets' paths through the Milky Way, visit exoplanets, or launch a
 planet and see how its gravity changes the system.
 
 ![Solar System in Orbita](docs/solar-system.png)
@@ -102,7 +102,7 @@ stay visible while you browse, search or edit settings.
 ## Choose the sky background
 
 Open **View options → Sky background**. **Steady** keeps a field of real stars
-near Cygnus in the background, with the original gentle drift as you orbit.
+centered on the Milky Way’s core in Sagittarius, with the original gentle drift as you orbit.
 Use **Rotating** to see the sky in the direction the camera faces or **Off**
 for a plain black background. The browser remembers this preference when
 local storage is available. The dedicated Milky Way views keep their own
@@ -117,7 +117,8 @@ system. The four views share the same orientation in space.
 - **Planet paths** shows the Sun and planets traveling through the Galaxy.
   Press **Play motion** to see a year of history roll forward. Pick Earth
   or another planet for one orbital period, or choose all eight for a
-  two-year trail. Drag to rotate, pinch or scroll to zoom. **Side view**
+  two-year trail. Drag to orbit the Solar System's current center of mass.
+  Pinch or scroll to zoom toward that same moving point. **Side view**
   reveals the distance traveled. **Along motion** looks forward along our
   direction of travel. The date picker and simulation speed carry back to
   the Solar System. History stops at the start of the calendar in 1850.
@@ -145,8 +146,36 @@ while you explore the other three views.
 The [offline catalog](docs/stars.md) contains 9,285 stars drawn primarily
 from HYG and the 10 parsec sample. The sky and star positions are fixed
 at J2000. Distances are estimates. Stars without a measured distance
-appear only in the sky. Colors and symbol sizes are illustrative. Outside
+are absent from the 3D map. Colors and symbol sizes are illustrative. Outside
 the solar neighborhood the sample favors bright stars.
+
+## Travel to another star
+
+Choose **Exoplanets** (the telescope on small screens). Search for a star
+or planet, try **TRAPPIST-1** for seven close orbits or **HR 8799** for
+widely separated giants. You can also select a star in **Our sky** or
+**Nearby** and choose **Travel**. A star with no linked discoveries can
+still be visited. Flight time is compressed. When the distance is unknown,
+Orbita opens the destination directly and omits its surrounding star field.
+
+Choose **Play orbits** to start an independent clock at the Solar System's
+date. Pick a date or speed, including real time, or tap a planet to follow
+it. **System** restores the full view. **Find a system** starts another
+journey. **Solar System** returns you to the original calendar.
+
+The [offline catalog](docs/exoplanets.md) covers 6,488 confirmed entries
+around 4,877 hosts in the NASA Exoplanet Archive snapshot of 17 December
+2026, including 59 flagged as controversial. The [orbital model](docs/exoDynamics.md)
+can plot 6,123 paths. Published timing anchors set the initial orbital
+phase for 5,349. The remaining 774 use illustrative phases. The 365
+planets without usable orbits are available as individual illustrations.
+
+Open **Details** for measurements, references and assumptions. These are
+independent Keplerian orbits with approximate host reflex motion. Unknown
+orientations, unresolved companions, timing variations and gravitational
+interactions limit positional accuracy. Colors and surfaces are artistic
+interpretations. **True sizes** uses measured radii and omits disks for
+objects with unknown radii.
 
 ## Try a first orbit
 

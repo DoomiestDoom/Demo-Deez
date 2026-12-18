@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Vector3, PerspectiveCamera } from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PlanetPaths } from '../src/engine/planetPaths.ts';
 import { MAX_DAY, MIN_DAY, PlanetCalendar } from '../src/engine/calendar.ts';
 import { flightFraming, flightSpan, inFlight, sampleTrack } from '../src/engine/flightPaths.ts';
@@ -65,6 +66,46 @@ test('all scopes frame the selected bodies and their history in landscape and po
             [scope, angle, aspect, p.x, p.y, p.z].join(' '),
           );
         }
+      }
+  }
+});
+
+test('orbiting and zooming keep the current Solar System barycenter at screen center', () => {
+  for (const scope of scopes) {
+    const { days, radius } = flightSpan(scope);
+    for (const aspect of [0.45, 1.6])
+      for (const angle of ['perspective', 'side', 'along']) {
+        const frame = flightFraming(scope, angle, aspect);
+        const near = Math.min(0.001 * frame.distance, 0.1 * frame.minDistance);
+        const camera = new PerspectiveCamera(frame.fov, aspect, near, 120 * frame.distance);
+        camera.position.copy(frame.position);
+        camera.up.copy(frame.up);
+        const orbit = new OrbitControls(camera);
+        orbit.target.copy(frame.target);
+        orbit.enablePan = false;
+        orbit.minDistance = frame.minDistance;
+        orbit.autoRotate = true;
+        orbit.autoRotateSpeed = 15;
+        for (const day of [MIN_DAY, 0, MAX_DAY]) {
+          orbit.update(1);
+          camera.updateMatrixWorld();
+          const origin = new Vector3().project(camera);
+          assert.ok(Math.hypot(origin.x, origin.y) < 1e-9);
+          for (let i = 0; i <= 8; i++) {
+            if (!inFlight(scope, i)) continue;
+            const track = new Float32Array(6);
+            sampleTrack(paths, i, day, days, track, paths.positionAt(i, day));
+            const head = new Vector3().fromArray(track, 3).project(camera);
+            assert.ok(head.toArray().every((v) => Math.abs(v) < 1));
+          }
+        }
+        // Even Neptune's full broadside history must allow a close-up.
+        orbit.maxDistance = frame.minDistance;
+        orbit.update(1);
+        camera.updateMatrixWorld();
+        assert.ok(2 * orbit.getDistance() * Math.tan((frame.fov * Math.PI) / 360) < radius);
+        const pivot = new Vector3().project(camera);
+        assert.ok(Math.hypot(pivot.x, pivot.y) < 1e-9 && Math.abs(pivot.z) < 1);
       }
   }
 });

@@ -42,6 +42,8 @@ const notices = await Promise.all(
 notices.push(await readFile('docs/map-credits.md', 'utf8'));
 notices.push(await readFile('docs/sky.md', 'utf8'));
 notices.push(await readFile('docs/stars.md', 'utf8'));
+notices.push(await readFile('docs/exoplanets.md', 'utf8'));
+notices.push(await readFile('docs/exoDynamics.md', 'utf8'));
 notices.push(await readFile('docs/galaxy-map.md', 'utf8'));
 await mkdir('dist', { recursive: true });
 await writeFile('dist/THIRD-PARTY-NOTICES.txt', notices.join('\n\n'));

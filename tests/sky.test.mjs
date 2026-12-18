@@ -73,7 +73,7 @@ test('steady view retains the original drift on wide and tall displays without r
     ]) {
       camera.lookAt(direction);
       const matrix = skyFrame(camera, true, new Matrix4());
-      const p = skyDirection(300, 38).applyMatrix4(matrix);
+      const p = skyDirection(266.41679758, -29.00785482).applyMatrix4(matrix);
       const width = 0.88 * Math.min(1, aspect / 1.6);
       const height = 0.88 * Math.min(1, 1.6 / aspect);
       assert.ok(Math.abs(p.x / 2 - (0.053 * direction.x) / width) < 1e-9);

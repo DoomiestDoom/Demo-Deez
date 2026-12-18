@@ -184,6 +184,7 @@ export function ViewOptions({
   openCatalog,
   openGalaxy,
   openStars,
+  openSystems,
   solarView,
 }: Options &
   Pick<ActionProps, 'engine' | 'close'> & {
@@ -191,6 +192,7 @@ export function ViewOptions({
     openCatalog: () => void;
     openGalaxy: () => void;
     openStars: () => void;
+    openSystems: () => void;
   }) {
   const [sky, setSky] = useState(engine.skyMode);
   return (
@@ -220,14 +222,19 @@ export function ViewOptions({
       {solarView && (
         <>
           {solarView.reference ? (
-            <div className="row">
-              <button className="secondary solar-link" onClick={openGalaxy}>
-                <Sparkles /> Milky Way
+            <>
+              <button className="secondary solar-link exo-open" onClick={openSystems}>
+                <Orbit /> Exoplanets
               </button>
-              <button className="secondary solar-link" onClick={openStars}>
-                <Telescope /> Explore stars
-              </button>
-            </div>
+              <div className="row">
+                <button className="secondary solar-link" onClick={openGalaxy}>
+                  <Sparkles /> Milky Way
+                </button>
+                <button className="secondary solar-link" onClick={openStars}>
+                  <Telescope /> Explore stars
+                </button>
+              </div>
+            </>
           ) : (
             <p className="note">Restore the Solar System with the date picker to explore the Milky Way.</p>
           )}

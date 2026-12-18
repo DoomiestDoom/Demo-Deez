@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { STARS, searchStars } from '../src/engine/stars.ts';
+import {
+  CATALOG_DATE,
+  HOSTS,
+  hostForStar,
+  planetForQuery,
+  searchHosts,
+  starForHost,
+} from '../src/engine/exoplanets.ts';
+
+const planets = HOSTS.flatMap((host) => host.planets);
+const byName = new Map(planets.map((p) => [p.name, p]));
+
+test('offline inventory matches the NASA PS default rows and preserves caution flags', () => {
+  assert.equal(CATALOG_DATE, '2026-12-17');
+  assert.equal(HOSTS.length, 4877);
+  assert.equal(new Set(HOSTS.map((host) => host.name)).size, HOSTS.length);
+  assert.equal(planets.length, 6488);
+  assert.equal(byName.size, planets.length);
+  assert.equal(planets.filter((p) => p.controversial).length, 59);
+  assert.equal(planets.filter((p) => p.circumbinary).length, 54);
+  assert.equal(planets.filter((p) => p.ttv).length, 498);
+  assert.ok(byName.get('Kepler-16 b').circumbinary);
+  assert.ok(byName.get('Kepler-452 b').controversial);
+  assert.equal(HOSTS.filter((h) => h.distanceLy === null).length, 26);
+  for (const h of HOSTS) {
+    assert.ok(h.name && h.planets.length && h.stars > 0);
+    assert.ok(h.raDeg >= 0 && h.raDeg < 360 && Math.abs(h.decDeg) <= 90);
+    assert.ok(h.distanceLy === null || h.distanceLy > 0);
+    for (const p of h.planets) {
+      assert.ok(p.method && p.reference && p.year > 1900);
+      assert.equal(planetForQuery(h, p.name), p);
+      assert.ok(p.ecc === null || (p.ecc >= 0 && p.ecc < 1));
+      assert.ok(p.inc === null || (p.inc >= 0 && p.inc <= 180));
+      for (const v of [p.period, p.axis, p.radius, p.mass, p.temperature]) assert.ok(v === null || v > 0);
+      for (const v of [p.transit, p.peri]) assert.ok(v === null || v > 2000000);
+      assert.ok(['Mass', 'Msini', 'Msin(i)/sin(i)', null].includes(p.massType));
+      assert.equal(p.mass === null, p.massType === null);
+      for (const key of p.supplemental) assert.ok(p.sources[key] && p[key] !== null);
+      if (p.sources.period && !p.sources.transit) assert.ok(!p.transit && !p.peri);
+    }
+  }
+});
+
+test('data limits and calculated mass–radius values never become measurements', () => {
+  assert.equal(byName.get('KELT-20 b').mass, null);
+  assert.equal(byName.get('K2-18 c').ecc, null);
+  assert.equal(byName.get('HD 331093 b').inc, null);
+  assert.equal(byName.get('GJ 508.2 b').omega, null);
+  assert.equal(byName.get('Ross 458 c').axis, null);
+  assert.equal(byName.get('Kepler-93 c').period, null);
+  assert.equal(byName.get('HD 219134 d').radius, null);
+  assert.equal(byName.get('Kepler-186 f').mass, null);
+  assert.equal(byName.get('Proxima Cen b').radius, null);
+});
+
+test('alternate transit epochs always have a period from the same published solution', () => {
+  const fits = planets.filter((p) => p.sources.period && p.sources.transit);
+  assert.equal(fits.length, 285);
+  for (const p of fits) {
+    assert.equal(p.sources.period, p.sources.transit);
+    assert.ok(!p.circumbinary && !p.ttv);
+    assert.ok(p.epochError > 0 && p.periodError > 0);
+    for (const key of ['inc', 'ecc', 'omega', 'peri']) {
+      if (p[key] !== null) assert.equal(p.sources[key], p.sources.period);
+    }
+  }
+  const hd = byName.get('HD 209458 b');
+  assert.equal(hd.reference, 'Stassun et al. 2017');
+  assert.equal(hd.sources.period, 'Kokori et al. 2023');
+  assert.equal(hd.period, 3.52474955);
+  assert.equal(hd.transit, 2455420.84456);
+  assert.equal(hd.timeRef, 'BJD-TDB');
+  assert.equal(hd.sources.axis, 'Bonomo et al. 2017');
+  // The only paired ephemeris here is a candidate fit.
+  assert.equal(byName.get('WASP-108 b').period, null);
+});
+
+test('TRAPPIST-1 uses the same Agol fit for period, transit time and eccentricity vector', () => {
+  const host = searchHosts('TRAPPIST 1')[0];
+  assert.equal(host.planets.length, 7);
+  for (const p of host.planets) {
+    assert.equal(p.timeRef, 'BJD-TDB');
+    assert.equal(p.reference, 'Agol et al. 2021');
+    assert.match(p.sources.transit, /Table 2/);
+    assert.ok(p.ttv && p.epochError > 0 && p.periodError > 0);
+  }
+  const p = byName.get('TRAPPIST-1 e');
+  assert.equal(p.period, 6.101013);
+  assert.equal(p.transit, 2457257.82771);
+  assert.equal(p.epochError, 0.00041);
+  assert.ok(Math.abs(p.ecc * Math.cos((p.omega * Math.PI) / 180) - 0.00433) < 1e-8);
+  assert.ok(Math.abs(p.ecc * Math.sin((p.omega * Math.PI) / 180) + 0.00461) < 1e-8);
+});
+
+test('Proxima b and d use published RV conjunctions, preserving minimum masses', () => {
+  for (const [name, epoch] of [
+    ['Proxima Cen b', 2460548.59],
+    ['Proxima Cen d', 2460557.55],
+  ]) {
+    const p = byName.get(name);
+    assert.equal(p.transit, epoch);
+    assert.equal(p.timeRef, 'BJD');
+    assert.equal(p.peri, null);
+    assert.equal(p.ecc, 0);
+    assert.equal(p.massType, 'Msini');
+    assert.equal(p.method, 'Radial Velocity');
+    assert.match(p.sources.transit, /inferior conjunction/);
+  }
+});
+
+test('linked hosts use the catalog sky positions and preserve binary component distinctions', () => {
+  const linked = HOSTS.filter(starForHost);
+  assert.equal(linked.length, 306);
+  assert.equal(STARS.filter(hostForStar).length, linked.length);
+  for (const h of linked) {
+    const s = starForHost(h);
+    assert.equal(hostForStar(s), h);
+    assert.equal(h.raDeg, s.raDeg);
+    assert.equal(h.decDeg, s.decDeg);
+    if (s.distanceLy < 32.616 && s.distanceLy !== null) assert.equal(h.distanceLy, s.distanceLy);
+  }
+  assert.equal(hostForStar(searchStars('Proxima Centauri')[0]).name, 'Proxima Cen');
+  assert.equal(hostForStar(searchStars('Alpha Centauri A')[0]), undefined);
+  assert.equal(hostForStar(searchStars('Alpha Centauri B')[0]), undefined);
+  assert.equal(starForHost(searchHosts('sig1 CrB')[0]), undefined);
+  assert.equal(starForHost(searchHosts('GJ 667 C')[0]).name, 'Gl 667C');
+  assert.equal(starForHost(searchHosts('Wolf 1069')[0]).name, 'GJ 1253');
+  assert.equal(searchHosts('HIP 87937')[0].planets.length, 4);
+});
+
+test('common names and planet aliases land on the intended host and planet', () => {
+  for (const [input, official] of [
+    ['Proxima b', 'Proxima Cen b'],
+    ['Proxima Centauri d', 'Proxima Cen d'],
+    ['TRAPPIST1e', 'TRAPPIST-1 e'],
+    ['Kepler-90 b', 'KOI-351 b'],
+    ['55 Cancri e', '55 Cnc e'],
+    ['Kepler 90 i', 'Kepler-90 i'],
+    ['Luyten’s Star b', 'GJ 273 b'],
+  ])
+    assert.equal(planetForQuery(searchHosts(input)[0], input)?.name, official, input);
+  assert.equal(searchHosts('Kepler-90')[0].planets.length, 8);
+  assert.equal(searchHosts('Star that does not exist').length, 0);
+});

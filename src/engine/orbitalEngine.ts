@@ -14,6 +14,7 @@ import { defaults } from '../types';
 import { populate, framing, pace, vertical } from './presets';
 import { captureSnapshot, RewindBuffer, type Snapshot } from './snapshots';
 import { Sky, OrbitOverlay, type SkyMode } from './sky';
+import { ExoScene, type VisitOptions } from './exoScene';
 import { FlightView } from './flightView';
 import type { FlightOptions } from './flightPaths';
 import { SoundEngine } from './sound';
@@ -158,6 +159,7 @@ export class OrbitalEngine {
   private touches = new Set<number>();
   private sky: Sky;
   private flight?: FlightView;
+  private visit?: ExoScene;
   private overlay: OrbitOverlay;
   private catalog: SolarCatalog;
   private catalogFocus: CatalogFocus | null = null;
@@ -724,8 +726,22 @@ export class OrbitalEngine {
     this.sky.mode = mode;
   }
 
+  public startVisit(options: VisitOptions) {
+    this.flight?.suspend(true);
+    this.visit = new ExoScene(this.renderer.domElement, options, this.skyMode);
+    return this.visit;
+  }
+
+  public endVisit() {
+    if (!this.visit) return;
+    this.visit.dispose();
+    this.visit = undefined;
+    this.flight?.suspend(false);
+  }
+
   public setFlight(options: FlightOptions | null) {
     if (!options) {
+      this.endVisit();
       if (!this.flight) return;
       this.flight.dispose(this.bodies);
       this.flight = undefined;
@@ -1980,6 +1996,10 @@ export class OrbitalEngine {
     const elapsed = (now - this.lastFrameTime) / 1000;
     const rawDt = Math.min(0.05, Math.max(0.001, elapsed));
     this.lastFrameTime = now;
+    if (this.visit) {
+      this.visit.render(this.renderer, now);
+      return;
+    }
     // The Galactic map has its own million-year clock. Leave the calendar
     // and the WebGL scene untouched until the user returns to them.
     if (this.flight?.options.tab === 'orbit' || this.flight?.options.tab === 'nearby') return;

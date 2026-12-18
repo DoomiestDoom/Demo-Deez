@@ -130,7 +130,7 @@ function buildCatalog(rows: StarRow[]) {
 /** Beyond the Sun, ordered by increasing apparent visual magnitude. */
 export const STARS: Star[] = buildCatalog(catalog.stars as StarRow[]);
 
-function key(value: string) {
+export function catalogKey(value: string) {
   return value
     .normalize('NFKD')
     .toLowerCase()
@@ -139,13 +139,13 @@ function key(value: string) {
 }
 
 const index = STARS.map((star) => ({
-  names: [star.name, ...star.aliases].map(key),
-  constellation: key(star.constellation),
+  names: [star.name, ...star.aliases].map(catalogKey),
+  constellation: catalogKey(star.constellation),
 }));
 
 /** Rank exact, prefix and substring matches, brightest first within each group. */
 export function searchStars(query: string): Star[] {
-  const term = key(query);
+  const term = catalogKey(query);
   if (!term) return STARS;
   const exact: Star[] = [],
     prefixes: Star[] = [],

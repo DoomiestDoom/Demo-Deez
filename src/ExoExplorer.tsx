@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { EvolutionTarget } from './engine/stellarEvolution';
 import {
   ArrowLeft,
   ArrowRight,
@@ -551,6 +552,8 @@ function Data({
 
 type Props = {
   first: Destination;
+  openFinder: () => void;
+  evolve: (target: EvolutionTarget) => void;
   initialFocus?: FocusBody;
   engine: OrbitalEngine;
   days: number;
@@ -563,6 +566,8 @@ type Props = {
 type Panel = 'search' | 'date' | 'info' | null;
 export function ExoExplorer({
   first,
+  openFinder,
+  evolve,
   initialFocus,
   engine,
   days: initialDays,
@@ -598,7 +603,7 @@ export function ExoExplorer({
   const [rate, speed] = useState(() => initialSpeed(system, scope));
   const [full, setFull] = useState(!!document.fullscreenElement);
   const reduce = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
-  const [remaining, progress] = useState(reduce || initialFocus ? 0 : 1);
+  const [remaining, progress] = useState(reduce || initialFocus !== undefined ? 0 : 1);
   const visit = useRef<ExoScene | null>(null);
   // Preview a fitted ellipse without overwriting the visit date.
   useEffect(() => {
@@ -692,7 +697,7 @@ export function ExoExplorer({
         if (time >= LAST_DAY || visit.current?.options.gravity?.failure) play(false);
       },
     });
-    if (initialFocus && !from) scene.skip();
+    if (initialFocus !== undefined && !from) scene.skip();
     visit.current = scene;
     return () => {
       engine.endVisit();
@@ -718,6 +723,7 @@ export function ExoExplorer({
   useEffect(() => {
     const resize = () => setFull(!!document.fullscreenElement);
     const keys = (e: KeyboardEvent) => {
+      if (touring) return;
       if (e.key === 'Escape') {
         if (panel) menu(null);
         else if (previewing) leavePreview();
@@ -794,6 +800,9 @@ export function ExoExplorer({
           </button>
         </div>
         <div className="exo-tools">
+          <button aria-label="Search objects" title="Search objects (/)" onClick={openFinder}>
+            <Search />
+          </button>
           <button onClick={() => label(!labels)} aria-pressed={labels} aria-label="Body names">
             {labels ? <Eye /> : <EyeOff />}
           </button>
@@ -840,6 +849,15 @@ export function ExoExplorer({
             <div className="exo-title-buttons">
               <button aria-expanded={panel === 'info'} onClick={() => menu(panel === 'info' ? null : 'info')}>
                 <Info /> {focus ? 'Details' : 'System details'}
+              </button>
+              <button
+                aria-label="Stellar evolution"
+                onClick={() => {
+                  menu(null);
+                  evolve({ system, focus, days });
+                }}
+              >
+                <Sun /> Evolution
               </button>
               {!focus && (
                 <button aria-pressed={trueSize} onClick={() => scale(!trueSize)}>

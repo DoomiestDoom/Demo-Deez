@@ -16,9 +16,10 @@ import { captureSnapshot, RewindBuffer, type Snapshot } from './snapshots';
 import { Sky, OrbitOverlay, type SkyMode } from './sky';
 import { ExoScene, type VisitOptions } from './exoScene';
 import { createTourQueue, TourScene, type TourOverlay } from './tourScene';
-import type { TourTarget } from './tourTarget';
+import type { SceneBody, TourTarget } from './tourTarget';
 import { FlightView } from './flightView';
 import { HdrOutput } from './hdr';
+import type { EvolutionScene } from './evolutionScene';
 import type { FlightOptions } from './flightPaths';
 import { SoundEngine } from './sound';
 import {
@@ -167,6 +168,7 @@ export class OrbitalEngine {
   private flight?: FlightView;
   private visit?: ExoScene;
   private tour?: TourScene;
+  private evolution?: EvolutionScene;
   private tourQueue?: ReturnType<typeof createTourQueue>;
   private overlay: OrbitOverlay;
   private catalog: SolarCatalog;
@@ -744,6 +746,14 @@ export class OrbitalEngine {
     this.flight?.suspend(true);
   }
 
+  public setEvolution(scene?: EvolutionScene) {
+    this.evolution = scene;
+    // The overlay intercepts pointer input. Leave the live orbit, camera,
+    // gravity integrator and current date in place while previewing ages.
+    this.lastFrameTime = performance.now();
+    if (!scene) this.visit?.resume(this.lastFrameTime);
+  }
+
   public stepTour(direction: -1 | 1) {
     this.tour?.step(direction);
   }
@@ -758,12 +768,17 @@ export class OrbitalEngine {
     this.visit?.resume(this.lastFrameTime);
   }
 
+  // The unedited reference bodies are already covered by the object catalog.
+  public get searchBodies(): readonly SceneBody[] | undefined {
+    return this.reference ? undefined : this.bodies;
+  }
+
   public exploreTourTarget(target: TourTarget) {
     this.endTour();
     this.setFlight(null);
     // The native catalogs require the reference Solar System. A date jump
     // records the sandbox before rebuilding it, so Rewind can bring it back.
-    const checkpoint = !this.reference;
+    const checkpoint = target.kind !== 'scene' && !this.reference;
     if (checkpoint) this.goToDay(todayTDB());
     this.lastStatsPush = 0;
     if (target.kind === 'visit') return checkpoint;
@@ -773,7 +788,9 @@ export class OrbitalEngine {
     this.onSettingsSync?.(settings);
     if (target.kind === 'catalog') this.showCatalog(target.focus);
     else {
-      const body = this.bodies.find((b) => b.solarIndex === target.index);
+      const body = this.bodies.find((b) =>
+        target.kind === 'scene' ? b === target.body : b.solarIndex === target.index,
+      );
       if (body) {
         this.select(body.id);
         this.focusSelected();
@@ -2073,11 +2090,16 @@ export class OrbitalEngine {
     // The Galactic map has its own million-year clock. Leave the calendar
     // and the WebGL scene untouched until the user returns to them.
     const map = this.flight?.options.tab === 'orbit' || this.flight?.options.tab === 'nearby';
-    if (!this.tour && !this.visit && map) return;
+    if (!this.tour && !this.visit && !this.evolution && map) return;
 
     // Separate successive multisampled frames. On ANGLE a clear batched
     // with the previous frame can intermittently drop a disk or its halo.
     this.renderer.getContext().flush();
+    if (this.evolution) {
+      this.evolution.render(this.renderer, now);
+      this.hdr.present();
+      return;
+    }
     if (this.tour) {
       this.tour.render(this.renderer, now);
       this.hdr.present();

@@ -238,7 +238,7 @@ function matchStars() {
 }
 matchStars();
 
-function planetLabels(host: Host, planet: Planet) {
+export function planetLabels(host: Host, planet: Planet) {
   const letter = planet.name.match(/ ([b-z])$/)?.[1];
   if (!letter) return [planet.name];
   return [planet.name, ...[host.name, ...host.aliases].map((alias) => alias + ' ' + letter)];

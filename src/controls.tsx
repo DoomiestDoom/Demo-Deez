@@ -186,6 +186,7 @@ export function ViewOptions({
   openGalaxy,
   openStars,
   openSystems,
+  evolve,
   solarView,
 }: Options &
   Pick<ActionProps, 'engine' | 'close'> & {
@@ -195,6 +196,7 @@ export function ViewOptions({
     openGalaxy: () => void;
     openStars: () => void;
     openSystems: () => void;
+    evolve: () => void;
   }) {
   const [sky, setSky] = useState(engine.skyMode);
   return (
@@ -233,9 +235,14 @@ export function ViewOptions({
         <>
           {solarView.reference ? (
             <>
-              <button className="secondary solar-link exo-open" onClick={openSystems}>
-                <Orbit /> Exoplanets
-              </button>
+              <div className="row">
+                <button className="secondary solar-link exo-open" onClick={openSystems}>
+                  <Orbit /> Exoplanets
+                </button>
+                <button className="secondary solar-link" onClick={evolve}>
+                  <Sun /> Stellar evolution
+                </button>
+              </div>
               <div className="row">
                 <button className="secondary solar-link" onClick={openGalaxy}>
                   <Sparkles /> Milky Way
@@ -758,6 +765,7 @@ export function Help() {
       ))}
       <h3>Playback and view</h3>
       {[
+        ['Search objects', '/'],
         ['Pause or resume', 'Space'],
         ['Rewind', 'Z'],
         ['Reset scene', 'R'],

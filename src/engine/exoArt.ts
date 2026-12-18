@@ -57,6 +57,7 @@ const surface = /* glsl */ `
 const photosphere = /* glsl */ `
   ${surface}
   ${emissionGLSL}
+  uniform float uCompact;
   void main() {
     #include <logdepthbuf_fragment>
     vec3 p = normalize(vPoint);
@@ -77,6 +78,7 @@ const photosphere = /* glsl */ `
     float belts = 1. - smoothstep(.38,.78, abs(p.y));
     color *= 1. - belts * (.3 * smoothstep(.73,.79,spots) + .54 * smoothstep(.79,.84,spots));
     color += uBright * .31 * (1. - smoothstep(.03,.20,mu));
+    color = mix(color, uBright * (.68 + .37 * sqrt(mu) + .025 * (grain - .5)), uCompact);
     gl_FragColor = vec4(emission(color), 1.);
   }
 `;
@@ -230,12 +232,17 @@ const corona = /* glsl */ `
   ${emissionGLSL}
   ${noiseGLSL}
   uniform vec3 uSeed, uBright;
+  uniform float uCompact;
   void main() {
     #include <logdepthbuf_fragment>
     float d = max(0.,length(vPlane)-1.);
     // Blend subpixel streamers into a smooth halo in the system view.
     float detail = 1. - smoothstep(.008,.082,length(fwidth(vPlane)));
     float aureole = .19 * exp(-1.72*d) + .075 * exp(-.93*d);
+    if (uCompact > .99) {
+      gl_FragColor = vec4(uLimb*.55*exp(-6.*d),1.);
+      return;
+    }
     if (d > .76) {
       gl_FragColor = vec4(uLimb*aureole*(1. - smoothstep(3.5,5.,d)),1.);
       return;
@@ -290,13 +297,16 @@ type Style = {
   haze?: number;
 };
 
-function body(style: Style): ExoArt {
+function body(
+  style: Style,
+): ExoArt & { setSurface: (temperature: number, radius: number, compact: boolean) => void } {
   const library = (shared ??= assets());
   library.users++;
   const group = new Group();
   const uniforms = {
     uNoise: { value: library.noise },
     uTime: { value: 0 },
+    uCompact: { value: 0 },
     uSeed: { value: style.seed },
     uBright: { value: style.bright },
     uDark: { value: style.dark },
@@ -338,6 +348,14 @@ function body(style: Style): ExoArt {
   let disposed = false;
   return {
     group,
+    setSurface(temperature, radius, compact) {
+      const palette = stellarPalette(temperature, radius);
+      uniforms.uBright.value.copy(palette.bright);
+      uniforms.uLimb.value.copy(palette.limb);
+      uniforms.uDark.value.copy(palette.dark);
+      uniforms.uDetail.value = palette.detail;
+      uniforms.uCompact.value = Number(compact);
+    },
     update(timeSeconds, directionToStar, lights) {
       uniforms.uTime.value = timeSeconds;
       if (style.star) return;
@@ -405,20 +423,22 @@ export function makeStar(host: Pick<Host, 'name' | 'spectral' | 'temperature' | 
   const spectral = host.spectral?.trim().charAt(0).toUpperCase() ?? '';
   const anchor = [30000, 13000, 8600, 6800, 5600, 4500, 3100]['OBAFGKM'.indexOf(spectral)];
   const t = host.temperature ?? (spectral && anchor ? anchor : 6200);
+  return body({ star: true, seed: seed(host.name), ...stellarPalette(t, host.radius ?? 1) });
+}
+
+function stellarPalette(t: number, radius: number) {
   let i = 1;
   while (i < stars.length - 1 && t > stars[i][0]) i++;
   const b = stars[i],
     a = stars[i - 1];
   const k = Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0])));
   const channel = (j: number) => rgb(a[j]).lerp(rgb(b[j]), k);
-  return body({
-    star: true,
-    seed: seed(host.name),
+  return {
     bright: channel(1),
     dark: channel(2),
     limb: channel(3),
-    detail: Math.min(11, Math.max(4, 7 * Math.pow(host.radius ?? 1, 0.16))),
-  });
+    detail: Math.min(11, Math.max(4, 7 * Math.pow(radius, 0.16))),
+  };
 }
 
 // Visual choices only. Intermediate radii do not uniquely determine composition.

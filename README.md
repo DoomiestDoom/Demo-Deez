@@ -51,6 +51,52 @@ The extra rendering pass expands highlights from the WebGL image. It is an
 artistic effect, and brightness depends on the display and OS settings.
 If HDR is unavailable, the app keeps the standard WebGL image.
 
+## Find an object
+
+Choose the **magnifying glass** or press **/** in the main app. Search a
+name, catalog ID or alias across the Solar System, Milky Way and other
+systems. Choose a result to go there, or use the arrow keys and Enter.
+Escape closes the search. The screensaver keeps its own controls.
+
+Try **Europa** for the moon and asteroid, **KBO 136199** for Eris,
+**ABO Ceres**, **Charon**, **α Centauri B** or **TRAPPIST-1 e**.
+Use the type filter for planets, moons, asteroids, Kuiper belt objects
+and other TNOs, stars, or entire systems. The catalog covers 27,857
+individual objects and 4,889 system and belt views. Some companions have
+only a catalog record. The **Current scene** filter also finds named
+sandbox objects. Leaving a sandbox for the reference catalog creates
+a rewind checkpoint. Alternate minor-planet designations come from
+[JPL's Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html)
+via [the offline index generator](scripts/update-belt-aliases.mjs).
+
+## Follow stellar evolution
+
+Choose **Evolution** (the amber Sun icon) in the Solar System or open a
+star or exoplanet and choose **Evolution** there. On the Sun, try **Peak
+radius**, compare Earth's orbit with Mercury's, then jump to **White dwarf**
+and look at Jupiter. Use the star selector to compare example tracks.
+
+- Play or scrub the luminosity curve, use the stage menu or tap the age to
+  enter billions of years. The time scale stretches brief phases. The
+  dashed vertical mark shows the reference age. **Today** returns to an
+  adopted age. **Reference** indicates an uncertain age fitted to the model.
+- Choose a planet to see the size and period of its orbit, starlight and
+  equilibrium temperature. During playback the marker illustrates how
+  orbital motion slows as the star loses mass. A dashed ellipse compares
+  the orbit with its reference size. The portrait uses compressed sizes.
+- Open **Model** for data sources and limitations. Back or Escape restores
+  the previous view and date. A far-future calendar date also offers
+  **Preview stellar evolution**. The ordinary calendar remains independent.
+
+The offline tracks cover the Sun and 8,177 other stars. They use
+[MIST and BHAC15 models](docs/stellar-tracks.md) with solar composition,
+[catalog masses and age estimates](docs/stellar-parameters.md), and an
+[orbital response to slow mass loss](docs/stellar-orbits.md).
+The model can show surface contact but cannot settle Earth's fate.
+Tides, scattering, atmospheric evolution, mass exchange and supernovae
+are outside this calculation. Each track ends at the last available
+model. Search still works for stars without a reliable track.
+
 ## Watch the screensaver
 
 Select **Start screensaver** below **Reset view**, or press **F** from a
@@ -360,7 +406,8 @@ The clock shows **JPL + gravity** during this interval. Positions of most
 other moons and small bodies are approximate beyond 2149.
 
 **Kepler estimate** continues from the last reference state with fixed orbits
-and barycentric motion. It omits subsequent perturbations and stellar evolution.
+and barycentric motion. It omits subsequent perturbations. Use
+**Evolution** for a separate model of stellar change and planetary response.
 The calendar repeats the Gregorian rules every 400 years. Its numerical limit
 is about 24 trillion years, when days stop being individually representable.
 Clock precision and physical meaning fade much earlier.

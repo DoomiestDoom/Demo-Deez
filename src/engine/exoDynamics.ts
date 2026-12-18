@@ -61,7 +61,7 @@ function epochJD(raw: number | null, system: string | null) {
 
 // M = E − e sin E is monotone on the bracket for every bound ellipse.
 // Safeguard Newton's method for near-parabolic orbits close to periapsis.
-function eccentricAnomaly(mean: number, ecc: number) {
+export function eccentricAnomaly(mean: number, ecc: number) {
   const m = wrap(mean);
   if (ecc === 0 || m === 0) return m;
   let lo = -Math.PI,

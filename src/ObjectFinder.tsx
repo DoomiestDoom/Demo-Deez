@@ -1,0 +1,213 @@
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  ChevronDown,
+  CircleDot,
+  Globe2,
+  Moon,
+  Orbit,
+  Search,
+  Sun,
+  Waypoints,
+  X,
+} from 'lucide-react';
+import { categories, searchObjects, objectTarget, type Category } from './engine/objectSearch';
+import type { SceneBody, TourTarget } from './engine/tourTarget';
+import './objectFinder.css';
+
+const icons = {
+  'Current scene': CircleDot,
+  Planets: Globe2,
+  Moons: Moon,
+  Asteroids: Waypoints,
+  TNOs: CircleDot,
+  Stars: Sun,
+  Systems: Orbit,
+};
+const pageSize = 32;
+const count = new Intl.NumberFormat('en-US').format;
+
+export function ObjectFinder({
+  select,
+  close,
+  scene,
+}: {
+  select: (target: TourTarget) => void;
+  close: () => void;
+  scene?: readonly SceneBody[];
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<Category>('All');
+  const [selected, setSelected] = useState(0);
+  const [limit, setLimit] = useState(pageSize);
+  // The engine mutates the live array in place as objects merge or split.
+  const liveIds = scene?.map((body) => body.id).join(',');
+  const results = useMemo(() => searchObjects(query, category, scene), [query, category, scene, liveIds]);
+  const active = Math.min(selected, results.length - 1);
+  const featured = !query.trim() && category === 'All';
+  const reset = () => {
+    setSelected(0);
+    setLimit(pageSize);
+  };
+
+  useLayoutEffect(() => {
+    const el = dialog.current!;
+    // Mobile browsers may shrink only the visual viewport for the keyboard.
+    const viewport = window.visualViewport;
+    const resize = () => el.style.setProperty('--finder-height', (viewport?.height ?? innerHeight) + 'px');
+    resize();
+    viewport?.addEventListener('resize', resize);
+    el.showModal();
+    input.current!.focus();
+    return () => {
+      viewport?.removeEventListener('resize', resize);
+      el.close();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    document.getElementById('object-option-' + active)?.scrollIntoView({ block: 'nearest' });
+  }, [active, query, category]);
+
+  return (
+    <dialog
+      ref={dialog}
+      className="object-finder"
+      aria-label="Search objects"
+      onCancel={close}
+      onKeyDown={(e) => {
+        // The scene underneath also listens for Escape, Space and letters.
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          close();
+        }
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div className="object-window">
+        <div className="object-row">
+          <Search aria-hidden="true" />
+          <input
+            ref={input}
+            type="search"
+            role="combobox"
+            aria-label="Object name or catalog ID"
+            aria-controls="object-results"
+            aria-expanded="true"
+            aria-autocomplete="list"
+            aria-activedescendant={results.length ? 'object-option-' + active : undefined}
+            placeholder="Name or catalog ID"
+            enterKeyHint="go"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              reset();
+            }}
+            onKeyDown={(e) => {
+              if (!results.length || e.nativeEvent.isComposing) return;
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                select(objectTarget(results[active]));
+              } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                const next = Math.max(
+                  0,
+                  Math.min(results.length - 1, active + (e.key === 'ArrowDown' ? 1 : -1)),
+                );
+                if (next >= limit) setLimit(limit + pageSize);
+                setSelected(next);
+              }
+            }}
+          />
+          <button aria-label="Close object search" onClick={close}>
+            <X />
+          </button>
+        </div>
+        <div className="object-caption">
+          <span role="status">
+            {featured
+              ? scene?.length
+                ? 'Current scene'
+                : 'Explore the catalog'
+              : count(results.length) + (results.length === 1 ? ' result' : ' results')}
+          </span>
+          <label>
+            <select
+              aria-label="Object type"
+              value={category}
+              onChange={(e) => {
+                setCategory(e.target.value as Category);
+                reset();
+              }}
+            >
+              {categories
+                .filter((c) => c !== 'Current scene' || scene)
+                .map((c) => (
+                  <option key={c} value={c}>
+                    {c === 'All' ? 'All objects' : c === 'TNOs' ? 'Kuiper belt & TNOs' : c}
+                  </option>
+                ))}
+            </select>
+            <ChevronDown aria-hidden="true" />
+          </label>
+        </div>
+        <div className="object-scroll" key={category + '/' + query}>
+          <div id="object-results" role="listbox" aria-label="Objects">
+            {results.slice(0, limit).map((result, i) => {
+              const Icon = icons[result.category];
+              return (
+                <button
+                  key={result.id}
+                  type="button"
+                  id={'object-option-' + i}
+                  tabIndex={-1}
+                  role="option"
+                  aria-selected={i === active}
+                  aria-posinset={i + 1}
+                  aria-setsize={results.length}
+                  onClick={() => select(objectTarget(result))}
+                >
+                  <Icon data-kind={result.category} aria-hidden="true" />
+                  <span>
+                    {result.title}
+                    <small>{result.detail}</small>
+                  </span>
+                  <ArrowRight aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+          {results.length > limit && (
+            <button className="object-more" onClick={() => setLimit(limit + pageSize)}>
+              Show more · {count(results.length - limit)} left
+            </button>
+          )}
+          {!results.length && (
+            <p>
+              No matching objects.{' '}
+              {category !== 'All' ? (
+                <button
+                  onClick={() => {
+                    setCategory('All');
+                    reset();
+                  }}
+                >
+                  Search all objects
+                </button>
+              ) : (
+                'Try another name or designation.'
+              )}
+            </p>
+          )}
+        </div>
+      </div>
+    </dialog>
+  );
+}

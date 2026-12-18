@@ -1,0 +1,201 @@
+.object-finder {
+  padding: 0;
+  color: var(--ink);
+  width: min(520px, calc(100% - 2 * var(--edge)));
+  max-width: none;
+  margin: max(8vh, (var(--finder-height) - 680px) / 2) auto auto;
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+  background: rgba(8, 13, 21, 0.98);
+  box-shadow: 0 24px 90px #000b;
+  overflow: hidden;
+}
+.object-finder::backdrop {
+  background: #0009;
+}
+.object-window {
+  display: flex;
+  flex-direction: column;
+  max-height: min(680px, var(--finder-height) * 0.84);
+}
+.object-row,
+.object-caption,
+.object-caption label,
+.object-scroll button {
+  display: flex;
+  align-items: center;
+}
+.object-row {
+  border-bottom: 1px solid var(--rule);
+  gap: 12px;
+  padding: 10px 12px 10px 20px;
+  color: var(--dim);
+}
+.object-row:focus-within > svg {
+  color: var(--amber);
+}
+.object-row:has(input:focus-visible) {
+  border-color: var(--amber);
+}
+.object-row input:focus-visible {
+  outline: none;
+}
+.object-row input {
+  font-size: 16px;
+  color: var(--ink);
+  margin: 0;
+  padding: 10px 0;
+  background: none;
+  border: none;
+  user-select: text;
+}
+.object-row input::placeholder {
+  color: var(--dim);
+}
+.object-row button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+.object-caption {
+  justify-content: space-between;
+  gap: 4px;
+  padding: 8px 14px 6px 20px;
+  font-size: 12px;
+  color: var(--dim);
+  font-weight: 600;
+}
+.object-caption label {
+  position: relative;
+}
+.object-caption select {
+  appearance: none;
+  padding: 9px 28px 9px 12px;
+  font: inherit;
+  color: var(--ink);
+  background: #111b29;
+  border-radius: 10px;
+  border: 0;
+  cursor: pointer;
+  text-align: center;
+  field-sizing: content;
+}
+.object-caption svg {
+  width: 15px;
+  height: 15px;
+  right: 8px;
+  position: absolute;
+  pointer-events: none;
+}
+.object-scroll {
+  padding: 0 9px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  touch-action: pan-y;
+}
+.object-scroll [role='option'] {
+  font-weight: 600;
+  font-size: 14px;
+  gap: 14px;
+  width: 100%;
+  min-height: 58px;
+  border-radius: 12px;
+  padding: 10px 13px;
+  text-align: left;
+}
+.object-scroll [role='option'] span {
+  overflow-wrap: anywhere;
+}
+.object-scroll [role='option'] small {
+  display: block;
+  margin-top: 3px;
+  color: var(--dim);
+  font-weight: 500;
+  font-size: 12px;
+}
+.object-scroll [role='option'] svg {
+  color: #b8bfd9;
+}
+.object-scroll [role='option'] [data-kind='Stars'],
+.object-scroll [role='option'] [data-kind='Asteroids'] {
+  color: var(--amber);
+}
+.object-scroll [role='option'] [data-kind='Planets'],
+.object-scroll [role='option'] [data-kind='TNOs'] {
+  color: #93deff;
+}
+.object-scroll [role='option'] [data-kind='Systems'] {
+  color: #d4bdff;
+}
+.object-scroll [role='option'] svg:last-child {
+  width: 16px;
+  margin-left: auto;
+  color: var(--amber);
+  visibility: hidden;
+}
+.object-scroll [aria-selected='true'] {
+  background: #192637;
+}
+.object-scroll [role='option']:hover,
+.object-row button:hover {
+  background: #263549;
+}
+.object-scroll [aria-selected='true'] svg:last-child,
+.object-scroll [role='option']:hover svg:last-child {
+  visibility: visible;
+}
+.object-scroll p,
+.object-scroll .object-more {
+  margin: 16px auto;
+  text-align: center;
+  color: var(--dim);
+  font-size: 13px;
+}
+.object-scroll p button,
+.object-scroll .object-more {
+  display: inline-block;
+  color: var(--amber);
+}
+.object-scroll .object-more {
+  display: block;
+  min-height: 38px;
+  margin: 8px auto 0;
+}
+@media (max-width: 560px), (max-height: 540px), (pointer: coarse) {
+  .object-finder {
+    margin: max(10px, env(safe-area-inset-top)) auto auto;
+    border-radius: 16px;
+    max-height: calc(var(--finder-height) - 20px);
+  }
+  .object-window {
+    max-height: min(
+      680px,
+      var(--finder-height) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    );
+  }
+  .object-row {
+    padding: 6px 6px 6px 15px;
+    gap: 10px;
+  }
+  .object-caption {
+    padding: 6px 9px 6px 15px;
+    font-size: 11px;
+  }
+  .object-scroll [role='option'] {
+    gap: 10px;
+    padding: 8px;
+    min-height: 54px;
+  }
+  .object-scroll [role='option'] small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 355px) {
+  .identity .wordmark {
+    display: none;
+  }
+}

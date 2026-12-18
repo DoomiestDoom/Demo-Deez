@@ -1,0 +1,284 @@
+import { getTourCatalog, type TourDestination } from './tourCatalog.ts';
+import { tourTarget, type TourTarget, type SceneBody } from './tourTarget.ts';
+import { catalogKey, STARS, type Star } from './stars.ts';
+import { MULTIPLES, multipleFor, planetHosts } from './multipleSystems.ts';
+import { destination, multipleDestination } from './stellarTravel.ts';
+import { planetLabels } from './exoplanets.ts';
+import beltAliases from './beltAliases.json' with { type: 'json' };
+
+export const categories = [
+  'All',
+  'Current scene',
+  'Planets',
+  'Moons',
+  'Asteroids',
+  'TNOs',
+  'Stars',
+  'Systems',
+] as const;
+export type Category = (typeof categories)[number];
+
+export type ObjectResult = {
+  id: string;
+  title: string;
+  detail: string;
+  category: Exclude<Category, 'All'>;
+  subject: TourDestination | TourTarget;
+};
+
+export function objectTarget(result: ObjectResult): TourTarget {
+  return 'id' in result.subject ? tourTarget(result.subject) : result.subject;
+}
+
+const minorPlanets: Record<string, string[]> = beltAliases;
+const localNames = new Map([
+  ['Sun', ['Sol']],
+  ['Earth', ['Terra']],
+  ['Moon', ['Luna', 'The Moon', 'Earth’s Moon']],
+]);
+const featured = [
+  'solar/Earth',
+  'moon/Europa',
+  'belt/Pluto',
+  'planet/TRAPPIST-1 e',
+  'system/Alpha Centauri',
+  'belt/Ceres',
+  'star/hip-27989',
+  'solar/Saturn',
+];
+
+function skyNames(star: Star) {
+  return [star.name, star.id, ...star.aliases, ...(star.hip ? [String(star.hip)] : [])];
+}
+
+// Resolve the alternate sky catalog names of a component to the component
+// where known. A designation shared by a whole binary belongs to its overview.
+function componentNames() {
+  const names = new Map<string, string[]>();
+  for (const star of STARS) {
+    const system = multipleFor(star.name);
+    if (!system) continue;
+    const labels = skyNames(star);
+    const keys = labels.map(catalogKey);
+    // Some visual binaries use Gliese suffixes in the sky catalog, e.g.
+    // Gl 473B is Wolf 424 B. Leave unresolved pairs on the system view.
+    const suffix = labels.find((n) => /^Gl \d+[AB]$/.test(n))?.at(-1);
+    const component = system.stars.find(
+      (s) => keys.includes(catalogKey(s.name)) || (suffix && s.name === system.name + ' ' + suffix),
+    );
+    const key = component?.name ?? system.name;
+    names.set(key, [...(names.get(key) ?? []), ...labels]);
+  }
+  return names;
+}
+
+function buildIndex() {
+  const entries: { row: ObjectResult; title: string; aliases: string[]; context: string }[] = [];
+  const add = (row: ObjectResult, aliases: string[] = [], context = '') => {
+    entries.push({
+      row,
+      title: catalogKey(row.title),
+      aliases: aliases.map(catalogKey),
+      context: catalogKey(context),
+    });
+  };
+  const components = componentNames();
+
+  for (const d of getTourCatalog()) {
+    const { id, title, host, star, planet, belt, companion } = d;
+    const names: string[] = [];
+    let detail = d.category;
+    let category: ObjectResult['category'];
+    let context = '';
+    if (belt) {
+      category = belt === 'main' ? 'Asteroids' : 'TNOs';
+      if (belt === 'main') detail += ' · Main belt';
+      else if (d.category === 'Dwarf planet') detail += ' · Beyond Neptune';
+      const aliases = minorPlanets[title] ?? [];
+      names.push(...aliases);
+      const number = aliases.find((a) => /^\d+$/.test(a));
+      if (number) names.push(number + title, 'MPC ' + number);
+      if (/^\d+$/.test(title)) names.push('MPC ' + title);
+      const alt = number ? 'No. ' + number : aliases[0];
+      if (alt) detail += ' · ' + alt;
+    } else if (d.kind === 'moon') {
+      category = 'Moons';
+      detail += ' · ' + d.parentName;
+      names.push(
+        d.parentName + ' ' + title,
+        title + ' ' + d.parentName,
+        ...(companion?.moon.record?.aliases ?? []),
+      );
+      if (companion?.moon.record?.designation) names.push(companion.moon.record.designation + ' ' + title);
+      context = d.parentName!;
+    } else if (d.kind === 'planet') {
+      category = 'Planets';
+      detail += ' · ' + d.system;
+      if (host && planet) names.push(...planetLabels(host, planet));
+      context = d.system;
+    } else {
+      category = 'Stars';
+      if (star) names.push(...skyNames(star));
+      if (host) names.push(host.name, ...host.aliases);
+      names.push(...(components.get(title) ?? []));
+      if (d.multiple) {
+        detail += ' · ' + d.system;
+        context = d.system;
+      } else if (host) {
+        detail += ' · ' + planetCount(host.planets.length);
+      } else detail += ' · ' + (star?.constellation ?? d.system);
+      if (star) context = star.constellation;
+    }
+    if (d.solarIndex !== undefined) names.push(...(localNames.get(title) ?? []));
+    add({ id, title, category, detail, subject: d }, names, context);
+
+    if (d.kind === 'star' && host && !d.multiple) {
+      add(
+        {
+          id: 'system/' + title,
+          title: title + ' system',
+          category: 'Systems',
+          detail: 'Planetary system · ' + planetCount(host.planets.length),
+          subject: { kind: 'visit', destination: destination(host), focus: null },
+        },
+        [title, ...host.aliases],
+      );
+    }
+  }
+
+  for (const system of MULTIPLES) {
+    const hosts = planetHosts(system);
+    const count = hosts.reduce((sum, h) => sum + h.planets.length, 0);
+    const title = system.name;
+    add(
+      {
+        id: 'system/' + title,
+        title,
+        category: 'Systems',
+        detail: system.stars.length + ' stars' + (count ? ' · ' + planetCount(count) : ''),
+        subject: { kind: 'visit', destination: multipleDestination(system), focus: null },
+      },
+      [
+        title + ' system',
+        ...(system.aliases ?? []),
+        ...(components.get(title) ?? []),
+        ...hosts.flatMap((h) => [h.name, ...h.aliases]),
+      ],
+    );
+  }
+  add(
+    {
+      id: 'system/solar',
+      title: 'Solar System',
+      category: 'Systems',
+      detail: 'Sun · 8 planets',
+      subject: { kind: 'catalog', focus: null },
+    },
+    ['Sol system'],
+  );
+  add(
+    {
+      id: 'system/main',
+      title: 'Asteroid belt',
+      category: 'Systems',
+      detail: 'Solar System',
+      subject: { kind: 'catalog', focus: { group: 'main' } },
+    },
+    ['Main belt'],
+  );
+  add({
+    id: 'system/kuiper',
+    title: 'Kuiper belt',
+    category: 'Systems',
+    detail: 'Solar System · Kuiper belt & TNOs',
+    subject: { kind: 'catalog', focus: { group: 'kuiper' } },
+  });
+  return entries;
+}
+
+function planetCount(n: number) {
+  return n + (n === 1 ? ' planet' : ' planets');
+}
+
+let index: ReturnType<typeof buildIndex> | undefined;
+const sceneTypes = {
+  moon: ['Moon', 'Moons'],
+  asteroid: ['Asteroid', 'Asteroids'],
+  giant: ['Gas giant', 'Planets'],
+  planet: ['Planet', 'Planets'],
+  star: ['Star', 'Stars'],
+  blackhole: ['Black hole', 'Current scene'],
+} as const;
+const groups: Record<string, Category> = {
+  abo: 'Asteroids',
+  abos: 'Asteroids',
+  asteroid: 'Asteroids',
+  asteroids: 'Asteroids',
+  kbo: 'TNOs',
+  kbos: 'TNOs',
+  tno: 'TNOs',
+  tnos: 'TNOs',
+  moons: 'Moons',
+  planets: 'Planets',
+  stars: 'Stars',
+  systems: 'Systems',
+};
+
+// Build lazily so opening the simulator is unaffected. Exact names first,
+// then alternate identifiers, prefixes, substrings, and finally parent names.
+export function searchObjects(
+  query: string,
+  category: Category = 'All',
+  scene?: readonly SceneBody[],
+): ObjectResult[] {
+  index ??= buildIndex();
+  const raw = query.trim();
+  const prefix = raw.match(/^((?:abo|kbo|tno)s?|asteroid(?!\s+belt))(?:\s+|$)/i);
+  const label = (prefix?.[1] ?? raw).toLowerCase();
+  const group = Object.hasOwn(groups, label) ? groups[label] : undefined;
+  const useGroup = group && (category === 'All' || category === group);
+  if (useGroup) category = group;
+  const text = (useGroup ? raw.slice(prefix?.[0].length ?? raw.length) : raw).toLowerCase();
+  const term = catalogKey(text);
+  const buckets = Array.from({ length: 6 }, () => [] as ObjectResult[]);
+  // Live objects never enter the persistent lookup table. When editing the
+  // Solar System, prefer its existing bodies over their catalog equivalents.
+  const replaced = new Set<string>();
+  for (const body of scene ?? []) {
+    const [label, type] = sceneTypes[body.bodyClass];
+    if (category !== 'All' && category !== 'Current scene' && category !== type) continue;
+    const name = body.name.toLowerCase();
+    const key = catalogKey(name);
+    const alias =
+      body.solarIndex !== undefined && localNames.get(body.name)?.some((n) => catalogKey(n) === term);
+    const exact = name === text || (!!term && key === term) || alias;
+    if (!exact && !name.includes(text) && !(term && key.includes(term))) continue;
+    if (body.solarIndex !== undefined) replaced.add('solar/' + body.name);
+    buckets[exact || !term ? 0 : key.startsWith(term) ? 3 : 4].push({
+      id: 'scene/' + body.id,
+      title: body.name,
+      category: type,
+      detail: label + ' · Current scene #' + body.id,
+      subject: { kind: 'scene', body },
+    });
+  }
+  if (category === 'Current scene') return buckets.flat();
+  if (!term && category === 'All') {
+    if (raw || scene?.length) return buckets.flat();
+    const rows = new Map(
+      index.filter(({ row }) => featured.includes(row.id)).map(({ row }) => [row.id, row]),
+    );
+    return featured.flatMap((id) => rows.get(id) ?? []);
+  }
+  for (const { row, title, aliases, context } of index) {
+    if (replaced.size && replaced.has(row.id)) continue;
+    if (category !== 'All' && row.category !== category) continue;
+    if (!term || raw === row.title) buckets[0].push(row);
+    else if (title === term) buckets[1].push(row);
+    else if (aliases.includes(term)) buckets[2].push(row);
+    else if (title.startsWith(term) || aliases.some((n) => n.startsWith(term))) buckets[3].push(row);
+    else if (title.includes(term) || aliases.some((n) => n.includes(term))) buckets[4].push(row);
+    else if (context.includes(term)) buckets[5].push(row);
+  }
+  return buckets.flat();
+}

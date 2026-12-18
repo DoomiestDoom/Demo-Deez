@@ -94,12 +94,14 @@ export function DateForm({
 }
 
 export function SolarDate({
+  evolve,
   engine,
   days,
   reference,
   close,
 }: {
   engine: OrbitalEngine;
+  evolve: (day: number) => void;
   days: number;
   reference: boolean;
   close: () => void;
@@ -126,6 +128,11 @@ export function SolarDate({
               JPL data extend to {solarDate(FUTURE_ANCHOR_END / DAYS_PER_UNIT)}. Accuracy decreases with time.
               Later dates are illustrative.
             </p>
+            {reference && day > FUTURE_ANCHOR_END && validDay(day) && (
+              <button type="button" className="secondary" onClick={() => evolve(day)}>
+                Preview stellar evolution
+              </button>
+            )}
             {!reference && (
               <p className="note">
                 Choosing a date restores the original system. Rewind returns to your edits.

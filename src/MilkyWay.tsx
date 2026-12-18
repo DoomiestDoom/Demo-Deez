@@ -1,4 +1,5 @@
 import { futureModel } from './engine/solarFuture';
+import type { EvolutionTarget } from './engine/stellarEvolution';
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import {
   Search,
@@ -63,6 +64,8 @@ export function GalaxyIcon() {
 type Props = {
   initial: 'paths' | 'sky' | 'systems';
   initialVisit?: { destination: Destination; focus: FocusBody };
+  openFinder: () => void;
+  evolve: (target: EvolutionTarget) => void;
   engine: OrbitalEngine;
   days: number;
   settings: EngineSettings;
@@ -222,6 +225,8 @@ function Details({ tab, close }: { tab: FlightOptions['tab']; close: () => void 
 export function MilkyWay({
   initial,
   initialVisit,
+  openFinder,
+  evolve,
   engine,
   days,
   settings,
@@ -312,7 +317,7 @@ export function MilkyWay({
     return () => cancelAnimationFrame(frame);
   }, [tab, touring, playing, time >= GALACTIC_PERIOD_MYR]);
   useEffect(() => {
-    if (visit) return;
+    if (visit || touring) return;
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (panel) menu(null);
@@ -350,6 +355,8 @@ export function MilkyWay({
     return (
       <ExoExplorer
         first={visit}
+        openFinder={openFinder}
+        evolve={evolve}
         initialFocus={visit === initialVisit?.destination ? initialVisit.focus : undefined}
         engine={engine}
         days={days}
@@ -398,6 +405,9 @@ export function MilkyWay({
             />
           </div>
           <div className="mw-actions">
+            <button aria-label="Search objects" title="Search objects (/)" onClick={openFinder}>
+              <Search />
+            </button>
             <button
               aria-label="About this view"
               aria-expanded={panel === 'info'}
@@ -625,7 +635,16 @@ export function MilkyWay({
         {panel === 'systems' && <SystemFinder initial={query} close={() => menu(null)} travel={travel} />}
         {panel === 'search' && <StarFinder systems={systems} select={selectStar} close={() => menu(null)} />}
         {panel === 'date' && (
-          <SolarDate engine={engine} days={days} reference={true} close={() => menu(null)} />
+          <SolarDate
+            engine={engine}
+            days={days}
+            reference={true}
+            close={() => menu(null)}
+            evolve={(day) => {
+              menu(null);
+              evolve({ days: day });
+            }}
+          />
         )}
         {panel === 'info' && <Details tab={tab} close={() => menu(null)} />}
       </div>

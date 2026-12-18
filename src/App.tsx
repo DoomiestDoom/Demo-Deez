@@ -1,5 +1,7 @@
 import { futureModel } from './engine/solarFuture';
-import { Telescope } from 'lucide-react';
+import { Search, Sun, Telescope } from 'lucide-react';
+import { StellarEvolution } from './StellarEvolution';
+import type { EvolutionTarget } from './engine/stellarEvolution';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronDown,
@@ -48,6 +50,7 @@ import { useIdleControls } from './useIdleControls';
 import { useScreensaver } from './useScreensaver';
 import { ScreensaverControls } from './ScreensaverControls';
 import { Screensaver } from './Screensaver';
+import { ObjectFinder } from './ObjectFinder';
 import type { TourDestination } from './engine/tourCatalog';
 import { tourTarget, type TourTarget } from './engine/tourTarget';
 import {
@@ -83,7 +86,7 @@ const predictions = {
   circular: 'Circular orbit',
   elliptical: 'Elliptical orbit',
 };
-type DirectVisit = Extract<TourTarget, { kind: 'visit' }> & { id: string; checkpoint: boolean };
+type DirectVisit = Extract<TourTarget, { kind: 'visit' }> & { id: number; checkpoint: boolean };
 type Menu =
   | { companion: NonNullable<TourDestination['companion']> }
   | 'catalog'
@@ -156,6 +159,10 @@ export default function App() {
     };
   }, []);
   const [menu, setMenu] = useState<Menu>(null);
+  const [finding, setFinding] = useState(false);
+  const [evolution, setEvolution] = useState<EvolutionTarget | null>(null);
+  const openFinder = () => setFinding(true);
+  const visitNumber = useRef(0);
   const [galaxy, setGalaxy] = useState<'paths' | 'sky' | 'systems' | DirectVisit | null>(null);
   const visit = typeof galaxy === 'object' ? galaxy : null;
   const [toast, setToast] = useState('');
@@ -165,11 +172,13 @@ export default function App() {
   const [error, setError] = useState(false);
   const companion = typeof menu === 'object' ? menu?.companion : undefined;
   const browsing =
-    menu !== null &&
-    !(
-      (menu === 'catalog' || companion) &&
-      (stats?.solarView?.focus?.name || stats?.solarView?.focus?.center)
-    );
+    finding ||
+    !!evolution ||
+    (menu !== null &&
+      !(
+        (menu === 'catalog' || companion) &&
+        (stats?.solarView?.focus?.name || stats?.solarView?.focus?.center)
+      ));
   const stepTour = useCallback((direction: -1 | 1) => engine.current?.stepTour(direction), []);
   const tour = useScreensaver(!stats || error || hide || browsing, stepTour);
   const idle = useIdleControls(!stats || error || hide || browsing || tour.active);
@@ -219,6 +228,7 @@ export default function App() {
         const state = await readSharedSnapshot();
         if (state && engine.current === app) {
           setGalaxy(null);
+          setEvolution(null);
           app.restore(state);
           notify('Shared simulation loaded and paused');
         }
@@ -244,14 +254,32 @@ export default function App() {
   const tool = tools.find((t) => t.id === settings.tool)!;
   const simulation = engine.current;
   const close = () => setMenu(null);
+  const showSun = (day = days) => {
+    close();
+    setEvolution({ focus: stats?.selected?.name, days: day });
+  };
   const rewindNotice = () => notify('Rewind to return to your previous simulation.');
-  const explore = (subject: TourDestination) => {
+  const explore = (target: TourTarget) => {
     if (!simulation) return;
-    const target = tourTarget(subject);
+    setFinding(false);
+    // Sandboxes keep moving during a search. Never follow a removed object
+    // or a different object that reused its ID after loading a snapshot.
+    if (target.kind === 'scene' && !simulation.searchBodies?.includes(target.body))
+      return notify('That body is no longer in the scene.');
+    setEvolution(null);
     tour.stop();
     const checkpoint = simulation.exploreTourTarget(target) || !!visit?.checkpoint;
-    setGalaxy(target.kind === 'visit' ? { ...target, id: subject.id, checkpoint } : null);
-    setMenu(target.kind === 'catalog' ? (target.detail ? { companion: target.detail } : 'catalog') : null);
+    // Re-selecting the same destination must also remount the visit and its camera.
+    setGalaxy(target.kind === 'visit' ? { ...target, id: ++visitNumber.current, checkpoint } : null);
+    setMenu(
+      target.kind === 'catalog'
+        ? target.detail
+          ? { companion: target.detail }
+          : target.focus
+            ? 'catalog'
+            : null
+        : null,
+    );
     if (checkpoint && target.kind !== 'visit') rewindNotice();
   };
   const openSystems = () => {
@@ -312,6 +340,18 @@ export default function App() {
       if (tour.active || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
       const key = e.key.toLowerCase();
       if (
+        key === '/' &&
+        simulation &&
+        !hide &&
+        !stats?.isAiming &&
+        !(e.target instanceof Element && e.target.matches('input,textarea,select,[contenteditable]'))
+      ) {
+        e.preventDefault();
+        openFinder();
+        return;
+      }
+      if (evolution || finding) return;
+      if (
         key === 'f' &&
         simulation &&
         !menu &&
@@ -356,7 +396,20 @@ export default function App() {
     };
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [settings, preset, simulation, hide, idle, menu, galaxy, tour.active, tour.start, stats?.isAiming]);
+  }, [
+    settings,
+    preset,
+    simulation,
+    hide,
+    idle,
+    menu,
+    galaxy,
+    tour.active,
+    tour.start,
+    stats?.isAiming,
+    evolution,
+    finding,
+  ]);
 
   const speeds = preset === 'solar' ? (stats?.solarView?.reference ? allSpeeds : solarSpeeds) : regularSpeeds;
   const speedIdx = speeds.indexOf(settings.timeScale);
@@ -378,12 +431,16 @@ export default function App() {
   const controls = simulation && { engine: simulation, close, notify };
   const elapsed = stats ? stats.simTime / pace(preset) : 0;
   return (
-    <main className={'app' + (tour.active ? ' touring' : hide ? ' cinema' : idle ? ' idle' : '')}>
+    <main
+      className={
+        'app' + (evolution ? ' evolving' : tour.active ? ' touring' : hide ? ' cinema' : idle ? ' idle' : '')
+      }
+    >
       <div
         className="canvas-host"
         data-tool={settings.tool}
         ref={host}
-        inert={tour.active}
+        inert={tour.active || !!evolution}
         onPointerDownCapture={galaxy ? undefined : close}
         aria-label="Interactive orbital simulation"
       />
@@ -398,6 +455,8 @@ export default function App() {
           key={visit?.id ?? 'galaxy'}
           initial={typeof galaxy === 'string' ? galaxy : 'sky'}
           initialVisit={visit ?? undefined}
+          openFinder={openFinder}
+          evolve={setEvolution}
           engine={simulation}
           days={days}
           settings={settings}
@@ -408,7 +467,7 @@ export default function App() {
             if (visit?.checkpoint) rewindNotice();
           }}
           idle={idle}
-          touring={tour.active}
+          touring={tour.active || !!evolution}
           keepVisible={(value) => setMenu(value ? 'galaxy' : null)}
         />
       )}
@@ -430,6 +489,9 @@ export default function App() {
             </button>
           </div>
           <nav aria-label="Simulation options">
+            <IconButton label="Search objects" click={openFinder}>
+              <Search />
+            </IconButton>
             {install && (
               <IconButton label="Install Orbita" styleName="install-app" click={installApp}>
                 <Download />
@@ -477,6 +539,15 @@ export default function App() {
                 >
                   <Telescope />
                   <span>Exoplanets</span>
+                </button>
+                <button
+                  className="galaxy-link evolution-link"
+                  aria-label="Stellar evolution"
+                  title="Stellar evolution"
+                  onClick={() => showSun()}
+                >
+                  <Sun />
+                  <span>Evolution</span>
                 </button>
               </>
             )}
@@ -764,7 +835,13 @@ export default function App() {
           />
         )}
         {menu === 'date' && simulation && stats?.solarView && (
-          <SolarDate engine={simulation} days={days} reference={stats.solarView.reference} close={close} />
+          <SolarDate
+            engine={simulation}
+            days={days}
+            reference={stats.solarView.reference}
+            close={close}
+            evolve={showSun}
+          />
         )}
         {menu === 'scenes' && (
           <Panel title="Systems" side="scenes" close={close}>
@@ -814,6 +891,7 @@ export default function App() {
               solarView={stats?.solarView}
               openGalaxy={openGalaxy}
               openSystems={openSystems}
+              evolve={() => showSun()}
               openStars={() => {
                 setMenu('galaxy');
                 setGalaxy('sky');
@@ -898,8 +976,25 @@ export default function App() {
           </div>
         )}
       </div>
+      {evolution && simulation && (
+        <StellarEvolution
+          engine={simulation}
+          initial={evolution}
+          finding={finding}
+          openFinder={openFinder}
+          close={() => setEvolution(null)}
+        />
+      )}
+      {finding && (
+        <ObjectFinder scene={simulation?.searchBodies} select={explore} close={() => setFinding(false)} />
+      )}
       {tour.active && simulation && (
-        <Screensaver engine={simulation} details={tour.details} explore={explore} pressed={tour.pressed} />
+        <Screensaver
+          engine={simulation}
+          details={tour.details}
+          explore={(subject) => explore(tourTarget(subject))}
+          pressed={tour.pressed}
+        />
       )}
       {/* The first tap wakes the interface without sending a launch, selection or deletion to the canvas. */}
       {idle && <div className="wake-controls" aria-hidden="true" />}

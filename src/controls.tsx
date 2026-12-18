@@ -41,7 +41,7 @@ import {
 } from './engine/snapshots';
 
 export const scenes: { id: ScenePresetId; title: string; description: string; icon: LucideIcon }[] = [
-  { id: 'solar', title: 'Solar System', description: 'JPL orbits from 1 Jan 2026', icon: Sun },
+  { id: 'solar', title: 'Solar System', description: 'Planetary orbits from JPL data', icon: Sun },
   { id: 'orrery', title: 'Orrery', description: 'Illustrative sizes and spacing', icon: Orbit },
   { id: 'binary', title: 'Binary Stars', description: 'Two stars orbit a shared center', icon: Atom },
   { id: 'blackhole', title: 'Black Hole', description: 'A spinning disk of matter', icon: CircleDot },
@@ -328,7 +328,7 @@ export function Lab({
       <h3>Simulation</h3>
       <p className="note">
         {stats.preset === 'solar'
-          ? 'JPL Horizons positions and velocities start on 1 Jan 2026 (TDB). Earth and the Moon move separately. Mars and the giant planets include their moons in their system masses. Reset the system to restore the initial orbits and gravity.'
+          ? 'Orbita opens at the current time (TDB). Earth and the Moon move separately. Mars and the giant planets include their moons in their system masses. Reset restores the reference orbits and gravity for 1 Jan 2026.'
           : 'Sizes, distances, masses and time use model units.'}{' '}
         Orbital paths show the current two-body estimate. Motion trails show where bodies have been.
       </p>

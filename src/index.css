@@ -5,7 +5,8 @@
   --rule: rgba(186, 203, 235, 0.17);
   --glass: rgba(15, 19, 29, 0.84);
   --amber: #ffbb73;
-  --edge: clamp(18px, 2.2vw, 40px);
+  --gutter: clamp(18px, 2.2vw, 40px);
+  --edge: max(var(--gutter), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
   --mono: 'JetBrains Mono Variable', monospace;
   font:
     500 14px 'Plus Jakarta Sans Variable',
@@ -871,7 +872,7 @@ dd {
 .show-hud {
   position: absolute;
   right: var(--edge);
-  top: var(--edge);
+  top: max(var(--gutter), env(safe-area-inset-top, 0px));
   opacity: 0.22;
 }
 .show-hud:hover {
@@ -929,7 +930,7 @@ dd {
 }
 @media (max-width: 740px) {
   :root {
-    --edge: 13px;
+    --gutter: 13px;
   }
   .hud {
     --top: max(12px, env(safe-area-inset-top));
@@ -1167,7 +1168,7 @@ dd {
 }
 @media (max-width: 380px) {
   :root {
-    --edge: 8px;
+    --gutter: 8px;
   }
   .wordmark img {
     width: 26px;
@@ -1188,8 +1189,8 @@ dd {
 }
 @media (max-height: 560px) and (min-width: 566px) {
   .hud {
-    --top: 5px;
-    --bottom: 6px;
+    --top: max(5px, env(safe-area-inset-top, 0px));
+    --bottom: max(6px, env(safe-area-inset-bottom, 0px));
   }
   .tools,
   .zoom {
@@ -1211,10 +1212,10 @@ dd {
     height: 17px;
   }
   .panel {
-    top: 47px;
+    top: calc(var(--top) + 42px);
     right: var(--edge);
     transform: none;
-    max-height: calc(100% - 58px);
+    max-height: calc(100% - var(--top) - var(--bottom) - 47px);
     width: 288px;
   }
   .builder,
@@ -1224,7 +1225,7 @@ dd {
   }
   .speeds {
     width: 160px;
-    max-height: calc(100% - 116px);
+    max-height: calc(100% - var(--top) - var(--bottom) - 105px);
   }
   .hint {
     bottom: 70px;

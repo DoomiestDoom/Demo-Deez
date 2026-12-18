@@ -1,7 +1,7 @@
 // Run against the same standalone artifact a player can open offline.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { chromium } from 'playwright-core';
 
@@ -11,6 +11,16 @@ const chrome =
   process.env.PATH.split(delimiter)
     .flatMap((dir) => candidates.map((name) => join(dir, name)))
     .find(existsSync);
+
+test('the installed app requests fullscreen within its GitHub Pages scope', () => {
+  const dist = new URL('../dist/', import.meta.url);
+  const html = readFileSync(new URL('index.html', dist), 'utf8');
+  assert.match(html, /rel="manifest" href="\.\/manifest\.webmanifest"/);
+  const manifest = JSON.parse(readFileSync(new URL('manifest.webmanifest', dist), 'utf8'));
+  assert.equal(manifest.display, 'fullscreen');
+  assert.equal(manifest.scope, './');
+  assert.equal(manifest.start_url, './');
+});
 
 test(
   'offline touch controls, solar calendar, moon catalog, orbit challenge and persistence',
@@ -37,12 +47,25 @@ test(
     const button = (name) => page.getByRole('button', { name, exact: true });
     const tap = (name) => button(name).tap();
     const count = (n) => page.getByText(n === 1 ? '1 body' : n + ' bodies', { exact: true }).waitFor();
+    // Present-day TDB falls on the next day for this UTC instant.
+    await page.clock.setFixedTime(new Date('2028-02-28T23:59:30Z'));
     await page.goto(new URL('../dist/Orbita.html', import.meta.url).href);
     await count(10);
     await button('Play').waitFor();
     await page.evaluate(() => document.fonts.ready);
     assert.ok(await page.evaluate(() => document.querySelector('canvas').getContext('webgl2') !== null));
     assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').length), 0);
+    assert.equal(await page.locator('.date-button span').textContent(), '29 Feb 2028');
+    assert.equal(await page.locator('.date-button time').textContent(), '00:00:39');
+    assert.equal(await button('Playback speed').textContent(), 'Real time');
+    assert.ok(await button('Rewind one checkpoint').isDisabled());
+    await tap('Fullscreen');
+    await button('Exit fullscreen').waitFor();
+    assert.ok(await page.evaluate(() => document.fullscreenElement === document.documentElement));
+    await tap('Exit fullscreen');
+    await button('Fullscreen').waitFor();
+    assert.ok(await page.evaluate(() => !document.fullscreenElement));
+    await tap('Reset system');
     await page.getByText('01 Jan 2026', { exact: true }).waitFor();
     await tap('Inspect Saturn');
     await button('Focus camera').waitFor();
@@ -102,8 +125,18 @@ test(
     await tap('Save and load');
     await tap('Save snapshot');
     await page.locator('.saved .choice').waitFor();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.clock.setFixedTime(new Date('2030-06-15T10:20:30Z'));
     await page.reload();
     await count(10);
+    await button('Pause').waitFor();
+    assert.equal(await page.locator('.date-button span').textContent(), '15 Jun 2030');
+    assert.equal(await button('Playback speed').textContent(), 'Real time');
+    const launchClock = await page.locator('.date-button time').textContent();
+    await page.waitForFunction(
+      (t) => document.querySelector('.date-button time').textContent !== t,
+      launchClock,
+    );
     await tap('Save and load');
     await page.locator('.saved .choice').tap();
     await count(2);

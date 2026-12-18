@@ -30,7 +30,7 @@ import {
 
 import { BASE_G, DAYS_PER_UNIT, solarRadius } from './solar';
 import { SolarCatalog } from './solarCatalog';
-import { PlanetCalendar, MIN_DAY, MAX_DAY, REAL_TIME } from './calendar';
+import { PlanetCalendar, MIN_DAY, MAX_DAY, REAL_TIME, todayTDB } from './calendar';
 import { solarFrame } from './solarRotation';
 import epochFile from './planetEpochs.bin?url&inline';
 const calendar = new PlanetCalendar(
@@ -440,8 +440,10 @@ export class OrbitalEngine {
     // 9. Bind events
     this.bindEvents();
 
-    // 10. Load Solar System preset
+    // 10. Open at the current instant without adding the reference epoch to rewind.
     this.loadPreset('solar', false);
+    const now = todayTDB();
+    if (now >= MIN_DAY && now <= MAX_DAY) this.applySolarDay(now, true);
     if (this.reduceMotion) {
       this.updateSettings({ paused: true });
       this.onSettingsSync?.({ paused: true });
@@ -593,6 +595,10 @@ export class OrbitalEngine {
     if (!Number.isFinite(day) || day < MIN_DAY || day > MAX_DAY) return;
     this.checkpoint();
     if (!this.reference) this.loadPreset('solar', false);
+    this.applySolarDay(day, live);
+  }
+
+  private applySolarDay(day: number, live: boolean) {
     calendar.set(this.bodies, day);
     this.simTime = day / DAYS_PER_UNIT;
     for (const b of this.bodies) {

@@ -15,8 +15,13 @@ see how its gravity changes the system.
 In Chrome, open the [live app](https://doomiestdoom.github.io/Demo-Deez/)
 and select **Install Orbita** in Settings when offered, or use Chrome's
 install icon in the address bar. Let the first online load finish before
-going offline. The installed app opens in its own window. Close older
-Orbita tabs and windows to finish installing an update.
+going offline. Close older Orbita tabs and windows to finish installing an update.
+
+On Android, launch from the installed icon for [fullscreen mode](https://web.dev/learn/pwa/app-design#fullscreen_experience).
+Chrome may take time to [update existing installations](https://web.dev/articles/manifest-updates).
+In a browser tab, tap **Fullscreen** below the zoom controls where supported.
+Browsers require a user action to enter fullscreen and can restore system
+controls. On iPhone the scene extends behind the status bar, which iOS controls.
 
 The standalone edition also works offline. Save `Orbita.html` and open it
 in a WebGL 2 browser. It contains the maps, orbit data, renderer and fonts.
@@ -32,8 +37,10 @@ run `npm run build`. Use `npm run preview` to serve the site locally.
 
 ## Explore the Solar System
 
-The Sun, eight planets and Earth's Moon start at **1 January 2026, 00:00 TDB**.
-Reset returns to that date.
+Orbita opens at **Now**, using the device clock and real-time playback.
+With reduced motion enabled, it opens paused at the current instant.
+Shared links and saved scenes keep their recorded dates. **Reset** returns
+the Solar System to its reference date of 1 January 2026, 00:00 TDB.
 
 - Click the **date** and choose **Go to date** to pause at midnight on
   any day from 1850 through 2149. **Now** follows the current time at one
@@ -105,7 +112,7 @@ well direction. On touch screens use the direction controls instead.
 
 ## Model and implementation
 
-The Solar System starts with [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/manual.html)
+The reference Solar System uses [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/manual.html)
 positions and velocities relative to the Solar System barycenter. The
 [initial data](src/engine/solarData.ts) include the exact query settings,
 [gravitational parameters](https://ssd.jpl.nasa.gov/astro_par.html) and
@@ -145,7 +152,7 @@ The **10 bodies** counter tracks objects under mutual gravity. The
 455 orbits to Earth's independently integrated Moon. That gives 456 moons
 of the eight planets, including 2 at Mars, 115 at Jupiter, 293 at Saturn,
 29 at Uranus and 16 at Neptune. The catalog uses JPL satellite kernels and
-Horizons at the starting epoch. Daphnis and S/2009 S 1 use estimated
+Horizons at the reference epoch. Daphnis and S/2009 S 1 use estimated
 orbits. Unknown radii appear as markers and estimated radii are labeled.
 
 The two belts sample 4,096 main-belt asteroids and 2,743 Kuiper-region

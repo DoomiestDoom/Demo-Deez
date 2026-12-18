@@ -40,13 +40,15 @@ import { scenes, tools, Panel, Library, Lab, ViewOptions, Help, Inspector, Build
 
 import { CatalogPanel } from './CatalogPanel';
 import { SolarDate } from './SolarDate';
-import { ONE_HOUR, ONE_YEAR, REAL_TIME, solarClock } from './engine/calendar';
+import { ONE_HOUR, ONE_YEAR, REAL_TIME, solarClock, todayTDB } from './engine/calendar';
 
 interface InstallPrompt extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 const offline = location.protocol === 'file:';
+// A fullscreen launch from the home screen has no document.fullscreenElement.
+const fullscreenWindow = window.matchMedia('(display-mode: fullscreen)');
 const regularSpeeds = [0.1, 0.25, 0.5, 1, 2, 3, 5];
 const solarSpeeds = [REAL_TIME, ONE_HOUR, ...regularSpeeds];
 const allSpeeds = [...solarSpeeds, ONE_YEAR, ONE_YEAR * 10];
@@ -115,12 +117,12 @@ function clock(t: number) {
 export default function App() {
   const host = useRef<HTMLDivElement>(null);
   const engine = useRef<OrbitalEngine | null>(null);
-  const [settings, setSettings] = useState(defaults);
+  const [settings, setSettings] = useState({ ...defaults, timeScale: REAL_TIME });
   const [stats, setStats] = useState<EngineStats | null>(null);
   const [install, setInstall] = useState<InstallPrompt | null>(null);
   useEffect(() => {
     const available = (event: Event) => {
-      if (window.matchMedia('(display-mode: standalone)').matches) return;
+      if (fullscreenWindow.matches || window.matchMedia('(display-mode: standalone)').matches) return;
       event.preventDefault();
       setInstall(event as InstallPrompt);
     };
@@ -290,7 +292,8 @@ export default function App() {
 
   const speeds = preset === 'solar' ? (stats?.solarView?.reference ? allSpeeds : solarSpeeds) : regularSpeeds;
   const speedIdx = speeds.indexOf(settings.timeScale);
-  const days = (stats?.simTime ?? 0) * DAYS_PER_UNIT;
+  const simTime = stats?.simTime ?? todayTDB() / DAYS_PER_UNIT;
+  const days = simTime * DAYS_PER_UNIT;
   async function installApp() {
     if (!install) return;
     try {
@@ -435,14 +438,14 @@ export default function App() {
           >
             <Focus />
           </IconButton>
-          {document.fullscreenEnabled && (
+          {document.fullscreenEnabled && (fullscreen || !fullscreenWindow.matches) && (
             <IconButton
               position="before"
               label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
               click={async () => {
                 try {
                   if (fullscreen) await document.exitFullscreen();
-                  else await document.documentElement.requestFullscreen();
+                  else await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
                 } catch {
                   notify('Fullscreen is unavailable');
                 }
@@ -466,7 +469,7 @@ export default function App() {
                 onClick={() => toggle('date')}
               >
                 <Clock3 />
-                <span>{solarDate(stats?.simTime ?? 0)}</span>
+                <span>{solarDate(simTime)}</span>
                 {settings.timeScale < 0.1 && <time>{solarClock(days)}</time>}
                 <ChevronDown />
               </button>

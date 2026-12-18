@@ -10,6 +10,9 @@ const index = new URL('index.html', web);
 const html = await readFile(index, 'utf8');
 const install = `<link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <script>
       if (window.isSecureContext && location.protocol !== 'file:' && 'serviceWorker' in navigator) {
         navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' })

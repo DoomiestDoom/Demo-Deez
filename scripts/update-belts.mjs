@@ -7,7 +7,7 @@
 // https://ssd-api.jpl.nasa.gov/doc/sbdb_filter.html
 // https://ssd-api.jpl.nasa.gov/doc/horizons.html
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { SOLAR_EPOCH } from '../src/engine/solarData.ts';
 
 const epoch = Date.parse(SOLAR_EPOCH + 'T00:00:00Z') / 86_400_000 + 2440587.5;
@@ -69,12 +69,12 @@ const diameters = {
 function orbit(b, precision) {
   assert.equal(b.equinox, 'J2000');
   const name = b.name || b.pdes;
-  const diameter = b.diameter === null ? diameters[name] ?? null : Number(b.diameter);
+  const diameter = b.diameter === null ? (diameters[name] ?? null) : Number(b.diameter);
   const m = +b.ma + b.n * (epoch - b.epoch);
   const elements = [+b.a, +b.e, b.i * rad, b.om * rad, b.w * rad, (((m % 360) + 360) % 360) * rad, b.n * rad];
   assert.ok(elements.every(Number.isFinite) && b.e >= 0 && b.e < 1 && b.n > 0);
   // Check Kepler's third law in AU and days to catch field or unit changes.
-  assert.ok(Math.abs(elements[6] ** 2 * b.a ** 3 / 0.0002959122083 - 1) < 1e-6);
+  assert.ok(Math.abs((elements[6] ** 2 * b.a ** 3) / 0.0002959122083 - 1) < 1e-6);
   assert.ok(diameter === null || diameter > 0);
   return [name, diameter, ...elements.map((x) => Number(x.toPrecision(precision)))];
 }
@@ -93,6 +93,26 @@ async function catalog(rows, landmarks) {
   return '[\n' + data.map((row) => JSON.stringify(row)).join(',\n') + '\n]';
 }
 
+// A companion can have a published orbit even if its host is outside the
+// Kuiper sample. Keep the extra heliocentric rows separate for easy refresh.
+if (process.argv[2] === '--satellite-hosts' && process.argv.length === 3) {
+  const base = new URL('../src/engine/', import.meta.url);
+  const read = async (name) => JSON.parse(await readFile(new URL(name + '.json', base), 'utf8'));
+  const existing = [...(await read('beltCatalog')).kuiper, ...(await read('distantTnos'))];
+  const hosts = new Set((await read('tnoSatellites')).map((r) => r.host));
+  for (const [name] of existing) hosts.delete(name);
+  hosts.delete('[hst5]'); // HST candidate with no MPC designation
+  const data = [];
+  for (const row of await sbdb({ 'sb-class': 'TNO,CEN' })) {
+    if (hosts.delete(row.name || row.pdes)) data.push(orbit(row, 15));
+  }
+  assert.equal(hosts.size, 0, 'Unmatched hosts ' + [...hosts].join(', '));
+  const json = '[\n' + data.map((row) => JSON.stringify(row)).join(',\n') + '\n]\n';
+  await writeFile(new URL('satelliteHosts.json', base), json);
+  console.log(data.length, 'additional satellite hosts');
+  process.exit(0);
+}
+
 if (process.argv[2] === '--distant' && process.argv.length === 3) {
   // Equivalent diameters in km. These are estimates, not resolved shapes.
   const bodies = [
@@ -101,13 +121,16 @@ if (process.argv[2] === '--distant' && process.argv.length === 3) {
     { name: 'Gonggong', pdes: '225088', diameter: 1230 }, // https://doi.org/10.1016/j.icarus.2019.03.013
   ];
   const rows = bodies.map((body) => ({ ...body, equinox: 'J2000' }));
-  const data = await catalog(rows, rows.map(({ name }) => name));
+  const data = await catalog(
+    rows,
+    rows.map(({ name }) => name),
+  );
   const file = new URL('../src/engine/distantTnos.json', import.meta.url);
   await writeFile(file, data + '\n');
   console.log(bodies.length, 'distant trans-Neptunian objects');
   process.exit(0);
 }
-assert.equal(process.argv.length, 2, 'Usage: node scripts/update-belts.mjs [--distant]');
+assert.equal(process.argv.length, 2, 'Usage: node scripts/update-belts.mjs [--distant|--satellite-hosts]');
 
 // Sample multiple parts of the numbered catalog to include smaller, later
 // discoveries. Keep well-observed inner, main and outer belt orbits up to
@@ -131,8 +154,12 @@ for (let start = 0; start < 800_000; start += 100_000) {
 const kuiper = (await sbdb({ 'sb-class': 'TNO' })).filter(
   (b) =>
     b.name === 'Pluto' ||
-    (b.a > 30.1 && b.a <= 50 && b.a * (1 - b.e) >= 29 &&
-      b.data_arc >= 365 && b.sigma_a !== null && b.sigma_a <= 0.1),
+    (b.a > 30.1 &&
+      b.a <= 50 &&
+      b.a * (1 - b.e) >= 29 &&
+      b.data_arc >= 365 &&
+      b.sigma_a !== null &&
+      b.sigma_a <= 0.1),
 );
 const asteroids = await catalog(main, ['Ceres', 'Pallas', 'Vesta', 'Hygiea']);
 const transNeptunians = await catalog(kuiper, ['Pluto', 'Haumea', 'Makemake', 'Quaoar']);

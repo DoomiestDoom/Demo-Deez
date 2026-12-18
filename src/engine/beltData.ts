@@ -1,3 +1,4 @@
+import hosts from './satelliteHosts.json' with { type: 'json' };
 import catalog from './beltCatalog.json' with { type: 'json' };
 import distant from './distantTnos.json' with { type: 'json' };
 
@@ -23,3 +24,4 @@ export const KUIPER_BELT = catalog.kuiper as unknown as readonly BeltOrbit[];
 // Separate Horizons landmarks beyond the Kuiper sample. See --distant in
 // scripts/update-belts.mjs for the measured and modeled size estimates.
 export const DISTANT_TNOS = distant as unknown as readonly BeltOrbit[];
+export const SATELLITE_HOSTS = hosts as unknown as readonly BeltOrbit[];

@@ -65,6 +65,12 @@ const smallWorlds: MoonAppearance[] = [
   ['Titania', 31, '#bab5af', '#716e69'],
   ['Oberon', 6, '#a09994', '#605954'],
   ['Triton', 26, '#f1d5cb', '#919487'],
+  ['Charon', 35, '#c2bcb4', '#766762'],
+  // Axis ratios from Weaver et al., Science 351 (2016), Table 2.
+  ['Styx', 6, '#cac8c6', '#8b8480', [16, 9, 8]],
+  ['Nix', 6, '#e1dfdb', '#a79490', [50, 35, 33]],
+  ['Kerberos', 6, '#d9d7d1', '#867f7a', [19, 10, 9]],
+  ['Hydra', 6, '#e6e6e6', '#918d89', [65, 45, 25]],
   ['Proteus', 6, '#90867e', '#494144', [218, 208, 201]],
 ];
 // Asteroids and moons can share names, including Europa, Io and Dione.
@@ -228,6 +234,17 @@ const planetFragment = /* glsl */ `
     if (uSurface == 0) albedo = earth(p,abs(p.y),water);
     else if (uMapped) {
       albedo = surfaceMap();
+      if (uSurface == 33 || uSurface == 35) {
+        // New Horizons grayscale mosaics. Fade the unobserved southern
+        // latitudes into a plain illustrative surface, away from the seam.
+        float tone = albedo.r;
+        bool pluto = uSurface == 33;
+        vec3 color = pluto ? mix(vec3(.38,.18,.115),vec3(1.,.96,.89),tone)
+                           : mix(vec3(.19,.175,.17),vec3(.99,.98,.96),tone);
+        if (!pluto) color *= mix(vec3(1.),vec3(1.,.78,.68),smoothstep(.77,.97,p.y));
+        vec3 polar = pluto ? vec3(.69,.54,.44) : vec3(.52,.51,.50);
+        albedo = mix(polar,color,smoothstep(-.35,-.19,p.y));
+      }
       // Preserve the observed cloud structures while reducing false-color
       // contrast on Venus and the two ice giants. See docs/map-credits.md.
       if (uSurface == 5) albedo = mix(giant(p),albedo,.28);
@@ -672,7 +689,7 @@ export function createBodyArt(
   const accentColor = color ?? moon?.[2] ?? (isComet ? '#93e9ff' : air);
   const rings =
     giant && (options.hasRings ?? (index === 1 || (name !== palette[index][0] && seed % 3 === 1)));
-  const map = loadSurfaceMap(options.solarIndex);
+  const map = loadSurfaceMap(options.solarIndex, options.catalog ? name : undefined);
   if (map) surfaceMaps.set(group, map);
   const uniforms = {
     ...common,

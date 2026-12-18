@@ -1,7 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Focus, Orbit, Search } from 'lucide-react';
 import { Panel } from './controls';
-import { catalogEntries, catalogTitle, orbitAt } from './engine/catalog';
+import { confirmed, CompanionLinks, searchKey, searchMoon, SystemPanel, TnoIndex } from './TnoPanel';
+import { systemFor, catalogPosition } from './engine/tnoSystems';
+import { catalogEntries, catalogTitle } from './engine/catalog';
 import { KM_PER_UNIT } from './engine/solar';
 import { AU_KM, SOLAR_DATA } from './engine/solarData';
 import type { CatalogFocus, CatalogGroup } from './types';
@@ -14,6 +16,8 @@ interface CatalogProps {
   hosts: number[];
   days: number;
   lunar?: () => void;
+  play: () => void;
+  playing: boolean;
 }
 
 const groups = [4, 5, 6, 7, 8] as const;
@@ -29,7 +33,7 @@ function period(days: number) {
   return number.format(days) + ' d';
 }
 
-function CatalogIndex({ hosts, lunar, select, close }: CatalogProps) {
+function CatalogIndex({ hosts, lunar, select, close, browse }: CatalogProps & { browse: () => void }) {
   function row(group: CatalogGroup) {
     const moons = typeof group === 'number';
     const total = catalogEntries(group).length;
@@ -50,10 +54,16 @@ function CatalogIndex({ hosts, lunar, select, close }: CatalogProps) {
       {hosts.includes(0) && (
         <div className="catalog-belts">
           {belts.map(row)}
-          <button className="choice" onClick={() => select({ group: 'kuiper', name: 'Pluto' })}>
+          <button className="choice" onClick={() => select({ group: 'kuiper', name: 'Pluto', system: true })}>
             <i className="catalog-orb orb-pluto" aria-hidden="true" />
-            Pluto
-            <span className="catalog-stat">Dwarf planet</span>
+            Pluto &amp; Charon
+            <span className="catalog-stat">5 moons</span>
+            <ChevronRight />
+          </button>
+          <button className="choice" onClick={browse}>
+            <i className="catalog-orb orb-tno" aria-hidden="true" />
+            TNO moons
+            <span className="catalog-stat">{confirmed} confirmed</span>
             <ChevronRight />
           </button>
         </div>
@@ -89,9 +99,15 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
   const moons = typeof group === 'number';
   const entry = name && entries.find((item) => item.name === name);
   const matches = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    return term ? entries.filter((item) => item.name.toLowerCase().includes(term)) : entries;
-  }, [entries, query]);
+    const term = searchKey(query);
+    return term
+      ? entries.filter(
+          (item) =>
+            searchKey(item.name).includes(term) ||
+            (group === 'kuiper' && systemFor(item.name)?.moons.some((m) => searchMoon(item.name, m, term))),
+        )
+      : entries;
+  }, [entries, query, group]);
   useLayoutEffect(() => {
     const container = back.current?.closest('.panel-content');
     if (container) container.scrollTop = name ? 0 : scroll.current;
@@ -99,13 +115,15 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
 
   if (entry) {
     const host = moons ? SOLAR_DATA[group].name : 'Sun';
-    const distance = orbitAt(entry, days).length() * KM_PER_UNIT;
+    const system = group === 'kuiper' ? systemFor(entry.name) : undefined;
+    const distance = catalogPosition(entry, days).length() * KM_PER_UNIT;
     const length = (km: number) => (moons ? number.format(km) + ' km' : number.format(km / AU_KM) + ' AU');
     return (
       <>
         <button ref={back} className="catalog-back" onClick={() => select({ group, wide })}>
           <ArrowLeft /> {title}
         </button>
+        {system && <CompanionLinks system={system} select={select} />}
         <dl>
           <div>
             <dt>From {host}</dt>
@@ -148,10 +166,12 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
           <p className="note">No radius is listed. A marker shows the estimated position.</p>
         )}
         <p className="note">
-          {entry.source === 'Estimated orbit'
-            ? 'This orbit uses estimated elements. The position is approximate.'
-            : 'Orbit estimated from ' + entry.source + ' using fixed Keplerian elements.'}
-          {entry.radiusKm && ' Surface detail is illustrative.'}
+          {entry.name === 'Pluto'
+            ? 'JPL DE440 system position for 1850–2149. The ellipse shows the 2026 orbit. New Horizons mosaic with illustrative color and polar fill.'
+            : entry.source === 'Estimated orbit'
+              ? 'This orbit uses estimated elements. The position is approximate.'
+              : 'Orbit estimated from ' + entry.source + ' using fixed Keplerian elements.'}
+          {entry.name !== 'Pluto' && entry.radiusKm && ' Surface detail is illustrative.'}
         </p>
       </>
     );
@@ -223,10 +243,37 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
 
 export function CatalogPanel(props: CatalogProps) {
   const { focus, close } = props;
-  const title = focus ? focus.name || catalogTitle(focus.group) : 'Moons & belts';
+  const [browse, setBrowse] = useState(false);
+  const [query, search] = useState('');
+  const system = focus?.system ? systemFor(focus.name) : undefined;
+  const title = focus
+    ? system
+      ? focus.closeUp
+        ? (focus.satellite ?? focus.name!)
+        : system.primary.id
+          ? 'Pluto system'
+          : focus.name + ' · ' + (focus.satellite ?? system.moons[0].name)
+      : focus.name || catalogTitle(focus.group)
+    : browse
+      ? 'TNO moons'
+      : 'Moons & belts';
   return (
     <Panel side="catalog" title={title} close={close}>
-      {focus ? <CatalogGroupView {...props} focus={focus} key={focus.group} /> : <CatalogIndex {...props} />}
+      {focus && system ? (
+        <SystemPanel
+          {...props}
+          focus={focus}
+          system={system}
+          fromIndex={browse}
+          back={() => props.select(null)}
+        />
+      ) : focus ? (
+        <CatalogGroupView {...props} focus={focus} key={focus.group} />
+      ) : browse ? (
+        <TnoIndex select={props.select} back={() => setBrowse(false)} query={query} search={search} />
+      ) : (
+        <CatalogIndex {...props} browse={() => setBrowse(true)} />
+      )}
     </Panel>
   );
 }

@@ -258,7 +258,12 @@ function parseSnapshot(value: unknown): Snapshot {
   if (s.catalog !== undefined && preset === 'solar') {
     check(selectedBodyId === null);
     const item = object(s.catalog);
+    if (item.system !== undefined)
+      check(flag(item.system) && item.group === 'kuiper' && item.name !== undefined);
+    if (item.satellite !== undefined) check(item.system === true);
     catalog = {
+      ...(item.system ? { system: true } : {}),
+      ...(item.satellite !== undefined ? { satellite: label(item.satellite, 80) } : {}),
       group: choice(item.group, ['main', 'kuiper', 4, 5, 6, 7, 8]),
       name: item.name === undefined ? undefined : label(item.name, 80),
       wide: item.wide === undefined ? undefined : flag(item.wide),

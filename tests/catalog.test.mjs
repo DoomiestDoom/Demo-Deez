@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { DISTANT_TNOS, MAIN_BELT, KUIPER_BELT } from '../src/engine/beltData.ts';
+import companions from '../src/engine/tnoSatellites.json' with { type: 'json' };
+import { DISTANT_TNOS, MAIN_BELT, KUIPER_BELT, SATELLITE_HOSTS } from '../src/engine/beltData.ts';
 import { catalogEntries, centerOffset, groups, orbitAt } from '../src/engine/catalog.ts';
 import { MOON_DATA } from '../src/engine/moonData.ts';
 import { KM_PER_UNIT, UNITS_PER_AU } from '../src/engine/solar.ts';
@@ -15,7 +16,10 @@ test('planetary catalogs contain each moon once and preserve unknown sizes', () 
   // JPL discovery list, excluding Pluto. Earth's Moon is integrated separately.
   assert.equal(MOON_DATA.length, 455);
   assert.equal(new Set(MOON_DATA.map((m) => m.id)).size, 455);
-  assert.deepEqual([4, 5, 6, 7, 8].map((i) => catalogEntries(i).length), [2, 115, 293, 29, 16]);
+  assert.deepEqual(
+    [4, 5, 6, 7, 8].map((i) => catalogEntries(i).length),
+    [2, 115, 293, 29, 16],
+  );
   const moons = [4, 5, 6, 7, 8].flatMap(catalogEntries);
   const byName = new Map(moons.map((m) => [m.name, m]));
   assert.equal(byName.size, 455);
@@ -71,12 +75,16 @@ test('belt landmarks agree with independent JPL Horizons vectors at the epoch', 
   assert.ok(KUIPER_BELT.length > 2000);
   for (const [group, data] of [
     ['main', MAIN_BELT],
-    ['kuiper', [...KUIPER_BELT, ...DISTANT_TNOS]],
+    ['kuiper', [...KUIPER_BELT, ...DISTANT_TNOS, ...SATELLITE_HOSTS]],
   ]) {
     const rows = catalogEntries(group);
     assert.equal(rows.length, data.length);
     const sizes = new Map(data.map(([name, diameter]) => [name, diameter]));
     assert.equal(sizes.size, rows.length);
+    if (group === 'kuiper')
+      for (const c of companions) {
+        if (c.primaryDiameterKm && sizes.has(c.host)) sizes.set(c.host, c.primaryDiameterKm);
+      }
     for (const row of rows) {
       const diameter = sizes.get(row.name);
       assert.equal(row.radiusKm, diameter === null ? null : diameter / 2, row.name);

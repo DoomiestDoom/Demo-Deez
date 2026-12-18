@@ -612,6 +612,8 @@ export default function App() {
             hosts={stats.solarView.bodies.map((b) => b.index)}
             days={days}
             lunar={() => simulation.lunarView()}
+            playing={!settings.paused && settings.timeScale === 0.1}
+            play={() => change({ timeScale: 0.1, paused: !settings.paused && settings.timeScale === 0.1 })}
           />
         )}
         {menu === 'date' && simulation && stats?.solarView && (

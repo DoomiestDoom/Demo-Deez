@@ -205,7 +205,14 @@ test('dated catalog views retain the camera target, filtered layers and speed', 
   const saved = captureSnapshot(state);
   const link = (value) => '#orbita=j' + Buffer.from(JSON.stringify(value)).toString('base64url');
   assert.deepEqual(await readSharedSnapshot(link(saved)), saved);
+  const moon = captureSnapshot({
+    ...state,
+    catalog: { group: 'kuiper', name: 'Pluto', system: true, satellite: 'Hydra', wide: true, closeUp: true },
+  });
+  assert.deepEqual(await readSharedSnapshot(link(moon)), moon);
   for (const changes of [
+    { catalog: { group: 4, name: 'Pluto', system: true } },
+    { catalog: { group: 'kuiper', name: 'Pluto', satellite: 'Charon' } },
     { reference: false },
     { simTime: -1000 },
     { simTime: 615 },

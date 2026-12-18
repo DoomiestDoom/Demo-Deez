@@ -17,6 +17,8 @@ export interface CatalogFocus {
   name?: string;
   wide?: boolean;
   closeUp?: boolean;
+  system?: boolean;
+  satellite?: string;
 }
 
 export interface SelectedBodyInfo {

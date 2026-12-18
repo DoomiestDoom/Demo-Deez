@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import { catalogEntries, centerOffset, groups, orbitAt, type CatalogEntry } from './catalog';
+import { catalogEntries, centerOffset, groups, type CatalogEntry } from './catalog';
 import { createBodyArt, disposeBodyArt, updateBodyArt } from './bodyArt';
 import type { CelestialBody } from './orbitalEngine';
 import type { CatalogFocus, CatalogGroup, EngineSettings } from '../types';
 import { KM_PER_UNIT, UNITS_PER_AU, DAYS_PER_UNIT } from './solar';
+import { catalogPosition, systemFor } from './tnoSystems';
+import { plutoPosition } from './pluto';
+import { TnoView, systemTarget } from './tnoView';
 import { solarFrame } from './solarRotation';
 
 const moonSpan = [0, 0, 0, 0, 26000, 2050000, 1600000, 640000, 430000];
@@ -95,6 +98,7 @@ export class SolarCatalog {
   private labels = document.createElement('div');
   private paths = new Map<CatalogEntry, ReturnType<typeof ellipse>>();
   private buttons = new Map<CatalogEntry, HTMLButtonElement>();
+  private local?: TnoView;
   private art?: ReturnType<typeof createBodyArt>;
   private current: CatalogEntry | null = null;
   private group?: CatalogGroup;
@@ -112,6 +116,10 @@ export class SolarCatalog {
     const { group } = focus;
     const host = hostOf(group, bodies);
     if (!host) return null;
+    if (focus.system) {
+      const system = group === 'kuiper' && systemFor(focus.name);
+      return system ? systemTarget(system, focus, host.pos, days, aspect) : null;
+    }
     const list = catalogEntries(group);
     const item = focus.name ? list.find((m) => m.name === focus.name) : null;
     if (focus.name && !item) return null;
@@ -120,7 +128,8 @@ export class SolarCatalog {
     const close = !!(item?.radiusKm && focus.closeUp);
     let span: number;
     if (close && item) {
-      center.add(orbitAt(item, days));
+      center.add(catalogPosition(item, days));
+      if (item.name === 'Pluto') center.addScaledVector(plutoPosition(999, days), 1 / KM_PER_UNIT);
       span = (item.radiusKm! / KM_PER_UNIT) * 12;
     } else {
       if (item && group === 'kuiper') {
@@ -153,6 +162,8 @@ export class SolarCatalog {
   }
 
   private clearDetails() {
+    this.local?.dispose();
+    this.local = undefined;
     if (this.art) {
       this.root.remove(this.art.group);
       disposeBodyArt(this.art.group);
@@ -201,7 +212,7 @@ export class SolarCatalog {
 
   hide() {
     this.root.visible = false;
-    if (this.group !== undefined) this.clearDetails();
+    if (this.group !== undefined || this.local) this.clearDetails();
   }
 
   update(
@@ -217,6 +228,20 @@ export class SolarCatalog {
       height = this.labels.clientHeight;
     const labels: { x: number; y: number }[] = [];
     camera.updateMatrixWorld();
+    if (focus?.system) {
+      const system = systemFor(focus.name);
+      const sun = hostOf('kuiper', bodies);
+      if (system && sun) {
+        if (this.local?.system !== system) {
+          this.clearDetails();
+          for (const layer of this.layers.values()) layer.points.visible = false;
+          this.local = new TnoView(system, this.root, this.labels, this.open);
+        }
+        this.local.update(bodies, sun, days, focus, camera, settings, width, height);
+        return;
+      }
+    }
+    if (this.local) this.clearDetails();
     let active: CatalogGroup | undefined;
     for (const group of groups) {
       const moon = typeof group === 'number';
@@ -260,7 +285,7 @@ export class SolarCatalog {
       if (points.visible && (moon || Math.abs(layer.lastDay - days) > (group === 'main' ? 0.04 : 0.3))) {
         const pos = points.geometry.getAttribute('position');
         for (let i = 0; i < list.length; i++) {
-          const p = orbitAt(list[i], days, this.positions);
+          const p = catalogPosition(list[i], days, this.positions);
           pos.setXYZ(i, p.x, p.y, p.z);
         }
         pos.needsUpdate = true;
@@ -279,7 +304,8 @@ export class SolarCatalog {
       if (group !== this.group || item !== this.current) this.details(group, item, list);
       if (this.art && item) {
         const obj = this.art.group;
-        obj.position.copy(orbitAt(item, days)).add(origin);
+        obj.position.copy(catalogPosition(item, days)).add(origin);
+        if (item.name === 'Pluto') obj.position.addScaledVector(plutoPosition(999, days), 1 / KM_PER_UNIT);
         // Approximate synchronous orientation for large regular satellites.
         if (moon && item.periodDays < 40) {
           const pole = item.p.clone().cross(item.q).normalize();
@@ -319,7 +345,7 @@ export class SolarCatalog {
         }
         button.hidden = true;
         if (!settings.showLabels || focus?.closeUp || (overview && entry.name !== 'Pluto')) continue;
-        const p = orbitAt(entry, days, this.positions).add(origin).project(camera);
+        const p = catalogPosition(entry, days, this.positions).add(origin).project(camera);
         const markerX = ((p.x + 1) * width) / 2;
         let y = ((1 - p.y) * height) / 2 + 18;
         // Nudge the overview label past the side controls without moving

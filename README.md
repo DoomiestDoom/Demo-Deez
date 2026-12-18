@@ -68,9 +68,17 @@ stay visible while you browse, search or edit settings.
   designation. **All moons** zooms out to include the distant satellites.
   **Focus camera** shows a close-up when a radius is available. The layer
   switches in **View options** control markers for the moons and belts.
-- Choose **View options → Pluto** for a close-up or **Moons & belts → Pluto**
-  for its orbit. Open **Moons & belts → Kuiper belt & TNOs** to find
-  other trans-Neptunian objects, including Eris, Sedna and Gonggong.
+- Choose **Moons & belts → Pluto & Charon**. The turquoise circle marks their
+  shared center of mass. **Play orbit** runs about 9.6 simulated hours per second,
+  so a revolution takes about 16 seconds. **All 5 moons** also shows Styx, Nix,
+  Kerberos and Hydra. Tap a name for a close-up. **Pluto orbit** returns to the
+  view around the Sun.
+- Search **Moons & belts → TNO moons** by primary, moon, alias or designation.
+  **Confirmed** includes unnamed binaries. **Orbits** selects companions with
+  plotted paths. **All** includes candidates. For companions without a complete
+  orbit, the catalog shows available data and compares estimated diameters.
+- **View options → Pluto** opens a close-up directly. **Moons & belts → Kuiper
+  belt & TNOs** also finds trans-Neptunian objects by their companions' names.
 - **Orrery** keeps the original compressed layout and loads older Solar System
   saves. Use it to see the eight planets together at larger apparent sizes.
 
@@ -129,8 +137,8 @@ planetary system at its center of mass. Their displayed radii describe the
 planets alone. [Rotation axes and rates](src/engine/solarRotation.ts) use
 [JPL's planetary constants](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc).
 Axes stay fixed at the epoch. The Sun and planets use mean spin rates.
-All eight planets and the Moon have [2K maps](docs/map-credits.md). The
-renderer adds atmospheric lighting, rings and shadows. Cloud patterns,
+The [surface maps](docs/map-credits.md) cover all eight planets, the Moon,
+Pluto and Charon. The renderer adds atmospheric lighting, rings and shadows. Cloud patterns,
 solar activity and the modeled surfaces of other moons and small bodies
 are illustrative. They do not reconstruct observations on the selected day.
 
@@ -162,15 +170,15 @@ of the eight planets, including 2 at Mars, 115 at Jupiter, 293 at Saturn,
 Horizons at the reference epoch. Daphnis and S/2009 S 1 use estimated
 orbits. Unknown radii appear as markers and estimated radii are labeled.
 
-The catalog contains 4,096 main-belt asteroids and 2,746 trans-Neptunian
-objects. The latter include 2,743 Kuiper-region objects and three with
-semimajor axes beyond 50 AU, Eris, Sedna and Gonggong. Eleven landmarks
+The catalog contains 4,096 main-belt asteroids, 2,743 Kuiper-region objects,
+Eris, Sedna, Gonggong and 22 additional satellite hosts. Two of the extra
+hosts are Centaurs with candidate companions. Eleven landmarks
 including Ceres and Pluto use [Horizons elements](scripts/update-belts.mjs).
 The remaining entries come from [JPL's Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html).
 The catalog is a sample to keep the offline app small. Marker sizes are illustrative.
 
-The [catalog orbits](src/engine/catalog.ts) use fixed Keplerian elements
-relative to their moving hosts. They do not participate in collisions or
+Except for the Pluto system, the [catalog orbits](src/engine/catalog.ts)
+use fixed Keplerian elements relative to their moving hosts. They do not participate in collisions or
 exert additional forces. Their positions can drift away from observations,
 especially far from 2026 or for strongly perturbed moons. The planetary
 date checks above do not measure the accuracy of those orbits.
@@ -180,6 +188,46 @@ The data is included in the repository. To refresh it, run
 `node scripts/update-belts.mjs --distant`, and
 `python3 scripts/planet-epochs.py /path/to/de440s.bsp` with the original
 [NAIF kernel](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp).
+
+### Pluto, Charon and other trans-Neptunian companions
+
+The [Pluto model](src/engine/pluto.ts) evaluates the Sun-relative position
+of the whole system from DE440 and its internal motion from
+[JPL PLU060](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/plu060.cmt).
+It uses geometric positions at the selected TDB date. The heliocentric
+ellipse is a guide at the 2026 epoch. In the local view the camera follows
+the mass-weighted center of Pluto and Charon. The six-body center also
+includes the small moons, so those two centers differ slightly.
+Pluto moves about 2,132 km from the pair center, outside its 1,188 km
+radius. Charon moves about 17,464 km from it. Paths show one revolution
+near the selected date. The meshes share one physical scale. Dots help
+locate subpixel moons.
+
+The offline approximation was compared with the original kernel at 438,292
+six-hour checkpoints across 1850–2149. Maximum sampled position differences
+were under 1 m for Pluto, Charon and the system barycenter and under 0.52 km
+for the four smaller moons. These figures describe the compression error.
+The underlying JPL predictions have their own uncertainties. Outside the
+calendar in edited scenes, local motion continues at mean rates. To rebuild
+the series, install NumPy and run `python3 scripts/pluto-series.py /path/to/plu060.bsp`
+using [the original kernel](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/satellites/plu060.bsp).
+
+Pluto and Charon use synchronous IAU mean spins. The four smaller moons
+use [JPL radii](https://ssd.jpl.nasa.gov/sats/phys_par/) and
+[New Horizons axis ratios, spin poles and periods](https://arxiv.org/abs/1604.05366).
+Their rotations extrapolate the flyby measurements with arbitrary starting
+longitudes. The model omits long-term changes in those spins.
+
+The [December 2026 inventory](docs/tno-sources.md) adds 123 confirmed
+companions beyond Pluto and 36 candidates, including two around Centaurs.
+Together with Pluto's moons there are 128 confirmed companions in this
+section. The app draws 59 of them, including 54 from
+[published orbit solutions](docs/mutual-orbits.md). Eleven of these
+solutions have ambiguities. Phase errors can grow over time, especially
+far from the observation dates. For systems with a known mass fraction,
+the primary also moves. Other relative orbits use a stationary primary.
+An unavailable diameter leaves a marker. An unavailable orbit leaves the
+companion in the catalog with no plotted position.
 
 ### Sandbox
 

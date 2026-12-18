@@ -62,6 +62,12 @@ const catalogPoles = [
   ['Ceres', 291.42763, 66.76033, 170.309, 952.1532635],
   ['Vesta', 309.031, 42.235, 285.39, 1617.3329428],
   ['Pluto', 132.993, -6.163, 302.695, 56.3625225],
+  ['Charon', 132.993, -6.163, 122.695, 56.3625225],
+  // New Horizons flyby spin states (Weaver et al., Table 2). Unknown phase.
+  ['Styx', 196, 61, 0, 360 / 3.24],
+  ['Nix', 350, 42, 0, 360 / 1.829],
+  ['Kerberos', 222, 72, 0, 360 / 5.31],
+  ['Hydra', 257, -24, 0, 360 / 0.4295],
 ] as const;
 
 export function catalogFrame(name: string | undefined) {

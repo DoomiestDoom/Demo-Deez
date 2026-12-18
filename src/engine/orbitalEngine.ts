@@ -29,6 +29,7 @@ import {
 } from './physics';
 
 import { BASE_G, DAYS_PER_UNIT, solarRadius } from './solar';
+import { systemFraming } from './tnoView';
 import { SolarCatalog } from './solarCatalog';
 import { PlanetCalendar, MIN_DAY, MAX_DAY, REAL_TIME, todayTDB } from './calendar';
 import { solarFrame } from './solarRotation';
@@ -621,7 +622,7 @@ export class OrbitalEngine {
       focus.group === 'main'
         ? { mainBelt: true }
         : focus.group === 'kuiper'
-          ? { kuiperBelt: true }
+          ? { kuiperBelt: true, ...(focus.system ? { showMoons: true } : {}) }
           : { showMoons: true };
     this.updateSettings(changes);
     this.onSettingsSync?.(changes);
@@ -637,7 +638,7 @@ export class OrbitalEngine {
       (this.catalogFocus.group === 'main'
         ? patch.mainBelt === false
         : this.catalogFocus.group === 'kuiper'
-          ? patch.kuiperBelt === false
+          ? patch.kuiperBelt === false || (this.catalogFocus.system && patch.showMoons === false)
           : patch.showMoons === false)
     )
       this.clearSelection();
@@ -1843,7 +1844,8 @@ export class OrbitalEngine {
     const w = this.container.clientWidth;
     const h = Math.max(1, this.container.clientHeight);
     const aspect = w / h;
-    const fit = (ratio: number) => framing(this.currentPreset, ratio).length();
+    const fit = (ratio: number) =>
+      this.catalogFocus?.system ? systemFraming(ratio) : framing(this.currentPreset, ratio).length();
     const ratio = fit(aspect) / fit(this.camera.aspect);
     const look = this.controls.target;
     this.camera.position.sub(look).multiplyScalar(ratio).add(look);
@@ -2032,7 +2034,7 @@ export class OrbitalEngine {
     // Smooth camera preset transition
     if (this.camLerpTarget) {
       const fade =
-        this.reduceMotion || this.catalogFocus?.closeUp
+        this.reduceMotion || this.catalogFocus?.closeUp || this.catalogFocus?.system
           ? 1
           : 1 - Math.exp(-rawDt * (this.catalogFocus ? 14 : 7.5));
       this.camera.position.lerp(this.camLerpTarget.pos, fade);
@@ -2057,7 +2059,8 @@ export class OrbitalEngine {
     }
 
     this.controls.update();
-    const localView = this.catalogFocus?.closeUp || typeof this.catalogFocus?.group === 'number';
+    const localView =
+      this.catalogFocus?.system || this.catalogFocus?.closeUp || typeof this.catalogFocus?.group === 'number';
     if (this.currentPreset === 'solar') {
       // Keep enough depth precision to focus on a true-scale Mercury and
       // still frame Neptune's entire orbit in the overview.
@@ -2066,7 +2069,24 @@ export class OrbitalEngine {
       // Leave room for the inspector when following a planet on a phone.
       const width = this.container.clientWidth,
         height = this.container.clientHeight;
-      if ((this.selectedBodyId !== null || this.catalogFocus) && width <= 680 && height > width) {
+      if (
+        this.catalogFocus?.system &&
+        this.container.parentElement?.querySelector('.hud:not([hidden],[inert]) .panel.catalog')
+      ) {
+        const phone = width <= 565;
+        this.camera.setViewOffset(
+          width,
+          height,
+          phone ? 0 : Math.min(width * 0.19, 184),
+          phone ? height * 0.18 : 0,
+          width,
+          height,
+        );
+      } else if (
+        (this.selectedBodyId !== null || (this.catalogFocus && !this.catalogFocus.system)) &&
+        width <= 680 &&
+        height > width
+      ) {
         this.camera.setViewOffset(width, height, 0, height * 0.13, width, height);
       } else if (this.camera.view?.enabled) this.camera.clearViewOffset();
       else this.camera.updateProjectionMatrix();

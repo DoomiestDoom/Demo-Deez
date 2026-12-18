@@ -107,7 +107,7 @@ export const planetGLSL = /* glsl */ `
   vec3 surfaceMap() {
     // The map is decoded to linear RGB by WebGL. Convert back to the same
     // display-referred space as the other materials before shading.
-    vec3 c = texture2D(uMap, vUv + vec2(.25,0.)).rgb;
+    vec3 c = texture2D(uMap, vUv + vec2(uSurface == 33 ? .75 : .25,0.)).rgb;
     return mix(12.92*c, 1.055*pow(c,vec3(1./2.4))-.055,step(vec3(.0031308),c));
   }
 

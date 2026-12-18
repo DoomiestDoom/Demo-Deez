@@ -10,12 +10,22 @@ import uranus from '../maps/2k_uranus.jpg';
 import neptune from '../maps/2k_neptune.jpg';
 import moon from '../maps/lroc_color_2k.jpg';
 
-// North up, longitude zero at the center. Vite embeds the same JPEGs
+import pluto from '../maps/pluto.jpg';
+import charon from '../maps/charon.jpg';
+
+// North up, longitude zero at the center except on Pluto. Vite embeds the same JPEGs
 // in the offline build. Each body owns and disposes its own texture.
 const maps = [null, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, moon];
 
-export function loadSurfaceMap(solarIndex?: number): THREE.Texture | null {
-  const url = solarIndex === undefined ? undefined : maps[solarIndex];
+export function loadSurfaceMap(solarIndex?: number, catalogName?: string): THREE.Texture | null {
+  const url =
+    solarIndex !== undefined
+      ? maps[solarIndex]
+      : catalogName === 'Pluto'
+        ? pluto
+        : catalogName === 'Charon'
+          ? charon
+          : undefined;
   if (!url) return null;
   const texture = new THREE.TextureLoader().load(url);
   texture.colorSpace = THREE.SRGBColorSpace;

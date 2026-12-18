@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
+import companions from './tnoSatellites.json' with { type: 'json' };
 import type { CatalogGroup } from '../types.ts';
-import { DISTANT_TNOS, MAIN_BELT, KUIPER_BELT, type BeltOrbit } from './beltData.ts';
+import { DISTANT_TNOS, MAIN_BELT, KUIPER_BELT, SATELLITE_HOSTS, type BeltOrbit } from './beltData.ts';
 import { MOON_DATA, type MoonData } from './moonData.ts';
 import { SOLAR_DATA, AU_KM } from './solarData.ts';
 import { KM_PER_UNIT, UNITS_PER_AU } from './solar.ts';
@@ -22,7 +23,7 @@ export interface CatalogEntry {
   phase: number;
 }
 
-function fromElements(row: BeltOrbit, source: string, estimatedRadius: boolean): CatalogEntry {
+export function fromElements(row: BeltOrbit, source: string, estimatedRadius: boolean): CatalogEntry {
   const [name, diameter, axis, e, i, node, arg, M, n] = row;
   // Rz(node) Rx(i) Rz(arg), followed by the ecliptic to Y-up rotation.
   const dir = (a: number) =>
@@ -99,8 +100,19 @@ export function catalogEntries(group: CatalogGroup): readonly CatalogEntry[] {
       list = [
         ...belt.slice(0, 4).map((row) => fromElements(row, 'JPL Horizons', false)),
         ...(group === 'kuiper' ? DISTANT_TNOS.map((row) => fromElements(row, 'JPL Horizons', true)) : []),
-        ...belt.slice(4).map((row) => fromElements(row, 'JPL SBDB', true)),
+        ...belt
+          .slice(4)
+          .concat(group === 'kuiper' ? SATELLITE_HOSTS : [])
+          .map((row) => fromElements(row, 'JPL SBDB', true)),
       ];
+    }
+    if (group === 'kuiper') {
+      // Prefer component diameters to unresolved binary diameters.
+      const sizes = new Map(companions.map((m) => [m.host, m.primaryDiameterKm]));
+      for (const row of list) {
+        const diameter = sizes.get(row.name);
+        if (diameter && row.source === 'JPL SBDB') row.radiusKm = diameter / 2;
+      }
     }
     lists.set(group, list);
   }

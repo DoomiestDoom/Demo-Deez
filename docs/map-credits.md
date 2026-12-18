@@ -1,6 +1,6 @@
 # Planet and Moon map credits
 
-Orbita includes nine unmodified 2048 × 1024 JPEGs. Orbita shades the
+Orbita includes nine unmodified 2048 × 1024 JPEGs and two 1024 × 512 JPEGs. Orbita shades the
 maps as the bodies rotate. Colors and cloud contrast are adjusted at
 render time, particularly on Venus, Uranus and Neptune. Cloud patterns,
 polar caps and snow cover do not track the selected date.
@@ -37,3 +37,14 @@ altimeter reflectance data and adjusted the color for visualization.
 
 See [NASA's image and media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/).
 Use of these images does not imply NASA endorsement.
+
+## Pluto and Charon
+
+NASA / Johns Hopkins University Applied Physics Laboratory / Southwest
+Research Institute, New Horizons LORRI and MVIC instruments. The USGS
+Astrogeology Science Center hosts the July 2017 global mosaics of
+[Pluto](https://astrogeology.usgs.gov/search/map/pluto_new_horizons_lorri_mvic_global_mosaic_300m)
+and [Charon](https://astrogeology.usgs.gov/search/map/charon_new_horizons_lorri_mvic_global_mosaic_300m).
+Orbita uses the unmodified 1024-pixel grayscale previews. Pluto spans
+0° to 360° east and Charon spans −180° to 180° east. Color, shading
+and the fill over unobserved southern latitudes are illustrative.

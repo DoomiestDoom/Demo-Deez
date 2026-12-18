@@ -1,122 +1,113 @@
 import * as THREE from 'three';
 import type { CelestialBody } from './orbitalEngine';
 import type { EngineSettings } from '../types';
+import { skyPeaks, skySphere } from './skyCoordinates';
+import stars from '../maps/starPeaks.bin?url&inline';
+import panorama from '../maps/starmap_2020.webp';
 
-// Seeded noise keeps the same patch of sky behind every visit to the system.
-// Bake the dust and distant stars once. Only texture coordinates change on orbit.
-function deepSky() {
-  let state = 7331;
-  const random = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
-  const values = Float32Array.from({ length: 256 * 256 }, random);
-  function noise(x: number, y: number) {
-    const i = Math.floor(x),
-      j = Math.floor(y);
-    let u = x - i,
-      v = y - j;
-    u *= u * (3 - 2 * u);
-    v *= v * (3 - 2 * v);
-    const l = i & 255,
-      r = (i + 1) & 255,
-      a = (j & 255) << 8,
-      b = ((j + 1) & 255) << 8;
-    return (
-      ((1 - u) * values[a + l] + u * values[a + r]) * (1 - v) +
-      ((1 - u) * values[b + l] + u * values[b + r]) * v
-    );
+// NASA SVS Deep Star Maps 2020. The map and its bright peaks are
+// pre-encoded for display. See docs/sky.md for the source and projection.
+const directions = `
+  vec4 skyPosition() {
+    // The celestial sphere turns with the view but has no local parallax.
+    vec4 clip = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.);
+    return clip.xyww;
   }
-  const sky = document.createElement('canvas');
-  sky.width = 2560;
-  sky.height = 1600;
-  const ctx = sky.getContext('2d')!;
-  const layer = document.createElement('canvas');
-  layer.width = 1024;
-  layer.height = 640;
-  const paint = layer.getContext('2d')!;
-  const pixels = paint.createImageData(layer.width, layer.height);
-  for (let j = 0; j < layer.height; j++) {
-    for (let i = 0; i < layer.width; i++) {
-      const x = i / layer.width,
-        y = j / layer.height;
-      let u = x * 6,
-        v = y * 5,
-        dust = 0,
-        grain = 0.5;
-      for (let k = 0; k < 8; k++) {
-        dust += (noise(u, v) - 0.5) * grain;
-        const s = u;
-        u = u * 1.74 + v * 1.03;
-        v = v * 1.74 - s * 1.03;
-        grain *= 0.62;
-      }
-      const path = y + x * 0.78 - 0.86 + dust * 0.32;
-      const band = Math.exp(-path * path * 20);
-      const wisps = Math.pow(Math.max(0, 0.49 + dust * 1.9), 2) * band;
-      const clouds = Math.exp(-Math.abs(path) * 5) * Math.max(0, 1 + 2 * dust);
-      const warm = Math.max(0, 0.75 - x);
-      const at = (j * layer.width + i) * 4;
-      const grit = random() * 2 - 1;
-      pixels.data[at] = 3 + grit + 4 * clouds + (13 + warm * 20) * wisps;
-      pixels.data[at + 1] = 5 + grit + 6 * clouds + 16 * wisps;
-      pixels.data[at + 2] = 11 + grit + 12 * clouds + 29 * wisps;
-      pixels.data[at + 3] = 255;
-    }
-  }
-  paint.putImageData(pixels, 0, 0);
-  ctx.drawImage(layer, 0, 0, sky.width, sky.height);
-  ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 19500; i++) {
-    const x = random(),
-      y = random();
-    if (i > 7200 && Math.abs(y + x * 0.78 - 0.86) > random() * 0.29) continue;
-    const px = x * sky.width,
-      py = y * sky.height;
-    const intensity = Math.pow(random(), 6);
-    const radius = 0.27 + random() * 0.5 + intensity * 0.66;
-    const hue = random();
-    const rgb = hue < 0.16 ? '255,204,157' : hue > 0.36 ? '163,197,255' : '245,247,255';
-    if (intensity > 0.84) {
-      const size = 3 + intensity * 5;
-      const glow = ctx.createRadialGradient(px, py, 0, px, py, size);
-      glow.addColorStop(0, 'rgba(' + rgb + ',.46)');
-      glow.addColorStop(0.23, 'rgba(' + rgb + ',.095)');
-      glow.addColorStop(1, 'rgba(' + rgb + ',0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(px - size, py - size, size * 2, size * 2);
-      if (intensity > 0.983) {
-        ctx.fillStyle = 'rgba(' + rgb + ',.27)';
-        ctx.fillRect(px - 5, py - 0.4, 10, 0.8);
-        ctx.fillRect(px - 0.4, py - 6, 0.8, 12);
-      }
-    }
-    ctx.beginPath();
-    ctx.arc(px, py, radius, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(' + rgb + ',' + (0.17 + random() * 0.4 + intensity * 0.37) + ')';
-    ctx.fill();
-  }
-  return sky;
-}
-
-let skyCanvas: HTMLCanvasElement | undefined;
+`;
+const background = { depthWrite: false, depthTest: false, toneMapped: false };
 
 export class Sky {
-  private texture: THREE.CanvasTexture;
+  private texture: THREE.Texture;
+  private sphere: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  private peaks: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
+
   constructor(scene: THREE.Scene) {
-    this.texture = new THREE.CanvasTexture((skyCanvas ??= deepSky()));
-    this.texture.colorSpace = THREE.SRGBColorSpace;
-    scene.background = this.texture;
+    this.texture = new THREE.TextureLoader().load(panorama, () => {
+      this.sphere.visible = true;
+    });
+    this.texture.wrapS = THREE.RepeatWrapping;
+    this.sphere = new THREE.Mesh(
+      skySphere(),
+      new THREE.ShaderMaterial({
+        ...background,
+        side: THREE.BackSide,
+        uniforms: { sky: { value: this.texture }, blur: { value: 0 } },
+        vertexShader:
+          directions +
+          `
+        varying vec2 coord;
+        void main() {
+          coord = uv;
+          gl_Position = skyPosition();
+        }
+      `,
+        fragmentShader: `
+        varying vec2 coord;
+        uniform sampler2D sky;
+        uniform float blur;
+        void main() {
+          vec3 light = texture2D(sky, coord).rgb;
+          // In narrow fields a texel might cover dozens of pixels. Keep
+          // diffuse light, and let the point layer resolve the bright stars.
+          if (blur > 0.) light = mix(light, textureLod(sky, coord, 4.).rgb, blur);
+          gl_FragColor = vec4(light, 1.);
+        }
+      `,
+      }),
+    );
+    this.sphere.visible = false;
+    const data = Uint8Array.from(atob(stars.slice(stars.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+    this.peaks = new THREE.Points(
+      skyPeaks(data),
+      new THREE.ShaderMaterial({
+        ...background,
+        blending: THREE.AdditiveBlending,
+        uniforms: { size: { value: 1 } },
+        vertexShader:
+          directions +
+          `
+        attribute vec3 tint;
+        varying vec3 color;
+        uniform float size;
+        void main() {
+          color = tint;
+          float flux = max(tint.r, max(tint.g, tint.b));
+          gl_PointSize = (3. + 10. * flux) * size;
+          gl_Position = skyPosition();
+        }
+      `,
+        fragmentShader: `
+        varying vec3 color;
+        void main() {
+          vec2 d = gl_PointCoord - .5;
+          float r2 = dot(d,d);
+          float core = exp(-105.*r2) + .125*exp(-16.*r2);
+          gl_FragColor = vec4(1.05*color*core, 1.);
+        }
+      `,
+      }),
+    );
+    // Draw both layers before opaque planets so stars cannot shine through.
+    this.sphere.renderOrder = -1001;
+    this.peaks.renderOrder = -1000;
+    this.sphere.frustumCulled = this.peaks.frustumCulled = false;
+    scene.add(this.sphere, this.peaks);
   }
 
   update(camera: THREE.PerspectiveCamera) {
-    const dir = camera.getWorldDirection(new THREE.Vector3());
-    const aspect = camera.aspect / 1.6;
-    const w = Math.min(1, aspect) * 0.88,
-      h = Math.min(1, 1 / aspect) * 0.88;
-    this.texture.repeat.set(w, h);
-    this.texture.offset.set((1 - w) * 0.5 - dir.x * 0.053, (1 - h) * 0.5 + dir.y * 0.053);
+    const fov = camera.getEffectiveFOV();
+    this.sphere.material.uniforms.blur.value = 1 - THREE.MathUtils.smoothstep(fov, 8, 24);
+    this.peaks.material.uniforms.size.value =
+      Math.min(devicePixelRatio, 2) * THREE.MathUtils.clamp(Math.sqrt(31 / fov), 0.55, 1.15);
   }
 
   dispose() {
     this.texture.dispose();
+    for (const layer of [this.sphere, this.peaks]) {
+      layer.removeFromParent();
+      layer.geometry.dispose();
+      layer.material.dispose();
+    }
   }
 }
 

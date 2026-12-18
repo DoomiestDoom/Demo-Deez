@@ -2,9 +2,9 @@
 
 [Launch Orbita](https://doomiestdoom.github.io/Demo-Deez/) · [Standalone edition](https://doomiestdoom.github.io/Demo-Deez/Orbita.html)
 
-Orbita is a 3D Solar System explorer and gravity sandbox. Find where the
-planets were on a particular day, follow a moon, or launch a planet and
-see how its gravity changes the system.
+Orbita is a 3D space explorer and gravity sandbox. Follow a moon, trace the
+planets' paths through the Milky Way, explore nearby stars, or launch a
+planet and see how its gravity changes the system.
 
 ![Solar System in Orbita](docs/solar-system.png)
 
@@ -98,6 +98,46 @@ stay visible while you browse, search or edit settings.
   belt & TNOs** also finds trans-Neptunian objects by their companions' names.
 - **Orrery** keeps the original compressed layout and loads older Solar System
   saves. Use it to see the eight planets together at larger apparent sizes.
+
+## Explore the Milky Way and other stars
+
+Open **Milky Way** from the Solar System toolbar. Look for the spiral on
+smaller screens. After a sandbox edit, choose a date to restore the reference
+system. The four views share the same orientation in space.
+
+- **Planet paths** shows the Sun and planets traveling through the Galaxy.
+  Press **Play motion** to see a year of history roll forward. Pick Earth
+  or another planet for one orbital period, or choose all eight for a
+  two-year trail. Drag to rotate, pinch or scroll to zoom. **Side view**
+  reveals the distance traveled. **Along motion** looks forward along our
+  direction of travel. The date picker and simulation speed carry back to
+  the Solar System. History stops at the start of the calendar in 1850.
+- **Galactic orbit** follows the Solar System's center of mass around
+  the Milky Way on an independent clock. Scrub the timeline or press play.
+  One turn takes about 241 million years in this gravity model. Spiral
+  arms stay fixed on the present-day [ESA Gaia illustration](docs/galaxy-map.md).
+  The actual future orbit is uncertain.
+- **Our sky** shows the same [NASA sky map](docs/sky.md) as the simulation.
+  Face the Galactic center or our direction of travel. Tap a bright star,
+  or choose **Find a star** to search by name, constellation or catalog ID.
+  **View options → Explore stars** opens the search directly.
+- **Nearby** starts with a 15-light-year radius around the Sun. Drag to
+  rotate the view and zoom out for a larger sample. The rings lie parallel
+  to the Galactic disk. Select a star to see its distance, spectral type
+  and apparent visual magnitude. Use **Show in sky** and **Show in 3D**
+  to switch views without losing the selection.
+
+The [planet tracks](docs/planet-paths.md) combine JPL DE440s positions
+with the [modeled Galactic motion](docs/galactic.md) of the entire system,
+about 53 AU per year. Perspective shortens the apparent trails. The Sun
+and planet disks are enlarged by default. The planetary calendar holds
+while you explore the other three views.
+
+The [offline catalog](docs/stars.md) contains 9,285 stars drawn primarily
+from HYG and the 10 parsec sample. The sky and star positions are fixed
+at J2000. Distances are estimates. Stars without a measured distance
+appear only in the sky. Colors and symbol sizes are illustrative. Outside
+the solar neighborhood the sample favors bright stars.
 
 ## Try a first orbit
 
@@ -345,4 +385,6 @@ It checks true sizes, planetary readings, lunar distance, date jumps, real
 time, fast playback, Pluto and Sedna, catalog search, tap to wake, orbit completion,
 rewind, reload persistence and snapshot import. The unit tests cover
 gravity, collisions, the solar ephemeris, catalog orbits, the Figure Eight
-forecast and snapshot validation.
+forecast and snapshot validation. Milky Way tests check the Galactic orbit,
+planetary tracks, star catalog, sky alignment and camera framing. The browser
+test also follows a star from the sky into the 3D neighborhood offline.

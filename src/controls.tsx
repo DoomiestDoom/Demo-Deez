@@ -15,6 +15,7 @@ import {
   Orbit,
   Rocket,
   Sparkles,
+  Telescope,
   Sun,
   Trash2,
   X,
@@ -181,13 +182,32 @@ export function ViewOptions({
   engine,
   close,
   openCatalog,
+  openGalaxy,
+  openStars,
   solarView,
 }: Options &
-  Pick<ActionProps, 'engine' | 'close'> & { solarView?: EngineStats['solarView']; openCatalog: () => void }) {
+  Pick<ActionProps, 'engine' | 'close'> & {
+    solarView?: EngineStats['solarView'];
+    openCatalog: () => void;
+    openGalaxy: () => void;
+    openStars: () => void;
+  }) {
   return (
     <>
       {solarView && (
         <>
+          {solarView.reference ? (
+            <div className="row">
+              <button className="secondary solar-link" onClick={openGalaxy}>
+                <Sparkles /> Milky Way
+              </button>
+              <button className="secondary solar-link" onClick={openStars}>
+                <Telescope /> Explore stars
+              </button>
+            </div>
+          ) : (
+            <p className="note">Restore the Solar System with the date picker to explore the Milky Way.</p>
+          )}
           <Toggle label="Asteroid belt" value={s.mainBelt} toggle={() => change({ mainBelt: !s.mainBelt })} />
           <Toggle
             label="Kuiper belt & TNOs"

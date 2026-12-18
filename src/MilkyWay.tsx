@@ -1,0 +1,568 @@
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import {
+  Search,
+  ArrowLeft,
+  ChevronDown,
+  CircleHelp,
+  Clock3,
+  Eye,
+  EyeOff,
+  Focus,
+  Fullscreen,
+  Minimize,
+  Pause,
+  Play,
+  RotateCcw,
+  X,
+} from 'lucide-react';
+import { DAYS_PER_UNIT, solarDate } from './engine/solar';
+import { MAX_DAY, MIN_DAY, ONE_YEAR, REAL_TIME, solarClock } from './engine/calendar';
+import { SOLAR_DATA } from './engine/solarData';
+import { GALACTIC_PERIOD_MYR, GALACTIC_SPEED_KMS } from './engine/galactic';
+import { flightDefaults, flightSpan, type FlightOptions } from './engine/flightPaths';
+import { StarFinder, StarInfo } from './StarFinder';
+import { StarNeighborhood } from './StarNeighborhood';
+import { STARS, type Star } from './engine/stars';
+import { GalaxyMap } from './GalaxyMap';
+import { SolarDate } from './SolarDate';
+import type { OrbitalEngine } from './engine/orbitalEngine';
+import type { EngineSettings } from './types';
+import './milkyWay.css';
+
+export function GalaxyIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+      <path d="M7 21C-1 16 2 5 10 6c5 .6 8 5 5.5 8.2C13 17.5 7.3 15 8 11M17 3c8 5 5 16-3 15-5-.6-8-5-5.5-8.2C11 6.5 16.7 9 16 13" />
+    </svg>
+  );
+}
+
+type Props = {
+  initial: 'paths' | 'sky';
+  engine: OrbitalEngine;
+  days: number;
+  settings: EngineSettings;
+  change: (patch: Partial<EngineSettings>) => void;
+  close: () => void;
+  idle: boolean;
+  keepVisible: (active: boolean) => void;
+};
+const tabs = { paths: 'Planet paths', orbit: 'Galactic orbit', sky: 'Our sky', nearby: 'Nearby' } as const;
+const angles = { perspective: 'Perspective', side: 'Side view', along: 'Along motion' } as const;
+const directions = {
+  center: 'Galactic center',
+  motion: 'Direction of travel',
+  opposite: 'Opposite side',
+  north: 'North of disk',
+} as const;
+const speeds: [number, string][] = [
+  [REAL_TIME, 'Real time'],
+  [1, '4 d/s'],
+  [5, '20 d/s'],
+  [ONE_YEAR, '1 yr/s'],
+  [10 * ONE_YEAR, '10 yr/s'],
+];
+
+function Segments<T extends string>({
+  values,
+  current,
+  select,
+  label,
+}: {
+  values: Record<T, string>;
+  current: T;
+  select: (v: T) => void;
+  label: string;
+}) {
+  return (
+    <div className="mw-choices" role="group" aria-label={label}>
+      {(Object.keys(values) as T[]).map((k) => (
+        <button key={k} aria-pressed={current === k} onClick={() => select(k)}>
+          {values[k]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Details({ tab, close }: { tab: FlightOptions['tab']; close: () => void }) {
+  return (
+    <div className="mw-notes surface" role="dialog" aria-label="About this view">
+      <div className="mw-row">
+        <h2>{tabs[tab]}</h2>
+        <button aria-label="Close details" onClick={close}>
+          <X />
+        </button>
+      </div>
+      {tab === 'paths' ? (
+        <>
+          <p>
+            Each line traces a body's motion relative to the Milky Way’s center. The camera travels with the
+            Solar System, about 53 AU a year. One AU is the mean Earth–Sun distance.
+          </p>
+          <p>
+            Drag to rotate or pinch to zoom. Perspective looks back along the trails. Side view shows the full
+            distance traveled. Along motion looks forward in the direction of travel.
+          </p>
+          <p>
+            Positions use JPL DE440s from 1850 through 2149. Mars and the giant planets leave tracks at their
+            planet–moon system centers. Disks are enlarged unless you select true sizes.
+          </p>
+        </>
+      ) : tab === 'orbit' ? (
+        <>
+          <p>
+            The Solar System is in the Orion Spur, about 27,000 light-years from the Galactic center. This
+            view follows it through one turn in a model of the Milky Way’s gravity.
+          </p>
+          <p>
+            Time here is independent of the planetary calendar. The disk, bulge and halo are held fixed. The
+            spiral arms are an illustration of the present Galaxy. The exact future orbit is unknown.
+          </p>
+          <p>One kiloparsec (kpc) is 1,000 parsecs (pc), or about 3,262 light-years.</p>
+          <p>
+            <a
+              href="https://www.esa.int/media/the-best-milky-way-map-by-gaia"
+              target="_blank"
+              rel="noreferrer"
+            >
+              ESA/Gaia/DPAC, Stefan Payne-Wardenaar
+            </a>{' '}
+            ·{' '}
+            <a href="https://creativecommons.org/licenses/by-sa/3.0/igo/" target="_blank" rel="noreferrer">
+              CC BY-SA 3.0 IGO
+            </a>
+          </p>
+        </>
+      ) : tab === 'nearby' ? (
+        <>
+          <p>
+            The Sun sits at the center. Rings measure light-years in a plane parallel to the Galactic disk.
+            Lines show how far stars sit above or below that plane.
+          </p>
+          <p>
+            Drag to rotate. Pinch or scroll to change the range. Tap a star to inspect it. Sizes are symbolic
+            and colors approximate. Only stars with a distance estimate appear here. Beyond 10 parsecs the
+            catalog favors bright stars.
+          </p>
+        </>
+      ) : (
+        <>
+          <p>
+            Drag to look around the sky from the Solar System. Aim at Sagittarius A*, the compact radio source
+            at our Galactic center, or face the direction we travel.
+          </p>
+          <p>
+            This is the same star field you see behind the planets, with the nearby bodies hidden. Stellar
+            positions are fixed on a J2000 reference sphere. Brightness is adjusted for visibility.
+          </p>
+          <p>
+            <a href="https://svs.gsfc.nasa.gov/4851/" target="_blank" rel="noreferrer">
+              Deep Star Maps 2020
+            </a>{' '}
+            · NASA Goddard Scientific Visualization Studio, Ernie Wright.
+          </p>
+        </>
+      )}
+      {(tab === 'sky' || tab === 'nearby') && (
+        <p>
+          We adapted the{' '}
+          <a
+            href="https://github.com/astronexus/HYG-Database/tree/main/hyg/CURRENT"
+            target="_blank"
+            rel="noreferrer"
+          >
+            HYG 4.1 catalog
+          </a>{' '}
+          by David Nash (
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">
+            CC BY-SA 4.0
+          </a>
+          ) with updates from the{' '}
+          <a href="https://dc.g-vo.org/10pcsample/q/cone/info" target="_blank" rel="noreferrer">
+            10 pc sample by Reylé et al.
+          </a>{' '}
+          (
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+            CC BY 4.0
+          </a>
+          ). Distances are estimates. A ring marks the selected position even when a star is too faint to see
+          or overlaps a companion.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function MilkyWay({ initial, engine, days, settings, change, close, idle, keepVisible }: Props) {
+  const [options, set] = useState<FlightOptions>({ ...flightDefaults, tab: initial });
+  const { tab, scope } = options;
+  const [panel, setPanel] = useState<'date' | 'info' | 'search' | null>(initial === 'sky' ? 'search' : null);
+  const [nearbyReset, resetNearby] = useState(0);
+  const [miss, setMiss] = useState(0);
+  const [time, setTime] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [full, setFull] = useState(!!document.fullscreenElement);
+  const [speed, setSpeed] = useState(settings.timeScale === REAL_TIME ? 5 : settings.timeScale);
+  const menu = (p: typeof panel) => {
+    setPanel(p);
+    keepVisible(!!p);
+  };
+  const patch = (changes: Partial<FlightOptions>) => set((o) => ({ ...o, ...changes }));
+  const end = days >= MAX_DAY - 1e-9;
+  const animating = !settings.paused && (settings.timeScale !== REAL_TIME || speed === REAL_TIME);
+  const selectStar = (star: Star) => {
+    menu(null);
+    setMiss(0);
+    if (options.star === star && tab === 'sky') engine.resetFlight();
+    patch({ star, tab: tab === 'nearby' && star.distanceLy !== null ? 'nearby' : 'sky' });
+  };
+  const pick = useCallback<NonNullable<FlightOptions['pick']>>((ray, tolerance) => {
+    let best: Star | undefined,
+      score = Infinity;
+    for (const star of STARS) {
+      const d = ray.distanceToSquared(star.direction);
+      if (d > tolerance * tolerance) continue;
+      // Favor bright, visible stars when catalog entries overlap.
+      const rank = d / (tolerance * tolerance) + 0.045 * (star.magnitude ?? 12);
+      if (rank < score) {
+        score = rank;
+        best = star;
+      }
+    }
+    if (best) {
+      setMiss(0);
+      set((o) => ({ ...o, star: best }));
+    } else setMiss((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    if (!miss) return;
+    const timeout = setTimeout(() => setMiss(0), 2000);
+    return () => clearTimeout(timeout);
+  }, [miss]);
+  const toggle = () => {
+    if (tab === 'orbit') {
+      if (time >= GALACTIC_PERIOD_MYR) setTime(0);
+      setPlaying(!playing);
+    } else if (tab === 'paths' && !end) {
+      change(animating ? { paused: true } : { timeScale: speed, paused: false });
+    }
+  };
+  useLayoutEffect(() => {
+    engine.setFlight({ ...options, pick });
+  }, [engine, options, pick]);
+  useLayoutEffect(() => () => engine.setFlight(null), [engine]);
+  useEffect(() => {
+    if (tab !== 'orbit' || !playing) return;
+    if (time >= GALACTIC_PERIOD_MYR) {
+      setPlaying(false);
+      return;
+    }
+    let frame = 0,
+      previous = performance.now();
+    const step = (now: number) => {
+      const delta = Math.max(0, now - previous);
+      previous = now;
+      setTime((t) => Math.min(GALACTIC_PERIOD_MYR, t + delta * 0.01));
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [tab, playing, time >= GALACTIC_PERIOD_MYR]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (panel) menu(null);
+        else close();
+      }
+      if (
+        e.key === ' ' &&
+        !(
+          e.target instanceof HTMLButtonElement ||
+          e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLSelectElement
+        )
+      ) {
+        e.preventDefault();
+        toggle();
+      }
+    };
+    const update = () => setFull(!!document.fullscreenElement);
+    window.addEventListener('keydown', key);
+    document.addEventListener('fullscreenchange', update);
+    return () => {
+      window.removeEventListener('keydown', key);
+      document.removeEventListener('fullscreenchange', update);
+    };
+  });
+  const total = flightSpan(scope).days;
+  const length = Math.min(total, Math.max(0, days - MIN_DAY));
+  const activeRate = animating ? settings.timeScale : speed;
+  return (
+    <>
+      {tab === 'orbit' && <GalaxyMap time={time} />}
+      {tab === 'nearby' && (
+        <StarNeighborhood
+          key={nearbyReset}
+          star={options.star ?? null}
+          select={selectStar}
+          labels={options.labels}
+        />
+      )}
+      <div className={'mw-ui hud mw-' + tab} inert={idle}>
+        <div className="mw-top">
+          <button className="mw-back" onClick={close} aria-label="Back to Solar System">
+            <ArrowLeft /> Solar System
+          </button>
+          <div className="mw-tabs surface">
+            <Segments
+              label="Milky Way views"
+              values={tabs}
+              current={tab}
+              select={(tab) => {
+                menu(null);
+                setMiss(0);
+                patch({
+                  tab,
+                  star: tab === 'nearby' && options.star?.distanceLy === null ? undefined : options.star,
+                });
+              }}
+            />
+          </div>
+          <div className="mw-actions">
+            <button
+              aria-label="About this view"
+              aria-expanded={panel === 'info'}
+              onClick={() => menu(panel === 'info' ? null : 'info')}
+            >
+              <CircleHelp />
+            </button>
+            {tab !== 'orbit' && (
+              <>
+                <button
+                  aria-label="Body names"
+                  aria-pressed={options.labels}
+                  onClick={() => patch({ labels: !options.labels })}
+                >
+                  {options.labels ? <Eye /> : <EyeOff />}
+                </button>
+                <button
+                  aria-label="Reset camera"
+                  onClick={() => (tab === 'nearby' ? resetNearby((n) => n + 1) : engine.resetFlight())}
+                >
+                  <Focus />
+                </button>
+              </>
+            )}
+            {document.fullscreenEnabled && (
+              <button
+                aria-label={full ? 'Exit fullscreen' : 'Fullscreen'}
+                onClick={() => {
+                  void (
+                    full
+                      ? document.exitFullscreen()
+                      : document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+                  ).catch(() => menu('info'));
+                }}
+              >
+                {full ? <Minimize /> : <Fullscreen />}
+              </button>
+            )}
+          </div>
+        </div>
+        {tab === 'paths' && (
+          <>
+            <div className="mw-facts">
+              <span>
+                <GalaxyIcon /> {Math.round(GALACTIC_SPEED_KMS)} km/s
+              </span>
+              <span>
+                {length < 366 ? Math.round(length) + ' days' : (length / 365.25).toFixed(1) + ' years'} of
+                travel
+              </span>
+              <button aria-pressed={options.trueSize} onClick={() => patch({ trueSize: !options.trueSize })}>
+                {options.trueSize ? 'True sizes' : 'Enlarged bodies'}
+              </button>
+            </div>
+            <div className="mw-bottom">
+              <div className="mw-camera surface">
+                <label className="mw-select">
+                  <select
+                    aria-label="Bodies to follow"
+                    value={scope}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      const scope = /^\d+$/.test(value) ? Number(value) : (value as FlightOptions['scope']);
+                      patch({ scope });
+                      const suggested =
+                        flightSpan(scope).days > 6000
+                          ? ONE_YEAR * 10
+                          : flightSpan(scope).days > 700
+                            ? ONE_YEAR
+                            : 5;
+                      if (speed !== REAL_TIME) {
+                        setSpeed(suggested);
+                        if (animating) change({ timeScale: suggested });
+                      }
+                    }}
+                  >
+                    <option value="inner">Inner planets</option>
+                    <option value="outer">Outer planets</option>
+                    <option value="all">All planets</option>
+                    <optgroup label="One orbit with the Sun">
+                      {SOLAR_DATA.slice(1, 9).map((b, i) => (
+                        <option key={i} value={i + 1}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                  <ChevronDown />
+                </label>
+                <Segments
+                  label="Viewing angle"
+                  values={angles}
+                  current={options.angle}
+                  select={(angle) => patch({ angle })}
+                />
+              </div>
+              {!settings.paused && settings.timeScale === REAL_TIME && (
+                <small>Real time · {solarClock(days)} TDB</small>
+              )}
+              <div className="mw-playback surface">
+                <button
+                  className="mw-calendar"
+                  onClick={() => menu(panel === 'date' ? null : 'date')}
+                  aria-label="Simulation date"
+                >
+                  <Clock3 />
+                  {solarDate(days / DAYS_PER_UNIT)}
+                  <ChevronDown />
+                </button>
+                <button disabled={end} className="mw-play" onClick={toggle}>
+                  {animating ? <Pause /> : <Play />}
+                  {end ? 'End of calendar' : animating ? 'Pause' : 'Play motion'}
+                </button>
+                <label className="mw-select">
+                  <select
+                    value={activeRate}
+                    aria-label="Motion speed"
+                    onChange={(e) => {
+                      const rate = Number(e.target.value);
+                      setSpeed(rate);
+                      change({ paused: false, timeScale: rate });
+                    }}
+                  >
+                    {!speeds.some(([r]) => r === activeRate) && (
+                      <option value={activeRate}>{activeRate * 4} d/s</option>
+                    )}
+                    {speeds.map(([r, s]) => (
+                      <option key={r} value={r}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown />
+                </label>
+              </div>
+            </div>
+          </>
+        )}
+        {tab === 'orbit' && (
+          <div className="mw-bottom">
+            <div className="mw-scrub surface">
+              <button
+                aria-label="Return to present"
+                onClick={() => {
+                  setPlaying(false);
+                  setTime(0);
+                }}
+              >
+                <RotateCcw />
+              </button>
+              <button
+                className="mw-play"
+                aria-label={playing ? 'Pause Galactic orbit' : 'Play Galactic orbit'}
+                onClick={toggle}
+              >
+                {playing ? <Pause /> : <Play />}
+              </button>
+              <div>
+                <div className="mw-time">
+                  <output>{time ? '+' + time.toFixed(1) + ' million years' : 'Present day'}</output>
+                  <span>One turn ≈ {Math.round(GALACTIC_PERIOD_MYR)} Myr</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={GALACTIC_PERIOD_MYR}
+                  step="any"
+                  aria-label="Million years from now"
+                  value={time}
+                  onChange={(e) => {
+                    setPlaying(false);
+                    setTime(Number(e.target.value));
+                  }}
+                />
+              </div>
+            </div>
+            <small>Projected orbit · 10 million years per second</small>
+          </div>
+        )}
+        {(tab === 'sky' || tab === 'nearby') && (
+          <>
+            {options.star && (
+              <StarInfo
+                star={options.star}
+                sky={tab === 'sky'}
+                close={() => patch({ star: undefined })}
+                switchView={() => patch({ tab: tab === 'sky' ? 'nearby' : 'sky' })}
+              />
+            )}
+            <div className="mw-bottom">
+              {miss > 0 && <small role="status">No catalog star here. Try searching by name.</small>}
+              <button className="surface star-find" onClick={() => menu('search')}>
+                <Search /> Find a star
+              </button>
+              {!options.star && tab === 'sky' && (
+                <div className="mw-camera surface">
+                  <Segments
+                    label="Aim at"
+                    values={directions}
+                    current={options.sky}
+                    select={(sky) => {
+                      if (sky === options.sky) engine.resetFlight();
+                      else patch({ sky });
+                    }}
+                  />
+                </div>
+              )}
+              {!options.star && (
+                <small>
+                  {tab === 'sky'
+                    ? 'Tap a bright star · NASA Goddard Deep Star Maps'
+                    : 'Drag to rotate · Pinch or scroll to zoom'}
+                </small>
+              )}
+            </div>
+          </>
+        )}
+        {panel === 'search' && <StarFinder select={selectStar} close={() => menu(null)} />}
+        {panel === 'date' && (
+          <SolarDate engine={engine} days={days} reference={true} close={() => menu(null)} />
+        )}
+        {panel === 'info' && <Details tab={tab} close={() => menu(null)} />}
+      </div>
+    </>
+  );
+}

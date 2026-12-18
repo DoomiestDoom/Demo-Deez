@@ -23,7 +23,7 @@ test('the installed app requests fullscreen within its GitHub Pages scope', () =
 });
 
 test(
-  'offline keyboard and touch controls, solar calendar, moon catalog, orbit challenge and persistence',
+  'offline keyboard and touch controls, solar calendar, Milky Way, moon catalog, orbit challenge and persistence',
   { timeout: 900000 },
   async (t) => {
     const browser = await chromium.launch({
@@ -95,6 +95,25 @@ test(
     assert.ok(await page.evaluate(() => !document.fullscreenElement));
     await activate('Reset system');
     await page.getByText('01 Jan 2026', { exact: true }).waitFor();
+    await button('Milky Way').tap();
+    await page.locator('.flight-labels span', { hasText: 'Earth' }).waitFor();
+    await activate('Side view');
+    await activate('Galactic orbit');
+    await page.locator('.galaxy-disk img').evaluate((img) => img.decode());
+    await page.getByText('Present day', { exact: true }).waitFor();
+    await activate('Play Galactic orbit');
+    await page.locator('.mw-time output', { hasText: 'million years' }).waitFor();
+    await activate('Return to present');
+    await activate('Our sky');
+    await activate('Find a star');
+    await page.getByRole('searchbox').fill('HIP 91262');
+    await page.locator('.star-results button').first().press('Enter');
+    await page.locator('.flight-labels span', { hasText: 'Vega' }).waitFor();
+    await activate('Show in 3D');
+    await page.locator('.star-neighborhood canvas').waitFor();
+    await page.getByRole('heading', { name: 'Vega', exact: true }).waitFor();
+    await activate('Back to Solar System');
+    assert.equal(await page.locator('.date-button span').textContent(), '01 Jan 2026');
     await activate('Inspect Saturn');
     await button('Focus camera').waitFor();
     await activate('Close panel');

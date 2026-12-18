@@ -1,0 +1,161 @@
+import type { Vector3 } from 'three';
+import catalog from './starCatalog.json' with { type: 'json' };
+import { skyDirection } from './skyCoordinates.ts';
+
+// HYG 4.1 (David Nash, CC BY-SA 4.0), supplemented as described in docs/stars.md.
+export interface Star {
+  id: string;
+  name: string;
+  aliases: string[];
+  hip: number | null;
+  distanceLy: number | null;
+  magnitude: number | null;
+  spectral: string | null;
+  constellation: string;
+  /** B−V color index in magnitudes. */
+  bv: number | null;
+  raDeg: number;
+  decDeg: number;
+  /** Unit vector in the same axes as the projected J2000 sky. */
+  direction: Vector3;
+}
+
+type StarRow = [
+  hyg: number | string,
+  hip: number | null,
+  hd: number | null,
+  hr: number | null,
+  gl: string,
+  proper: string,
+  bayer: string,
+  flam: number | null,
+  con: string,
+  raDeg: number,
+  decDeg: number,
+  distanceLy: number | null,
+  magnitude: number | null,
+  spectral: string | null,
+  bv: number | null,
+];
+
+const greek =
+  'Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu Nu Xi Omicron Pi Rho Sigma Tau Upsilon Phi Chi Psi Omega'.split(
+    ' ',
+  );
+const letters = 'αβγδεζηθικλμνξοπρστυφχψω';
+const bayerNames = new Map(greek.map((name) => [name.slice(0, 3), name]));
+const constellations: Record<string, string[]> = catalog.constellations;
+
+// A familiar label in the first slot, followed by any additional search names.
+// HYG's proper names are always kept, including Rigil Kentaurus and Toliman.
+const labels: Record<string, string[]> = {
+  'Gl 559A': ['Alpha Centauri A', 'Alpha Centauri', 'Alpha Cen A', 'Alpha Cen'],
+  'Gl 559B': ['Alpha Centauri B', 'Alpha Cen B'],
+  'Gl 551': ['Proxima Centauri', 'Alpha Centauri C', 'Alpha Cen C'],
+  'Gl 244A': ['Sirius', 'Sirius A', 'Dog Star'],
+  'Gl 244B': ['Sirius B'],
+  'Gl 280A': ['Procyon', 'Procyon A'],
+  'Gl 280B': ['Procyon B'],
+  'Gl 65A': ['BL Ceti', 'Luyten 726-8 A'],
+  'Gl 65B': ['UV Ceti', 'Luyten 726-8 B'],
+  'Gl 15A': ['Groombridge 34 A'],
+  'Gl 15B': ['Groombridge 34 B'],
+  'Gl 66A': ['p Eridani A'],
+  'Gl 66B': ['p Eridani B'],
+  'Gl 820A': ['61 Cygni A'],
+  'Gl 820B': ['61 Cygni B'],
+  'Gl 860A': ['Kruger 60 A'],
+  'Gl 860B': ['Kruger 60 B'],
+  'alf PsA C': ['Fomalhaut C', 'Alpha Piscis Austrini C'],
+  'chi Dra B': ['Chi Draconis B'],
+  'mu. Her Ab': ['Mu Herculis Ab'],
+  'ksi UMa Ab': ['Xi Ursae Majoris Ab'],
+  'ksi UMa Bb': ['Xi Ursae Majoris Bb'],
+  Polaris: ['Polaris', 'North Star'],
+  'TRAPPIST-1': ['TRAPPIST-1', '2MASS J23062928-0502285', 'EPIC 246199087'],
+};
+
+function decodeStar(row: StarRow): Star {
+  const [hyg, hip, hd, hr, gl, proper, bayer, flam, con, raDeg, decDeg, distanceLy, magnitude, spectral, bv] =
+    row;
+  const [constellation, genitive] = constellations[con];
+  const names = new Set(labels[gl] ?? labels[proper]);
+  if (proper) names.add(proper);
+  if (bayer) {
+    const [short, suffix = ''] = bayer.split('-');
+    const letter = (bayerNames.get(short) ?? short) + suffix;
+    names.add(`${letter} ${genitive}`);
+    names.add(`${letter} ${con}`);
+    names.add(`${bayer} ${con}`);
+  }
+  if (flam) names.add(`${flam} ${genitive}`).add(`${flam} ${con}`);
+  if (gl) names.add(gl).add(gl.replace(/^Gl /, 'GJ ')).add(gl.replace(/^Gl /, 'Gliese '));
+  if (hip) names.add(`HIP ${hip}`);
+  if (hd) names.add(`HD ${hd}`);
+  if (hr) names.add(`HR ${hr}`);
+  if (typeof hyg === 'number') names.add(`HYG ${hyg}`);
+  const [name, ...aliases] = names;
+
+  return {
+    id: hip ? `hip-${hip}` : typeof hyg === 'number' ? `hyg-${hyg}` : hyg,
+    name,
+    aliases,
+    hip,
+    distanceLy,
+    magnitude,
+    spectral,
+    constellation,
+    bv,
+    raDeg,
+    decDeg,
+    direction: skyDirection(raDeg, decDeg),
+  };
+}
+
+function buildCatalog(rows: StarRow[]) {
+  const stars = rows.map(decodeStar);
+  // Nine pairs share a Bayer or Flamsteed designation. Keep the original
+  // searchable and qualify only ambiguous labels in the results list.
+  const counts = new Map<string, number>();
+  for (const { name } of stars) counts.set(name, (counts.get(name) ?? 0) + 1);
+  for (const star of stars) {
+    if (counts.get(star.name) === 1) continue;
+    const hr = star.aliases.find((alias) => alias.startsWith('HR '));
+    star.aliases.unshift(star.name);
+    star.name += ` (${hr ?? star.id})`;
+  }
+  return stars;
+}
+
+/** Beyond the Sun, ordered by increasing apparent visual magnitude. */
+export const STARS: Star[] = buildCatalog(catalog.stars as StarRow[]);
+
+function key(value: string) {
+  return value
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[α-ω]/g, (symbol) => greek[letters.indexOf(symbol)]?.toLowerCase() ?? '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+const index = STARS.map((star) => ({
+  names: [star.name, ...star.aliases].map(key),
+  constellation: key(star.constellation),
+}));
+
+/** Rank exact, prefix and substring matches, brightest first within each group. */
+export function searchStars(query: string): Star[] {
+  const term = key(query);
+  if (!term) return STARS;
+  const exact: Star[] = [],
+    prefixes: Star[] = [],
+    partial: Star[] = [];
+  for (let i = 0; i < index.length; ++i) {
+    const { names, constellation } = index[i];
+    const star = STARS[i];
+    if (names.includes(term) || constellation === term || star.hip?.toString() === term) exact.push(star);
+    else if (names.some((n) => n.startsWith(term)) || constellation.startsWith(term)) prefixes.push(star);
+    else if (names.some((n) => n.includes(term)) || constellation.includes(term)) partial.push(star);
+  }
+  return exact.concat(prefixes, partial);
+}

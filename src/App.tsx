@@ -39,6 +39,7 @@ import { defaults, type EngineSettings, type EngineStats, type ScenePresetId, ty
 import { scenes, tools, Panel, Library, Lab, ViewOptions, Help, Inspector, Builder } from './controls';
 
 import { CatalogPanel } from './CatalogPanel';
+import { MilkyWay, GalaxyIcon } from './MilkyWay';
 import { SolarDate } from './SolarDate';
 import { useIdleControls } from './useIdleControls';
 import { ONE_HOUR, ONE_YEAR, REAL_TIME, solarClock, todayTDB } from './engine/calendar';
@@ -68,6 +69,7 @@ const predictions = {
 };
 type Menu =
   | 'catalog'
+  | 'galaxy'
   | 'date'
   | 'scenes'
   | 'builder'
@@ -136,6 +138,7 @@ export default function App() {
     };
   }, []);
   const [menu, setMenu] = useState<Menu>(null);
+  const [galaxy, setGalaxy] = useState<'paths' | 'sky' | null>(null);
   const [toast, setToast] = useState('');
   const [link, setLink] = useState('');
   const [hide, setHide] = useState(false);
@@ -190,6 +193,7 @@ export default function App() {
       try {
         const state = await readSharedSnapshot();
         if (state && engine.current === app) {
+          setGalaxy(null);
           app.restore(state);
           notify('Shared simulation loaded and paused');
         }
@@ -215,6 +219,11 @@ export default function App() {
   const tool = tools.find((t) => t.id === settings.tool)!;
   const simulation = engine.current;
   const close = () => setMenu(null);
+  const openGalaxy = () => {
+    if (!stats?.solarView?.reference) return;
+    close();
+    setGalaxy('paths');
+  };
   const toggle = (id: Menu) => setMenu((prev) => (prev === id ? null : id));
   const choose = (id: ScenePresetId) => {
     simulation?.loadPreset(id);
@@ -260,6 +269,7 @@ export default function App() {
   }
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
+      if (galaxy) return;
       if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
       const key = e.key.toLowerCase();
       if (idle && (key === 'h' || key === 'escape')) return;
@@ -295,7 +305,7 @@ export default function App() {
     };
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [settings, preset, simulation, hide, idle, menu]);
+  }, [settings, preset, simulation, hide, idle, menu, galaxy]);
 
   const speeds = preset === 'solar' ? (stats?.solarView?.reference ? allSpeeds : solarSpeeds) : regularSpeeds;
   const speedIdx = speeds.indexOf(settings.timeScale);
@@ -322,7 +332,7 @@ export default function App() {
         className="canvas-host"
         data-tool={settings.tool}
         ref={host}
-        onPointerDownCapture={close}
+        onPointerDownCapture={galaxy ? undefined : close}
         aria-label="Interactive orbital simulation"
       />
       {error && (
@@ -331,7 +341,22 @@ export default function App() {
           <p>Enable WebGL 2 and hardware acceleration in your browser, then reload the simulation.</p>
         </div>
       )}
-      <div className="hud" hidden={hide || error} inert={idle}>
+      {galaxy && simulation && stats?.solarView?.reference && (
+        <MilkyWay
+          initial={galaxy}
+          engine={simulation}
+          days={days}
+          settings={settings}
+          change={change}
+          close={() => {
+            setGalaxy(null);
+            close();
+          }}
+          idle={idle}
+          keepVisible={(value) => setMenu(value ? 'galaxy' : null)}
+        />
+      )}
+      <div className="hud" hidden={hide || error || !!galaxy} inert={idle}>
         <header>
           <div className="identity">
             <div className="wordmark">
@@ -381,6 +406,12 @@ export default function App() {
         </header>
         {stats?.solarView && !menu && tool.id === 'focus' && (
           <nav aria-label="Solar System scale" className="solar-scale surface">
+            {stats.solarView.reference && (
+              <button className="galaxy-link" aria-label="Milky Way" title="Milky Way" onClick={openGalaxy}>
+                <GalaxyIcon />
+                <span>Milky Way</span>
+              </button>
+            )}
             <button
               aria-pressed={!stats.solarView.focus && !stats.solarView.closeUp && !stats.solarView.inner}
               onClick={() => simulation?.solarRegion(false)}
@@ -425,7 +456,7 @@ export default function App() {
               onClick={() => change({ trueSize: !settings.trueSize })}
             >
               <Maximize />
-              {settings.trueSize ? 'True sizes' : 'Enlarged'}
+              <span>{settings.trueSize ? 'True sizes' : 'Enlarged'}</span>
             </button>
           </nav>
         )}
@@ -696,6 +727,11 @@ export default function App() {
             <ViewOptions
               engine={simulation}
               solarView={stats?.solarView}
+              openGalaxy={openGalaxy}
+              openStars={() => {
+                setMenu('galaxy');
+                setGalaxy('sky');
+              }}
               openCatalog={() => setMenu('catalog')}
               {...shared}
             />

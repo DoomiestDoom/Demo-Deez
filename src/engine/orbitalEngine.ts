@@ -14,6 +14,8 @@ import { defaults } from '../types';
 import { populate, framing, pace, vertical } from './presets';
 import { captureSnapshot, RewindBuffer, type Snapshot } from './snapshots';
 import { Sky, OrbitOverlay } from './sky';
+import { FlightView } from './flightView';
+import type { FlightOptions } from './flightPaths';
 import { SoundEngine } from './sound';
 import {
   bounce,
@@ -155,6 +157,7 @@ export class OrbitalEngine {
   private activePointer: number | null = null;
   private touches = new Set<number>();
   private sky: Sky;
+  private flight?: FlightView;
   private overlay: OrbitOverlay;
   private catalog: SolarCatalog;
   private catalogFocus: CatalogFocus | null = null;
@@ -714,6 +717,31 @@ export class OrbitalEngine {
     this.showCatalog({ group: 3, center: true });
   }
 
+  public setFlight(options: FlightOptions | null) {
+    if (!options) {
+      if (!this.flight) return;
+      this.flight.dispose(this.bodies);
+      this.flight = undefined;
+      this.controls.enabled = true;
+      this.gridMesh.visible = this.settings.showGrid;
+      this.velVectorLines.visible = this.accVectorLines.visible = this.settings.showVectors;
+    } else if (this.reference) {
+      if (this.flight) this.flight.configure(options);
+      else {
+        this.solarRegion(false);
+        this.catalog.hide();
+        this.updateSettings({ tool: this.settings.tool });
+        this.controls.enabled = false;
+        this.gridMesh.visible = this.velVectorLines.visible = this.accVectorLines.visible = false;
+        this.flight = new FlightView(this.scene, this.renderer.domElement, calendar, options);
+      }
+    }
+  }
+
+  public resetFlight() {
+    this.flight?.reset();
+  }
+
   public zoom(factor: number) {
     const look = this.controls.target;
     const offset = this.camera.position.clone().sub(look);
@@ -777,6 +805,7 @@ export class OrbitalEngine {
   }
 
   private resetScene() {
+    this.setFlight(null);
     this.reference = false;
     this.catalog.hide();
     this.clearSelection();
@@ -1676,7 +1705,7 @@ export class OrbitalEngine {
   }
 
   private onPointerDown = (e: PointerEvent) => {
-    if (e.button !== 0) return;
+    if (this.flight || e.button !== 0) return;
     if (e.pointerType === 'touch') {
       this.touches.add(e.pointerId);
       if (this.touches.size > 1) {
@@ -1727,6 +1756,7 @@ export class OrbitalEngine {
   };
 
   private onPointerMove = (e: PointerEvent) => {
+    if (this.flight) return;
     if (this.touches.size > 1 || (this.activePointer !== null && e.pointerId !== this.activePointer)) return;
     if (!this.pointerDown && e.target !== this.renderer.domElement) {
       this.orbitPreviewRing.visible = this.ghostSphere.visible = false;
@@ -1943,6 +1973,9 @@ export class OrbitalEngine {
     const elapsed = (now - this.lastFrameTime) / 1000;
     const rawDt = Math.min(0.05, Math.max(0.001, elapsed));
     this.lastFrameTime = now;
+    // The Galactic map has its own million-year clock. Leave the calendar
+    // and the WebGL scene untouched until the user returns to them.
+    if (this.flight?.options.tab === 'orbit' || this.flight?.options.tab === 'nearby') return;
 
     // FPS tracking
     this.fpsAccum += elapsed;
@@ -1956,7 +1989,10 @@ export class OrbitalEngine {
     // Let the inner planets breathe. The sandbox presets run at a quicker pace.
     const solar = this.currentPreset === 'solar';
     const wallTime = solar && this.reference ? Math.max(elapsed, 0) : rawDt;
-    let simDt = this.settings.paused ? 0 : wallTime * this.settings.timeScale * pace(this.currentPreset);
+    let simDt =
+      this.settings.paused || this.flight?.options.tab === 'sky'
+        ? 0
+        : wallTime * this.settings.timeScale * pace(this.currentPreset);
     if (simDt) {
       if (now - this.checkpointTime > 1000 && !this.pointerDown) this.checkpoint();
       const oldDay = this.simTime * DAYS_PER_UNIT;
@@ -2111,7 +2147,8 @@ export class OrbitalEngine {
         b.trailLine.visible = this.settings.showTrails && range > 2 && !localView;
       }
     }
-    if (solar)
+    if (this.flight) this.flight.update(this.bodies, this.simTime * DAYS_PER_UNIT);
+    else if (solar)
       this.catalog.update(
         this.bodies,
         this.simTime * DAYS_PER_UNIT,
@@ -2121,11 +2158,12 @@ export class OrbitalEngine {
         this.settings,
       );
     this.selectionRing.quaternion.copy(this.camera.quaternion);
-    this.sky.update(this.camera);
+    const camera = this.flight?.camera ?? this.camera;
+    this.sky.update(camera);
     this.overlay.update(
       this.bodies,
       this.camera,
-      this.catalogFocus?.group === 0
+      this.flight || this.catalogFocus?.group === 0
         ? { ...this.settings, showOrbits: false, showLabels: false }
         : localView
           ? { ...this.settings, showOrbits: false }
@@ -2133,7 +2171,7 @@ export class OrbitalEngine {
       this.selectedBodyId,
       BASE_G * this.settings.gravityG,
     );
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, camera);
 
     // Push stats to HUD at ~14Hz
     if (now - this.lastStatsPush > 72) {
@@ -2178,6 +2216,7 @@ export class OrbitalEngine {
   };
 
   public dispose() {
+    this.setFlight(null);
     cancelAnimationFrame(this.rafId);
     const el = this.renderer.domElement;
     el.removeEventListener('pointerdown', this.onPointerDown);

@@ -34,6 +34,7 @@ import { StarNeighborhood } from './StarNeighborhood';
 import { STARS, type Star } from './engine/stars';
 import { ExoExplorer, SystemFinder } from './ExoExplorer';
 import { fromStar, type Destination } from './engine/stellarTravel';
+import type { FocusBody } from './engine/exoScene';
 import { GalaxyMap } from './GalaxyMap';
 import { SolarDate } from './SolarDate';
 import type { OrbitalEngine } from './engine/orbitalEngine';
@@ -61,6 +62,7 @@ export function GalaxyIcon() {
 
 type Props = {
   initial: 'paths' | 'sky' | 'systems';
+  initialVisit?: { destination: Destination; focus: FocusBody };
   engine: OrbitalEngine;
   days: number;
   settings: EngineSettings;
@@ -219,6 +221,7 @@ function Details({ tab, close }: { tab: FlightOptions['tab']; close: () => void 
 
 export function MilkyWay({
   initial,
+  initialVisit,
   engine,
   days,
   settings,
@@ -232,7 +235,7 @@ export function MilkyWay({
     ...flightDefaults,
     tab: initial === 'systems' ? 'sky' : initial,
   });
-  const [visit, setVisit] = useState<Destination | null>(null);
+  const [visit, setVisit] = useState<Destination | null>(initialVisit?.destination ?? null);
   const [query, setQuery] = useState('');
   const { tab, scope } = options;
   const [panel, setPanel] = useState<'date' | 'info' | 'search' | 'systems' | null>(
@@ -347,6 +350,7 @@ export function MilkyWay({
     return (
       <ExoExplorer
         first={visit}
+        initialFocus={visit === initialVisit?.destination ? initialVisit.focus : undefined}
         engine={engine}
         days={days}
         close={close}

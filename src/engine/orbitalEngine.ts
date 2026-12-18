@@ -16,6 +16,7 @@ import { captureSnapshot, RewindBuffer, type Snapshot } from './snapshots';
 import { Sky, OrbitOverlay, type SkyMode } from './sky';
 import { ExoScene, type VisitOptions } from './exoScene';
 import { createTourQueue, TourScene, type TourOverlay } from './tourScene';
+import type { TourTarget } from './tourTarget';
 import { FlightView } from './flightView';
 import type { FlightOptions } from './flightPaths';
 import { SoundEngine } from './sound';
@@ -750,6 +751,36 @@ export class OrbitalEngine {
     this.visit?.resume(this.lastFrameTime);
   }
 
+  public exploreTourTarget(target: TourTarget) {
+    this.endTour();
+    this.setFlight(null);
+    // The native catalogs require the reference Solar System. A date jump
+    // records the sandbox before rebuilding it, so Rewind can bring it back.
+    const checkpoint = !this.reference;
+    if (checkpoint) this.goToDay(todayTDB());
+    this.lastStatsPush = 0;
+    if (target.kind === 'visit') return checkpoint;
+
+    const settings = { tool: 'focus', reverse: false, paused: true } as const;
+    this.updateSettings(settings);
+    this.onSettingsSync?.(settings);
+    if (target.kind === 'catalog') this.showCatalog(target.focus);
+    else {
+      const body = this.bodies.find((b) => b.solarIndex === target.index);
+      if (body) {
+        this.select(body.id);
+        this.focusSelected();
+      }
+    }
+    // Arrive directly without interpolating from the old scene's camera.
+    if (this.camLerpTarget) {
+      this.camera.position.copy(this.camLerpTarget.pos);
+      this.controls.target.copy(this.camLerpTarget.look);
+      this.camLerpTarget = null;
+    }
+    return checkpoint;
+  }
+
   public startVisit(options: VisitOptions) {
     this.flight?.suspend(true);
     this.visit = new ExoScene(this.renderer.domElement, options, this.skyMode);
@@ -782,6 +813,8 @@ export class OrbitalEngine {
         this.gridMesh.visible = this.velVectorLines.visible = this.accVectorLines.visible = false;
         this.flight = new FlightView(this.scene, this.renderer.domElement, calendar, options);
       }
+      // A direct link may mount the child visit before this parent view.
+      if (this.visit) this.flight.suspend(true);
     }
   }
 

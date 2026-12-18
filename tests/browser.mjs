@@ -325,6 +325,19 @@ test(
     await activate('Open snapshot');
     await count(2);
     await button('Play').waitFor();
+    // Starting a fresh tour gives us a featured subject with an explorer.
+    // Moving the mouse towards its caption must leave the name tappable.
+    await page.evaluate(() => localStorage.removeItem('orbita.tour.v1'));
+    await page.reload();
+    await count(10);
+    await activate('Start screensaver');
+    const name = page.locator('.tour-info:not([inert]) .tour-explore');
+    await name.waitFor();
+    const subject = await name.textContent();
+    await name.hover();
+    await name.tap();
+    await info.waitFor({ state: 'detached' });
+    await page.getByRole('heading', { name: subject, exact: true }).waitFor();
     assert.deepEqual(errors, []);
   },
 );

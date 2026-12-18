@@ -34,7 +34,7 @@ export function flyby(
   const far = 6.1 + random() * 3.3;
   const lens = 30 + 8 * random();
   const stellar = type === 'star';
-  const duration = 11 + 4 * random();
+  const duration = 25 + 6 * random();
   // Lighting and the camera share this reference meridian. On planets this
   // keeps the lit hemisphere in view as the terminator sweeps past.
   const light = direction(type === 'rings' ? -1.01 * sign : 0, high * (0.12 + 0.25 * random()));

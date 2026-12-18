@@ -60,6 +60,9 @@
     0 1px 3px #000,
     0 0 9px #000;
 }
+.app:has(> .mw-ui) .body-labels {
+  display: none;
+}
 .mw-ui {
   font-size: 13px;
 }

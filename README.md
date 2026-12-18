@@ -42,11 +42,18 @@ simulation, the Milky Way or a star visit. **View options → Screensaver**
 also has **Start now**, a switch for object details and an idle delay of
 **Off**, **1 min**, **5 min** or **15 min**. The default is five minutes,
 or off with reduced motion. The shorter delay that fades the controls
-is independent. Tap, move the mouse, scroll or press a key to return.
-The simulation, including a running star visit, pauses during the tour.
+is independent. The simulation, including a running star visit, pauses
+during the tour.
 
-Each 11–15 second flyby follows a randomized camera path. The current
-shuffle covers 27,857 subjects, about 100 hours of viewing. It mixes
+With **Show object details** on, tap or click the object's name or press
+**Enter** to explore it in its system. Companions without a known orbit
+open their catalog record. Opening an object from a sandbox saves a
+checkpoint first. Return to the Solar System and use **Rewind** to restore it.
+Tap anywhere else, scroll or press **Esc** to resume your previous view.
+Moving the mouse also exits when details are off.
+
+Each flyby follows a randomized camera path for 25–31 seconds. The current
+shuffle covers 27,857 subjects, about 217 hours of viewing. It mixes
 7,493 Solar System objects with 13,876 stars beyond the Sun and all
 6,488 exoplanets. Each subject gets one turn before the next shuffle.
 Companions may appear in the background of other shots. Progress is saved

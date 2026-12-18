@@ -14,6 +14,7 @@ import { TourQueue } from './tourQueue';
 
 export interface TourOverlay {
   caption: (d: TourDestination) => void;
+  pressed: () => boolean;
   frame: (fade: number, opacity: number, tag?: Vector3) => void;
 }
 
@@ -195,7 +196,8 @@ export class TourScene {
 
   render(renderer: WebGLRenderer, now: number) {
     if (document.hidden) return;
-    if (this.last) this.elapsed += Math.max(0, now - this.last) / 1000;
+    // Don't swap a name between the user's press and release.
+    if (this.last && !this.overlay.pressed()) this.elapsed += Math.max(0, now - this.last) / 1000;
     this.last = now;
     if (!this.shot || this.elapsed >= this.shot.duration) {
       const { index, seed, path } = this.queue.next();
@@ -215,7 +217,7 @@ export class TourScene {
     const remaining = this.shot.duration - this.elapsed;
     this.overlay.frame(
       1 - MathUtils.smoothstep(Math.min(this.elapsed, remaining), 0, 0.68),
-      MathUtils.smoothstep(this.elapsed, 0.58, 1.4) * MathUtils.smoothstep(remaining, 2.15, 3.2),
+      MathUtils.smoothstep(this.elapsed, 0.22, 0.88),
       tag,
     );
   }

@@ -3,7 +3,15 @@ import { ArrowLeft, ChevronRight, Crosshair, Focus, Orbit, Pause, Play, Search }
 import { CenterPanel } from './CenterPanel';
 import { hasMajorOrbit } from './engine/majorMoons';
 import { Panel } from './controls';
-import { confirmed, CompanionLinks, searchKey, searchMoon, SystemPanel, TnoIndex } from './TnoPanel';
+import {
+  confirmed,
+  CompanionLinks,
+  searchKey,
+  searchMoon,
+  SystemPanel,
+  TnoIndex,
+  type CompanionEntry,
+} from './TnoPanel';
 import { systemFor, catalogPosition } from './engine/tnoSystems';
 import { catalogEntries, catalogTitle } from './engine/catalog';
 import { DAYS_PER_UNIT, KM_PER_UNIT, solarDate } from './engine/solar';
@@ -15,6 +23,7 @@ import './catalog.css';
 
 interface CatalogProps {
   focus: CatalogFocus | null;
+  initialCompanion?: CompanionEntry;
   select: (focus: CatalogFocus | null) => void;
   close: () => void;
   hosts: number[];
@@ -385,9 +394,12 @@ function SunPanel({
 
 export function CatalogPanel(props: CatalogProps) {
   const { focus, close } = props;
-  const [browse, setBrowse] = useState(false);
+  const [browse, setBrowse] = useState(!!props.initialCompanion);
+  const [detail, show] = useState(props.initialCompanion);
   const [query, search] = useState('');
   const system = focus?.system ? systemFor(focus.name) : undefined;
+  const satellite = focus ? focus.satellite : detail?.moon.name;
+  const companionName = satellite === 'Companion' ? (focus?.name ?? detail?.host) + ' companion' : satellite;
   const title = focus
     ? focus.center && typeof focus.group === 'number'
       ? focus.group === 0
@@ -397,13 +409,13 @@ export function CatalogPanel(props: CatalogProps) {
           : SOLAR_DATA[focus.group].name + (focus.name ? ' & ' + focus.name : ' system')
       : system
         ? focus.closeUp
-          ? (focus.satellite ?? focus.name!)
+          ? (companionName ?? focus.name!)
           : system.primary.id
             ? 'Pluto system'
             : focus.name + ' · ' + (focus.satellite ?? system.moons[0].name)
         : focus.name || catalogTitle(focus.group)
     : browse
-      ? 'TNO moons'
+      ? (companionName ?? 'TNO moons')
       : 'Moons & belts';
   return (
     <Panel side="catalog" title={title} close={close}>
@@ -429,7 +441,14 @@ export function CatalogPanel(props: CatalogProps) {
       ) : focus ? (
         <CatalogGroupView {...props} focus={focus} key={focus.group} />
       ) : browse ? (
-        <TnoIndex select={props.select} back={() => setBrowse(false)} query={query} search={search} />
+        <TnoIndex
+          select={props.select}
+          back={() => setBrowse(false)}
+          query={query}
+          search={search}
+          detail={detail}
+          show={show}
+        />
       ) : (
         <CatalogIndex {...props} browse={() => setBrowse(true)} />
       )}

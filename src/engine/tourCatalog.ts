@@ -19,6 +19,8 @@ export interface TourDestination {
   solarIndex?: number;
   parentIndex?: number;
   parentName?: string;
+  belt?: 'main' | 'kuiper';
+  companion?: { host: string; moon: Member };
   radiusKm?: number;
   axisKm?: number;
   planet?: Planet;
@@ -156,6 +158,7 @@ function solarDestinations(add: (entry: TourDestination) => void) {
         system,
         title: name,
         kind: 'belt',
+        belt: group,
         axisKm,
         radiusKm: radiusKm ?? undefined,
         category: dwarfs.has(name)
@@ -170,13 +173,15 @@ function solarDestinations(add: (entry: TourDestination) => void) {
     });
   }
 
-  for (const { host, moon } of companionList()) {
+  for (const companion of companionList()) {
+    const { host, moon } = companion;
     const { name, radiusKm, axisKm, record } = moon;
     add({
       id: `moon/${host}/${name}`,
       system,
       title: name === 'Companion' ? host + ' companion' : name,
       kind: 'moon',
+      companion,
       category: record?.status === 'probable' ? 'Probable moon' : 'Moon',
       parentName: host,
       radiusKm: radiusKm ?? undefined,

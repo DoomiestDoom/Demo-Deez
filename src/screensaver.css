@@ -19,7 +19,14 @@
   background: radial-gradient(ellipse at 54% 42%, transparent 40%, rgba(0, 0, 5, 0.22) 100%);
 }
 .tour-fade {
+  pointer-events: none;
   background: #010207;
+}
+.tour-pointing {
+  cursor: default;
+}
+.tour-info:not(.tour-pointing) .tour-explore {
+  cursor: none;
 }
 .tour-info {
   opacity: 0;
@@ -61,6 +68,30 @@
 }
 .tour-caption h1.tour-long {
   font-size: clamp(28px, 3.1vw, 70px);
+}
+.tour-explore {
+  display: flex;
+  align-items: center;
+  gap: 0.28em;
+  max-width: 100%;
+  min-height: 44px;
+  letter-spacing: inherit;
+  text-shadow: inherit;
+  text-align: left;
+  border-radius: 6px;
+}
+.tour-explore svg {
+  width: clamp(23px, 0.52em, 48px);
+  height: auto;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, currentColor 50%, transparent);
+  background: #060b1599;
+  padding: 0.065em;
+  stroke-width: 2;
+}
+.tour-explore:is(:hover, :focus-visible) svg {
+  border-color: currentColor;
+  background: #233347;
 }
 .tour-fact {
   font-size: clamp(16px, 1.38vw, 35px);

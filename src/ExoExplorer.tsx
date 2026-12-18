@@ -551,6 +551,7 @@ function Data({
 
 type Props = {
   first: Destination;
+  initialFocus?: FocusBody;
   engine: OrbitalEngine;
   days: number;
   close: () => void;
@@ -562,6 +563,7 @@ type Props = {
 type Panel = 'search' | 'date' | 'info' | null;
 export function ExoExplorer({
   first,
+  initialFocus,
   engine,
   days: initialDays,
   back,
@@ -581,7 +583,7 @@ export function ExoExplorer({
   const previewing = preview !== null;
   const offset = period * (preview ?? 0);
   const noTracks = !model && system.orbits.length === 0;
-  const [focus, select] = useState<FocusBody>(first.planet ?? (noTracks ? 'star' : null));
+  const [focus, select] = useState<FocusBody>(initialFocus ?? first.planet ?? (noTracks ? 'star' : null));
   const [days, setDays] = useState(initialDays);
   const [playing, play] = useState(false);
   const [gravity, setGravity] = useState<ExoGravity>();
@@ -596,7 +598,7 @@ export function ExoExplorer({
   const [rate, speed] = useState(() => initialSpeed(system, scope));
   const [full, setFull] = useState(!!document.fullscreenElement);
   const reduce = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
-  const [remaining, progress] = useState(reduce ? 0 : 1);
+  const [remaining, progress] = useState(reduce || initialFocus ? 0 : 1);
   const visit = useRef<ExoScene | null>(null);
   // Preview a fitted ellipse without overwriting the visit date.
   useEffect(() => {
@@ -690,6 +692,7 @@ export function ExoExplorer({
         if (time >= LAST_DAY || visit.current?.options.gravity?.failure) play(false);
       },
     });
+    if (initialFocus && !from) scene.skip();
     visit.current = scene;
     return () => {
       engine.endVisit();

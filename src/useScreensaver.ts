@@ -87,14 +87,16 @@ export function useScreensaver(blocked: boolean) {
       if (event.type !== 'keydown') returnTo.current = null;
       stop();
     };
+    const onName = (event: Event) =>
+      active && event.target instanceof Element && !!event.target.closest('.tour-explore');
     const pointer = (event: PointerEvent) => {
       if (event.type === 'pointerdown') {
-        if (!state.pointers.size) state.wakeTap = active;
+        if (!state.pointers.size) state.wakeTap = active && !onName(event);
         state.pointers.add(event.pointerId);
       } else {
         state.pointers.delete(event.pointerId);
       }
-      if (active || state.wakeTap) consume(event);
+      if (state.wakeTap || (active && !onName(event))) consume(event);
       if (event.type === 'pointercancel' && !state.pointers.size) state.wakeTap = false;
       schedule();
     };
@@ -104,16 +106,31 @@ export function useScreensaver(blocked: boolean) {
       const { x, y } = event;
       if (active && state.mouse && Math.hypot(x - state.mouse.x, y - state.mouse.y) < 5) return;
       state.mouse = { x, y };
-      if (active) consume(event);
+      // With captions on, allow the pointer to travel to the name.
+      if (active && !settings.details) consume(event);
       schedule();
     };
     const click = (event: MouseEvent) => {
+      if (event.type === 'click' && onName(event) && !state.wakeTap) {
+        returnTo.current = null;
+        return;
+      }
       if (active || (state.wakeTap && (event.detail > 0 || event.type === 'contextmenu'))) consume(event);
       state.wakeTap = false;
       schedule();
     };
     const key = (event: KeyboardEvent) => {
       if (event.key === 'F11') return;
+      if (active && settings.details) {
+        if (event.key === 'Tab') return;
+        if (event.key === 'Enter' || (event.key === ' ' && onName(event))) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (!event.repeat)
+            document.querySelector<HTMLButtonElement>('.tour-info:not([inert]) .tour-explore')?.click();
+          return;
+        }
+      }
       if (!event.repeat) state.wakeKey = active ? event.key : '';
       if (active || (event.repeat && event.key === state.wakeKey)) consume(event);
       schedule();
@@ -144,7 +161,7 @@ export function useScreensaver(blocked: boolean) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [active, blocked, settings.delay, start, stop]);
+  }, [active, blocked, settings.delay, settings.details, start, stop]);
 
   return { ...settings, update, active, start, stop };
 }

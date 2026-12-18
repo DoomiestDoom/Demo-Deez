@@ -48,6 +48,8 @@ import { useIdleControls } from './useIdleControls';
 import { useScreensaver } from './useScreensaver';
 import { ScreensaverControls } from './ScreensaverControls';
 import { Screensaver } from './Screensaver';
+import type { TourDestination } from './engine/tourCatalog';
+import { tourTarget, type TourTarget } from './engine/tourTarget';
 import {
   ONE_HOUR,
   ONE_YEAR,
@@ -81,7 +83,9 @@ const predictions = {
   circular: 'Circular orbit',
   elliptical: 'Elliptical orbit',
 };
+type DirectVisit = Extract<TourTarget, { kind: 'visit' }> & { id: string; checkpoint: boolean };
 type Menu =
+  | { companion: NonNullable<TourDestination['companion']> }
   | 'catalog'
   | 'galaxy'
   | 'date'
@@ -152,15 +156,20 @@ export default function App() {
     };
   }, []);
   const [menu, setMenu] = useState<Menu>(null);
-  const [galaxy, setGalaxy] = useState<'paths' | 'sky' | 'systems' | null>(null);
+  const [galaxy, setGalaxy] = useState<'paths' | 'sky' | 'systems' | DirectVisit | null>(null);
+  const visit = typeof galaxy === 'object' ? galaxy : null;
   const [toast, setToast] = useState('');
   const [link, setLink] = useState('');
   const [hide, setHide] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState(false);
+  const companion = typeof menu === 'object' ? menu?.companion : undefined;
   const browsing =
     menu !== null &&
-    !(menu === 'catalog' && (stats?.solarView?.focus?.name || stats?.solarView?.focus?.center));
+    !(
+      (menu === 'catalog' || companion) &&
+      (stats?.solarView?.focus?.name || stats?.solarView?.focus?.center)
+    );
   const tour = useScreensaver(!stats || error || hide || browsing);
   const idle = useIdleControls(!stats || error || hide || browsing || tour.active);
   const timer = useRef(0);
@@ -234,6 +243,16 @@ export default function App() {
   const tool = tools.find((t) => t.id === settings.tool)!;
   const simulation = engine.current;
   const close = () => setMenu(null);
+  const rewindNotice = () => notify('Rewind to return to your previous simulation.');
+  const explore = (subject: TourDestination) => {
+    if (!simulation) return;
+    const target = tourTarget(subject);
+    tour.stop();
+    const checkpoint = simulation.exploreTourTarget(target) || !!visit?.checkpoint;
+    setGalaxy(target.kind === 'visit' ? { ...target, id: subject.id, checkpoint } : null);
+    setMenu(target.kind === 'catalog' ? (target.detail ? { companion: target.detail } : 'catalog') : null);
+    if (checkpoint && target.kind !== 'visit') rewindNotice();
+  };
   const openSystems = () => {
     if (!stats?.solarView?.reference) return;
     setMenu('galaxy');
@@ -375,7 +394,9 @@ export default function App() {
       )}
       {galaxy && simulation && stats?.solarView?.reference && (
         <MilkyWay
-          initial={galaxy}
+          key={visit?.id ?? 'galaxy'}
+          initial={typeof galaxy === 'string' ? galaxy : 'sky'}
+          initialVisit={visit ?? undefined}
           engine={simulation}
           days={days}
           settings={settings}
@@ -383,6 +404,7 @@ export default function App() {
           close={() => {
             setGalaxy(null);
             close();
+            if (visit?.checkpoint) rewindNotice();
           }}
           idle={idle}
           touring={tour.active}
@@ -718,8 +740,10 @@ export default function App() {
             {stats.mission.complete && <button onClick={() => choose('challenge')}>Try again</button>}
           </div>
         )}
-        {menu === 'catalog' && simulation && stats?.solarView && (
+        {(menu === 'catalog' || companion) && simulation && stats?.solarView && (
           <CatalogPanel
+            key={companion ? companion.host + '/' + companion.moon.name : 'catalog'}
+            initialCompanion={companion}
             focus={stats.solarView.focus}
             select={(focus) => simulation.showCatalog(focus)}
             close={close}
@@ -873,7 +897,9 @@ export default function App() {
           </div>
         )}
       </div>
-      {tour.active && simulation && <Screensaver engine={simulation} details={tour.details} />}
+      {tour.active && simulation && (
+        <Screensaver engine={simulation} details={tour.details} explore={explore} />
+      )}
       {/* The first tap wakes the interface without sending a launch, selection or deletion to the canvas. */}
       {idle && <div className="wake-controls" aria-hidden="true" />}
       {hide && (

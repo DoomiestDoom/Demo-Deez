@@ -13,7 +13,7 @@ test('flybys move continuously outside the subject, keeping it in frame at diffe
     for (const type of ['star', 'world', 'rock', 'rings']) {
       for (let i = 0; i < 100; i++) {
         const shot = flyby(Math.imul(i, 0x9e3779b9) >>> 0, i % 5, type);
-        assert.ok(shot.duration >= 11 && shot.duration <= 15);
+        assert.ok(shot.duration >= 25 && shot.duration <= 31);
         let prev;
         for (let j = 0; j <= 40; j++) {
           const tag = shot.sample(camera, aspect, j / 40);

@@ -23,7 +23,11 @@ export function ScreensaverControls({
           <Play /> Start now
         </button>
       </div>
-      <p className="note">Tour stars, planets and moons. Tap, move the mouse or press a key to return.</p>
+      <p className="note">
+        {tour.details
+          ? 'Tap an object’s name to explore it. Tap elsewhere or press Esc to return.'
+          : 'Tap, move the mouse or press a key to return.'}
+      </p>
       <h3>Start after inactivity</h3>
       <div className="segments" role="group" aria-label="Start after inactivity">
         {delays.map((delay) => (

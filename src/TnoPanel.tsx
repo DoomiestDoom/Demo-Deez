@@ -41,14 +41,14 @@ export function searchMoon(host: string, member: Member, term: string) {
 }
 
 type Select = (focus: CatalogFocus | null) => void;
-type RecordEntry = (typeof records)[number];
+export type CompanionEntry = (typeof records)[number];
 function status(moon: Member) {
   if (moon.record?.status === 'probable') return 'Candidate';
   if (hasPath(moon)) return 'View orbit';
   return 'Details';
 }
 
-function CompanionInfo({ row }: { row: RecordEntry }) {
+function CompanionInfo({ row }: { row: CompanionEntry }) {
   const { moon, host } = row;
   const rec = moon.record!;
   const diameter = rec.primaryDiameterKm;
@@ -112,13 +112,16 @@ export function TnoIndex({
   back,
   query,
   search,
+  detail,
+  show,
 }: {
   select: Select;
   back: () => void;
   query: string;
   search: (s: string) => void;
+  detail?: CompanionEntry;
+  show: (entry?: CompanionEntry) => void;
 }) {
-  const [detail, show] = useState<RecordEntry>();
   const [limit, more] = useState(30);
   const [filter, setFilter] = useState('Confirmed');
   const term = searchKey(query);
@@ -135,7 +138,13 @@ export function TnoIndex({
         </button>
         <CompanionInfo row={detail} />
         {detail.host !== '[hst5]' && (
-          <button className="secondary" onClick={() => select({ group: 'kuiper', name: detail.host })}>
+          <button
+            className="secondary"
+            onClick={() => {
+              show(undefined);
+              select({ group: 'kuiper', name: detail.host });
+            }}
+          >
             <Orbit /> Show primary orbit
           </button>
         )}

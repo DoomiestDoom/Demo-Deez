@@ -1,10 +1,11 @@
 import { Vector3 } from 'three';
 import type { Host, Planet } from './exoplanets.ts';
 import { AU_KM, SOLAR_DATA } from './solarData.ts';
+import type { Elements } from './multipleTypes.ts';
 
 const tau = 2 * Math.PI;
 const rad = Math.PI / 180;
-const earthPerSun = SOLAR_DATA[0].gm / SOLAR_DATA[3].gm;
+export const earthPerSun = SOLAR_DATA[0].gm / SOLAR_DATA[3].gm;
 const solarMu = (SOLAR_DATA[0].gm * 86400 ** 2) / AU_KM ** 3; // AU³/day²
 
 export interface ExoOrbit {
@@ -15,7 +16,7 @@ export interface ExoOrbit {
   inc: number; // degrees
   omega: number; // degrees, planet convention
   epoch: number; // full Julian day, approximately TDB
-  phase: 'transit' | 'periapsis' | 'illustrative';
+  phase: 'transit' | 'periapsis' | 'elements' | 'illustrative';
   phaseKnown: boolean;
   massUsed: number | null; // Earth masses included in the host reflex
   axisDerived: boolean;
@@ -119,9 +120,9 @@ function illustrativePhase(name: string) {
   return ((hash >>> 0) / 2 ** 32) * tau;
 }
 
-function fit(host: Host, planet: Planet): ExoOrbit | string {
+function fit(host: Host, planet: Planet, resolved?: Partial<Elements>): ExoOrbit | string {
   const notes: string[] = [];
-  const stellar = !planet.circumbinary && positive(host.mass) ? host.mass : 0;
+  const stellar = (resolved || !planet.circumbinary) && positive(host.mass) ? host.mass : 0;
   const massUsed =
     stellar && positive(planet.mass) && (planet.massType === 'Mass' || planet.massType === 'Msin(i)/sin(i)')
       ? planet.mass
@@ -130,9 +131,10 @@ function fit(host: Host, planet: Planet): ExoOrbit | string {
   const projected = /microlensing|imaging/i.test(planet.method);
   const measuredInc = planet.inc !== null && planet.inc >= 0 && planet.inc <= 180;
   const clockSource = planet.sources?.period ?? planet.reference;
-  const otherAxis = planet.supplemental?.includes('axis') && planet.sources?.axis !== clockSource;
-  let period = positive(planet.period) ? planet.period : null;
-  let axis = positive(planet.axis) ? planet.axis : null;
+  const otherAxis =
+    !resolved?.axis && planet.supplemental?.includes('axis') && planet.sources?.axis !== clockSource;
+  let period = resolved?.period ?? (positive(planet.period) ? planet.period : null);
+  let axis = resolved?.axis ?? (positive(planet.axis) ? planet.axis : null);
   // For a period tied to the source epochs, use that same period to infer
   // scale in preference to a semimajor axis borrowed from a different fit.
   if (otherAxis && period && stellar) axis = null;
@@ -165,22 +167,27 @@ function fit(host: Host, planet: Planet): ExoOrbit | string {
         'Published orbit size and period disagree with the adopted mass. Both values are shown as reported.',
       );
   }
-  const ecc = planet.ecc ?? 0;
+  const ecc = resolved?.ecc ?? planet.ecc ?? 0;
   if (!Number.isFinite(ecc) || ecc < 0 || ecc >= 1)
     return 'The eccentricity does not define a bound ellipse.';
-  if (planet.ecc === null) notes.push('Circular orbit assumed.');
-  const inc = measuredInc ? planet.inc! : 90;
-  if (!measuredInc) notes.push('Edge-on inclination assumed.');
+  if (planet.ecc === null && resolved?.ecc === undefined) notes.push('Circular orbit assumed.');
+  const inc = resolved?.inc ?? (measuredInc ? planet.inc! : 90);
+  if (!measuredInc && resolved?.inc === undefined) notes.push('Edge-on inclination assumed.');
   const i = inc * rad;
   const transit = epochJD(planet.transit, planet.timeRef);
   const peri = epochJD(planet.peri, planet.timeRef);
   const measuredOmega = planet.omega !== null && Number.isFinite(planet.omega);
-  let w = measuredOmega ? wrap(planet.omega! * rad) : 0;
+  let w =
+    resolved?.omega !== undefined ? resolved.omega * rad : measuredOmega ? wrap(planet.omega! * rad) : 0;
   let phase: ExoOrbit['phase'] = 'illustrative';
   let epoch = 2451545;
   let mean = illustrativePhase(planet.name);
 
-  if (transit !== null) {
+  if (resolved?.epoch !== undefined && resolved.mean !== undefined) {
+    epoch = resolved.epoch;
+    mean = resolved.mean * rad;
+    phase = resolved.illustrative ? 'illustrative' : 'elements';
+  } else if (transit !== null) {
     phase = 'transit';
     epoch = transit;
     if (planet.method === 'Radial Velocity')
@@ -211,7 +218,12 @@ function fit(host: Host, planet: Planet): ExoOrbit | string {
     mean = 0;
   }
   // Agol's TRAPPIST-1 angles were reconstructed from the planet eccentricity vectors.
-  if (ecc && (transit === null || peri === null) && planet.sources?.omega !== 'Agol et al. 2021, Table 2')
+  if (
+    resolved?.omega === undefined &&
+    ecc &&
+    (transit === null || peri === null) &&
+    planet.sources?.omega !== 'Agol et al. 2021, Table 2'
+  )
     notes.push(
       measuredOmega
         ? 'Published periapsis angle used as planetary. Its convention may differ by 180°.'
@@ -220,15 +232,16 @@ function fit(host: Host, planet: Planet): ExoOrbit | string {
   if (phase === 'illustrative')
     notes.push('No usable phase reference. Position along the orbit is illustrative.');
   if (planet.ttv) notes.push('Transit timing variations are not modeled.');
-  if (planet.circumbinary) notes.push('The binary is represented by a single center.');
+  if (planet.circumbinary && !resolved) notes.push('The binary is represented by a single center.');
+  if (resolved && resolved.node === undefined)
+    notes.push('Orbital node assumed. The relative tilt may be unknown.');
+  if (resolved && planet.circumbinary && phase === 'transit')
+    notes.push('A transit of a moving star only approximates conjunction with the binary center.');
   if (planet.massType === 'Msini') notes.push('Minimum mass excluded from stellar motion.');
 
   // +Z points to the observer. The unmeasured node is along +X. P and Q
   // include the semiaxes, allowing the line and moving body to share a basis.
-  const c = Math.cos(w),
-    s = Math.sin(w);
-  const p = new Vector3(c, s * Math.cos(i), s * Math.sin(i)).multiplyScalar(axis);
-  const q = new Vector3(-s, c * Math.cos(i), c * Math.sin(i)).multiplyScalar(axis * Math.sqrt(1 - ecc ** 2));
+  const { p, q } = orbitalBasis(axis, ecc, i, w, (resolved?.node ?? 0) * rad);
   return {
     planet,
     axis,
@@ -249,14 +262,14 @@ function fit(host: Host, planet: Planet): ExoOrbit | string {
   };
 }
 
-export function assembleSystem(host: Host): ExoSystem {
+export function assembleSystem(host: Host, resolved?: Record<string, Partial<Elements>>): ExoSystem {
   const orbits: ExoOrbit[] = [];
   const omitted: ExoSystem['omitted'] = [];
   const notes: string[] = [];
   let totalMass = positive(host.mass) ? earthPerSun * host.mass : 0;
   let reflexCount = 0;
   for (const planet of host.planets) {
-    const orbit = fit(host, planet);
+    const orbit = fit(host, planet, resolved && (resolved[planet.name] ?? {}));
     if (typeof orbit === 'string') {
       omitted.push({ planet, reason: orbit });
       continue;
@@ -276,7 +289,33 @@ export function assembleSystem(host: Host): ExoSystem {
   return { host, orbits, omitted, reflexCount, totalMass, notes };
 }
 
-function evaluate(orbit: ExoOrbit, e: number, out: Vector3) {
+export type KeplerPath = Pick<ExoOrbit, 'p' | 'q' | 'ecc' | 'period' | 'mean' | 'epoch' | 'axis'>;
+
+function orbitalBasis(axis: number, ecc: number, i: number, w: number, node: number) {
+  const c = Math.cos(w),
+    s = Math.sin(w);
+  const toward = new Vector3(0, 0, 1);
+  const p = new Vector3(c, s * Math.cos(i), s * Math.sin(i))
+    .applyAxisAngle(toward, node)
+    .multiplyScalar(axis);
+  const q = new Vector3(-s, c * Math.cos(i), c * Math.sin(i))
+    .applyAxisAngle(toward, node)
+    .multiplyScalar(axis * Math.sqrt(1 - ecc ** 2));
+  return { p, q };
+}
+
+export function relativeOrbit({ axis, period, ecc, inc, omega, node, mean, epoch }: Elements): KeplerPath {
+  return {
+    axis,
+    period,
+    ecc,
+    epoch,
+    mean: mean * rad,
+    ...orbitalBasis(axis, ecc, inc * rad, omega * rad, node * rad),
+  };
+}
+
+function evaluate(orbit: KeplerPath, e: number, out: Vector3) {
   return out
     .copy(orbit.p)
     .multiplyScalar(Math.cos(e) - orbit.ecc)
@@ -284,13 +323,13 @@ function evaluate(orbit: ExoOrbit, e: number, out: Vector3) {
 }
 
 // AU relative to the host at the specified full Julian date.
-export function orbitPosition(orbit: ExoOrbit, jd: number, out = new Vector3()) {
+export function orbitPosition(orbit: KeplerPath, jd: number, out = new Vector3()) {
   const turns = ((jd - orbit.epoch) % orbit.period) / orbit.period;
   return evaluate(orbit, eccentricAnomaly(orbit.mean + tau * turns, orbit.ecc), out);
 }
 
 // Uniform eccentric-anomaly sampling for the path, not equal time steps.
-export function orbitPoint(orbit: ExoOrbit, fraction: number, out = new Vector3()) {
+export function orbitPoint(orbit: KeplerPath, fraction: number, out = new Vector3()) {
   return evaluate(orbit, tau * fraction, out);
 }
 
@@ -311,7 +350,13 @@ export function hostPosition(system: ExoSystem, jd: number, out = new Vector3())
 // errors. No estimate when either uncertainty is absent.
 export function phaseUncertainty(orbit: ExoOrbit, jd: number) {
   const { periodError, epochError } = orbit.planet;
-  if (!orbit.phaseKnown || orbit.periodDerived || !positive(periodError) || !positive(epochError))
+  if (
+    orbit.phase === 'elements' ||
+    !orbit.phaseKnown ||
+    orbit.periodDerived ||
+    !positive(periodError) ||
+    !positive(epochError)
+  )
     return null;
   const cycles = (jd - orbit.epoch) / orbit.period;
   return Math.hypot(epochError, cycles * periodError) / orbit.period;

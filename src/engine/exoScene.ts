@@ -1,17 +1,22 @@
 import { MAX_DAY } from './calendar';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { makePlanet, makeStar, type ExoArt } from './exoArt';
-import { hostPosition, orbitPoint, orbitPosition, type ExoOrbit, type ExoSystem } from './exoDynamics';
+import { makePlanet, makeStar, type ExoArt, type StarLight } from './exoArt';
+import { hostPosition, orbitPoint, orbitPosition, type ExoOrbit, type KeplerPath } from './exoDynamics';
 import { SYSTEM_EPOCH_JD, AU_PER_LY, TravelSky, type Destination } from './stellarTravel';
 import type { Planet } from './exoplanets';
 import type { SkyMode } from './sky';
 
-export type FocusBody = Planet | 'star' | null;
+import { componentLabel, type Group, type Scope, type VisitSystem } from './multipleSystems';
+
+export type FocusBody = Planet | string | null;
 export type VisitOptions = {
   to: Destination;
   from?: Destination;
-  system: ExoSystem;
+  system: VisitSystem;
+  scope?: Scope;
+  offset: number;
+  centers: boolean;
   days: number;
   focus: FocusBody;
   labels: boolean;
@@ -26,6 +31,7 @@ export type VisitOptions = {
 type Body = {
   art: ExoArt;
   orbit?: ExoOrbit;
+  group?: Group;
   focus: Exclude<FocusBody, null>;
   label: HTMLSpanElement;
   path?: THREE.LineLoop<THREE.BufferGeometry, THREE.LineBasicMaterial>;
@@ -38,8 +44,8 @@ const colors = ['#70c8fa', '#ffaf81', '#7edbd0', '#dcadff', '#e4d396', '#94b1ff'
 const ease = (v: number) => v * v * (3 - 2 * v);
 const normalized = (t: number) => Math.min(1, Math.max(0, t));
 
-function makePath(o: ExoOrbit, color: string) {
-  const points = Array.from({ length: 384 }, (_, i) => orbitPoint(o, i / 384));
+function makePath(o: KeplerPath, color: string, scale = 1) {
+  const points = Array.from({ length: 384 }, (_, i) => orbitPoint(o, i / 384).multiplyScalar(scale));
   return new THREE.LineLoop(
     new THREE.BufferGeometry().setFromPoints(points),
     new THREE.LineBasicMaterial({
@@ -59,6 +65,11 @@ export class ExoScene {
   private sky: TravelSky;
   private labels = document.createElement('div');
   private bodies: Body[] = [];
+  private tracks: { line: ReturnType<typeof makePath>; group: Group; kind: Scope['kind']; radius: number }[] =
+    [];
+  private lights: StarLight[] = [];
+  private centerMark = document.createElement('div');
+  private lastScope?: Scope;
   private host = new THREE.Vector3();
   private start = 0;
   private last = 0;
@@ -98,27 +109,78 @@ export class ExoScene {
     this.labels.className = 'exo-labels';
     this.labels.setAttribute('aria-hidden', 'true');
     canvas.after(this.labels);
-    const add = (focus: Body['focus'], art: ExoArt, radius: number | null, orbit?: ExoOrbit) => {
+    this.centerMark.className = 'mass-center';
+    this.centerMark.hidden = true;
+    this.labels.append(this.centerMark);
+    const hierarchy = options.system.hierarchy;
+    const add = (
+      focus: Body['focus'],
+      art: ExoArt,
+      radius: number | null,
+      orbit?: ExoOrbit,
+      group?: Group,
+    ) => {
       const label = document.createElement('span');
-      const color = focus === 'star' ? '#ffd396' : colors[(this.bodies.length - 1) % colors.length];
+      const color =
+        typeof focus === 'string'
+          ? ['#ffd396', '#a6d9ff', '#ff967d', '#e5bbff'][this.bodies.length]
+          : colors[(this.bodies.length - (hierarchy?.data.stars.length ?? 1)) % colors.length];
       label.textContent =
-        focus === 'star' ? options.to.host.name : focus.name.replace(options.to.host.name + ' ', '');
+        typeof focus === 'string'
+          ? focus === 'star'
+            ? options.to.host.name
+            : componentLabel(hierarchy!.data, focus)
+          : hierarchy
+            ? focus.name.split(' ').at(-1)!
+            : focus.name.replace(options.to.host.name + ' ', '');
       label.style.color = color;
       label.hidden = true;
       this.labels.appendChild(label);
       const path = orbit ? makePath(orbit, color) : undefined;
-      if (path) this.scene.add(path);
+      if (path) {
+        this.scene.add(path);
+        if (group && orbit)
+          this.tracks.push({ line: path, group, kind: 'planets', radius: orbit.axis * (1 + orbit.ecc) });
+      }
       this.scene.add(art.group);
-      this.bodies.push({ focus, art, position: art.group.position, radius, label, path, orbit });
+      this.bodies.push({ focus, art, position: art.group.position, radius, label, path, orbit, group });
     };
-    const h = options.to.host;
-    add('star', makeStar(h), h.radius ? h.radius * sunAU : null);
+    const h = options.system.host;
+    if (hierarchy) {
+      const { data, groups } = hierarchy;
+      for (const star of data.stars) {
+        const g = groups.get(star.name)!;
+        add(
+          star.name,
+          makeStar({
+            ...h,
+            ...star,
+            spectral: star.spectral ?? (star.mass < 0.6 ? 'M' : star.mass < 0.9 ? 'K' : null),
+          }),
+          star.radius ? star.radius * sunAU : null,
+          undefined,
+          g,
+        );
+        const luminosity =
+          star.radius && star.temperature
+            ? star.radius ** 2 * (star.temperature / 5772) ** 4
+            : star.mass ** 3.5;
+        this.lights.push({ position: g.anchor, luminosity });
+      }
+      for (const { group, path, scale } of hierarchy.tracks) {
+        const line = makePath(path, scale < 0 ? '#ffc574' : '#91d9ff', scale);
+        line.material.opacity = 0.76;
+        this.scene.add(line);
+        this.tracks.push({ line, group, kind: 'pair', radius: Math.abs(scale) * path.axis * (1 + path.ecc) });
+      }
+    } else add('star', makeStar(h), h.radius ? h.radius * sunAU : null);
     for (const p of h.planets)
       add(
         p,
         makePlanet(p),
         p.radius ? p.radius * earthAU : null,
         options.system.orbits.find((o) => o.planet === p),
+        hierarchy?.parent.get(p),
       );
     this.camera.position.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, canvas);
@@ -184,35 +246,78 @@ export class ExoScene {
       landscape = h < 520;
     const details = !!focus && !phone && !landscape;
     const freeW = w - (details ? 308 : 0);
-    const freeH = Math.max(h * 0.4, h - (landscape ? 154 : phone ? 320 : 280));
-    this.camera.setViewOffset(w, h, details ? 154 : 0, landscape ? 18 : phone ? 24 : 30, w, h);
+    const multiple = this.options.system.hierarchy;
+    const tall = multiple && !focus && phone && !landscape;
+    const freeH = Math.max(h * 0.36, h - (landscape ? 154 : tall ? 438 : phone ? 320 : 280));
+    this.camera.setViewOffset(w, h, details ? 154 : 0, landscape ? 18 : tall ? -24 : phone ? 24 : 30, w, h);
     const focal = 0.5 * h * this.camera.projectionMatrix.elements[5];
     // Fit the actual inclined paths to both screen dimensions. A spherical
     // bound wastes much of the screen on compact, nearly coplanar systems.
     const alignment = new THREE.Vector3(0.19, 0.83, 1).normalize();
+    // Keep a highly inclined pair from opening edge-on. Rotate the
+    // observer, preserving the mutual inclinations and sky coordinates.
+    const scope = this.options.scope;
+    const guide = scope
+      ? scope.kind === 'pair'
+        ? scope.group.path
+        : scope.group.orbits[0]
+      : multiple?.root.path;
+    if (guide) {
+      const normal = guide.p.clone().cross(guide.q).normalize();
+      if (normal.dot(alignment) < 0) normal.negate();
+      if (normal.dot(alignment) < 0.76)
+        alignment.projectOnPlane(normal).setLength(0.6).addScaledVector(normal, 0.8);
+    }
     const inverse = new THREE.Matrix4().lookAt(alignment, new THREE.Vector3(), this.camera.up).transpose();
     const point = new THREE.Vector3();
+    if (this.tracks.length) {
+      this.frameRadius = Math.max(
+        ...this.tracks
+          .filter((t) => !scope || (t.group === scope.group && t.kind === scope.kind))
+          .map((t) => t.radius),
+      );
+    }
     let overview = this.frameRadius * 1.6;
-    for (const { path } of this.bodies) {
+    const paths = this.tracks.length
+      ? this.tracks
+          .filter((t) => !scope || (t.group === scope.group && t.kind === scope.kind))
+          .map((t) => t.line)
+      : this.bodies.map((b) => b.path);
+    const frameCenter = scope
+      ? scope.kind === 'pair'
+        ? scope.group.anchor
+        : scope.group.center
+      : new THREE.Vector3();
+    for (const path of paths) {
       if (!path) continue;
       const track = path.geometry.getAttribute('position');
       for (let i = 0; i < track.count; i++) {
-        point.fromBufferAttribute(track, i).add(this.host).applyMatrix4(inverse);
+        point.fromBufferAttribute(track, i).add(path.position).sub(frameCenter).applyMatrix4(inverse);
         overview = Math.max(
           overview,
           point.z + 2.26 * focal * Math.max(Math.abs(point.x) / freeW, Math.abs(point.y) / freeH),
         );
       }
     }
-    const rad = focus?.radius ?? this.frameRadius * 0.013;
+    const rad = focus ? this.physicalRadius(focus) : 0;
     const dist = focus
       ? Math.max(
           rad * 2.8,
-          (rad * focal) / (Math.min(freeW, freeH) * (focus.focus === 'star' ? 0.27 : 0.355)),
+          (rad * focal) / (Math.min(freeW, freeH) * (typeof focus.focus === 'string' ? 0.27 : 0.355)),
         )
       : overview;
     if (focus?.orbit) {
-      const toward = this.host.clone().sub(focus.position).normalize();
+      const sun = focus.group?.star
+        ? focus.group.anchor
+        : focus.group
+          ? this.lights.reduce((a, b) =>
+              a.luminosity / a.position.distanceToSquared(focus.position) >
+              b.luminosity / b.position.distanceToSquared(focus.position)
+                ? a
+                : b,
+            ).position
+          : this.host;
+      const toward = sun.clone().sub(focus.position).normalize();
       const side = new THREE.Vector3(0, 1, 0).cross(toward);
       if (side.lengthSq() < 0.01) side.set(1, 0, 0);
       alignment.copy(toward).multiplyScalar(0.52).addScaledVector(side.normalize(), 0.84).normalize();
@@ -227,8 +332,15 @@ export class ExoScene {
       end,
       duration: snap || this.options.reduce ? 0 : 650,
     };
+    this.lastScope = this.options.scope;
     this.lastFocus = this.options.focus;
     this.targetOffset.copy(end);
+  }
+
+  private physicalRadius(b: Body) {
+    // A missing size in a close-up is an illustration. Never let a wide
+    // companion's orbital scale determine the size of a planet.
+    return b.radius ?? (typeof b.focus === 'string' ? sunAU : earthAU);
   }
 
   render(renderer: THREE.WebGLRenderer, now: number) {
@@ -237,14 +349,28 @@ export class ExoScene {
     if (this.last && !opt.paused && !this.approach)
       opt.days = Math.min(MAX_DAY, opt.days + ((now - this.last) / 1000) * opt.rate);
     this.last = now;
-    const jd = SYSTEM_EPOCH_JD + opt.days;
-    hostPosition(opt.system, jd, this.host);
+    const jd = SYSTEM_EPOCH_JD + opt.days + opt.offset;
+    const { hierarchy } = opt.system;
+    if (hierarchy) hierarchy.update(jd);
+    else hostPosition(opt.system, jd, this.host);
+    const scope = opt.scope;
+    const center = scope
+      ? scope.kind === 'pair'
+        ? scope.group.anchor
+        : scope.group.center
+      : hierarchy?.root.center;
+    for (const track of this.tracks) {
+      track.line.position.copy(track.group.anchor);
+      track.line.visible =
+        opt.lines && !opt.focus && (!scope || (track.group === scope.group && track.kind === scope.kind));
+    }
     const focus = this.bodies.find((b) => b.focus === opt.focus);
-    const isolated = !!focus && !focus.orbit && focus.focus !== 'star';
+    const isolated = !!focus && !focus.orbit && typeof focus.focus !== 'string';
     for (const body of this.bodies) {
-      if (body.orbit) orbitPosition(body.orbit, jd, body.position).add(this.host);
-      else body.position.copy(this.host);
-      if (body.path) {
+      const anchor = body.group?.anchor ?? this.host;
+      if (body.orbit) orbitPosition(body.orbit, jd, body.position).add(anchor);
+      else body.position.copy(anchor);
+      if (body.path && !hierarchy) {
         body.path.position.copy(this.host);
         body.path.visible = opt.lines && !focus;
       }
@@ -255,9 +381,10 @@ export class ExoScene {
     const resized = this.width !== w || this.height !== h;
     this.width = w;
     this.height = h;
-    const changed = this.lastFocus !== opt.focus;
+    const changed = this.lastFocus !== opt.focus || this.lastScope !== scope;
     if (changed || resized) this.frame(now, focus, resized || this.lastFocus === undefined);
     if (focus) this.target.copy(focus.position);
+    else if (center) this.target.copy(center);
     else this.target.set(0, 0, 0);
     const camera = this.camera;
     const arrival = this.targetOffset.length();
@@ -283,12 +410,14 @@ export class ExoScene {
       if (this.view) {
         const v = this.view;
         const t = v.duration ? ease(normalized((now - v.start) / v.duration)) : 1;
-        this.controls.target.copy(v.begin).lerp(this.target, focus ? 1 - (1 - t) ** 6 : t ** 6);
+        this.controls.target
+          .copy(v.begin)
+          .lerp(this.target, v.end.length() < v.offset.length() ? 1 - (1 - t) ** 6 : t ** 6);
         const d = v.end.length() * Math.pow(v.offset.length() / v.end.length(), 1 - t);
         const ray = v.offset.clone().normalize().lerp(v.end.clone().normalize(), t).normalize();
         camera.position.copy(this.controls.target).addScaledVector(ray, d);
         if (t === 1) this.view = undefined;
-      } else if (focus) {
+      } else if (focus || scope) {
         camera.position.sub(this.controls.target).add(this.target);
         this.controls.target.copy(this.target);
       }
@@ -304,19 +433,50 @@ export class ExoScene {
     const focal = 0.5 * h * camera.projectionMatrix.elements[5];
     this.spots = [];
     const labels: { x: number; y: number; size: number }[] = [];
+    const maxRadius = hierarchy ? Math.max(...hierarchy.data.stars.map((s) => s.radius ?? s.mass)) : 1;
     for (const b of this.bodies) {
       b.label.hidden = true;
       const active = b === focus;
-      const star = b.focus === 'star';
+      const star = typeof b.focus === 'string';
       const node = b.art.group;
       node.visible = isolated ? active : star || !!b.orbit;
+      if (!focus && scope && b.group) {
+        if (scope.kind === 'planets') node.visible = node.visible && scope.group === b.group;
+        else
+          node.visible =
+            star && !!scope.group.children?.some((g) => g === b.group || g.children?.includes(b.group!));
+      }
       if (!node.visible) continue;
       const p = b.position.clone().project(camera);
       const z = -b.position.clone().applyMatrix4(camera.matrixWorldInverse).z;
-      const minPixels = star ? Math.min(20, w * 0.032) : Math.min(8, w * 0.014);
+      let minPixels = star ? Math.min(20, w * 0.032) : Math.min(8, w * 0.014);
+      if (!focus && !scope && b.orbit && b.group?.star && !opt.trueSize) {
+        // The local planetary orbits of a wide pair can be subpixel at
+        // system scale. Leave them to the local view until zoom resolves them.
+        const spacing = (b.orbit.axis * focal) / Math.max(z, 1e-12);
+        if (spacing < 2) {
+          node.visible = false;
+          continue;
+        }
+        minPixels = Math.min(minPixels, Math.max(2, spacing * 0.25));
+      }
+      if (star && hierarchy && b.group?.star) {
+        const s = b.group.star;
+        minPixels = Math.min(17, w * 0.03) * Math.max(0.4, ((s.radius ?? s.mass) / maxRadius) ** 0.4);
+        const parent = hierarchy.tracks.find((t) => t.child === b.group)!;
+        const spacing = (parent.path.axis * focal) / Math.max(z, 1e-12);
+        const unresolved = spacing < 6 && parent.group !== hierarchy.root;
+        if (!scope && !focus && !opt.trueSize && unresolved && parent.scale > 0) {
+          node.visible = false;
+          continue;
+        }
+        if (!scope && !focus && !unresolved) minPixels = Math.min(minPixels, Math.max(3, spacing * 0.32));
+        const caption = componentLabel(hierarchy.data, !scope && unresolved ? parent.group.name : s.name);
+        if (b.label.textContent !== caption) b.label.textContent = caption;
+      }
       const enlarged = !focus && !opt.trueSize;
       const radius = Math.max(
-        b.radius ?? (active ? this.frameRadius * 0.013 : 0),
+        b.radius ?? (active ? this.physicalRadius(b) : 0),
         enlarged ? (minPixels * Math.min(z, arrival)) / focal : 0,
         // Keep the destination visible as an unresolved point during flight.
         this.approach && star && !opt.trueSize ? (z * (1.5 + 3 * (1 - remaining))) / focal : 0,
@@ -324,15 +484,28 @@ export class ExoScene {
       node.visible = radius > 0;
       node.scale.setScalar(radius);
       if (node.visible) {
-        this.direction.copy(this.host).sub(b.position);
+        this.direction.copy(b.group?.anchor ?? this.host).sub(b.position);
         if (this.direction.lengthSq() < 1e-28) this.direction.set(-0.6, 0.3, 0.75);
-        b.art.update(opt.reduce ? 0 : now * 0.001, this.direction.normalize());
+        b.art.update(
+          opt.reduce ? 0 : now * 0.001,
+          this.direction.normalize(),
+          hierarchy && !isolated ? this.lights : undefined,
+        );
       }
       if (z <= 0 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1) continue;
       const x = ((p.x + 1) * w) / 2,
         cy = ((1 - p.y) * h) / 2,
         r = Math.max(1, (radius * focal) / z);
       this.spots.push({ x, y: cy, r, body: b });
+    }
+    const marker = this.centerMark;
+    marker.hidden = !center || !!focus || this.approach || !opt.centers;
+    if (center && !marker.hidden) {
+      const p = center.clone().project(camera);
+      const x = ((p.x + 1) * w) / 2,
+        y = ((1 - p.y) * h) / 2;
+      marker.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)';
+      labels.push({ x, y, size: 8 });
     }
     if (opt.labels && !focus && !this.approach)
       for (const { body: b, x, y: cy, r } of this.spots) {
@@ -375,6 +548,11 @@ export class ExoScene {
     this.canvas.style.touchAction = 'none';
     this.labels.remove();
     this.sky.dispose();
+    for (const track of this.tracks)
+      if (track.kind === 'pair') {
+        track.line.geometry.dispose();
+        track.line.material.dispose();
+      }
     for (const b of this.bodies) {
       b.art.dispose();
       if (b.path) {

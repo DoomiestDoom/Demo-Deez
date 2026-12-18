@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Box, Search, Telescope, X } from 'lucide-react';
 import { hostForStar } from './engine/exoplanets';
+import { multipleFor } from './engine/multipleSystems';
 import { STARS, searchStars, type Star } from './engine/stars';
 
 const examples = [
@@ -17,6 +18,17 @@ const highlights = examples.map((name) => STARS.find((s) => s.name === name)!).f
 const distance = (s: Star) =>
   s.distanceLy === null ? 'Unknown' : Number(s.distanceLy.toPrecision(3)).toLocaleString('en-US') + ' ly';
 const count = STARS.length.toLocaleString('en-US');
+function systemLabel(star: Star) {
+  const host = hostForStar(star);
+  const multiple = multipleFor(host?.name ?? star.name);
+  const planets = host?.planets.length ?? 0;
+  return [
+    multiple && multiple.stars.length + ' stars',
+    planets ? planets + (planets === 1 ? ' planet' : ' planets') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 
 export function StarFinder({
   select,
@@ -75,15 +87,7 @@ export function StarFinder({
             <button key={s.id} onClick={() => select(s)}>
               <span>
                 <b>{s.name}</b>
-                <small>
-                  {s.constellation}
-                  {hostForStar(s)
-                    ? ' · ' +
-                      hostForStar(s)!.planets.length +
-                      ' ' +
-                      (hostForStar(s)!.planets.length === 1 ? 'planet' : 'planets')
-                    : ''}
-                </small>
+                <small>{[s.constellation, systemLabel(s)].filter(Boolean).join(' · ')}</small>
               </span>
               <span>{distance(s)}</span>
               <ArrowRight />
@@ -110,7 +114,7 @@ export function StarInfo({
   switchView: () => void;
   close: () => void;
 }) {
-  const planets = hostForStar(s)?.planets.length ?? 0;
+  const summary = systemLabel(s);
   const id = s.hip ? 'HIP ' + s.hip : s.aliases.find((a) => a.startsWith('Gl ') || a.startsWith('2MASS '));
   return (
     <aside className="star-info surface" aria-label="Selected star">
@@ -137,7 +141,7 @@ export function StarInfo({
       </dl>
       <div className="star-trips">
         <button className="star-travel" onClick={travel} aria-label={'Travel to ' + s.name}>
-          Travel{planets ? ' · ' + planets + ' ' + (planets === 1 ? 'planet' : 'planets') : ''}
+          Travel{summary ? ' · ' + summary.split(' · ')[0] : ''}
         </button>
         {(!sky || s.distanceLy !== null) && (
           <button className="star-switch" onClick={switchView}>

@@ -31,11 +31,23 @@ import { STARS, searchStars } from './engine/stars';
 import {
   SYSTEM_EPOCH_JD,
   destination,
+  multipleDestination,
   fromStar,
   coordinates,
   type Destination,
 } from './engine/stellarTravel';
-import { assembleSystem, orbitPosition, phaseUncertainty, type ExoSystem } from './engine/exoDynamics';
+import { earthPerSun, orbitPosition, phaseUncertainty } from './engine/exoDynamics';
+import {
+  assembleVisit,
+  componentLabel,
+  planetHosts,
+  multipleFor,
+  searchMultiples,
+  startingScope,
+  type Hierarchy,
+  type VisitSystem,
+  type Scope,
+} from './engine/multipleSystems';
 import type { ExoScene, FocusBody } from './engine/exoScene';
 import type { OrbitalEngine } from './engine/orbitalEngine';
 import {
@@ -57,11 +69,11 @@ const lengthLy = (d: Destination) => d.star?.distanceLy ?? d.host.distanceLy;
 const distance = (d: Destination) => (lengthLy(d) ? n(lengthLy(d)!, 3) + ' ly' : 'Distance unknown');
 const presets = [
   'TRAPPIST-1',
+  'Kepler-16',
   'Proxima Cen',
   'Kepler-90',
   '55 Cnc',
   'HR 8799',
-  'Kepler-16',
   'HD 209458',
   'Kepler-186',
   'Gliese 581',
@@ -69,7 +81,7 @@ const presets = [
 ];
 const short = (p: Planet, h: Host) =>
   p.name.startsWith(h.name + ' ') ? p.name.slice(h.name.length + 1) : p.name;
-const groups = ['Highlights', 'Nearest', 'Most planets', 'All stars'] as const;
+const groups = ['Highlights', 'Multiple stars', 'Nearest', 'Most planets', 'All stars'] as const;
 type Filter = (typeof groups)[number];
 const real = 1 / 86400;
 const rates: [number, string][] = [
@@ -83,9 +95,10 @@ const rates: [number, string][] = [
   [3652.5, '10 yr/s'],
   [36525, '100 yr/s'],
 ];
-function initialSpeed(system: ExoSystem) {
-  // Aim for about 20 seconds per revolution of the fastest planet.
-  const target = Math.min(...system.orbits.map((o) => o.period)) / 20;
+function initialSpeed(system: VisitSystem, scope?: Scope) {
+  const period =
+    scope?.period ?? system.hierarchy?.root.path?.period ?? Math.min(...system.orbits.map((o) => o.period));
+  const target = period / 25;
   return rates
     .slice(1)
     .reduce(
@@ -123,12 +136,31 @@ export function SystemFinder({
     [limit, setLimit] = useState(32);
   const items = useMemo(() => {
     const q = query.trim();
+    if (mode === 'Multiple stars')
+      return searchMultiples(q).map((m) => {
+        const host = q && planetHosts(m).find((h) => planetForQuery(h, q));
+        return host ? destination(host) : multipleDestination(m);
+      });
     if (mode === 'All stars') return (q ? searchStars(q) : STARS).map(fromStar);
     if (!q && mode === 'Highlights') {
       const results = presets.map((s) => searchHosts(s)[0]).filter(Boolean);
-      return [...new Set(results)].map(destination);
+      const featured = [...new Set(results)].map(destination);
+      featured.splice(2, 0, ...searchMultiples('Alpha Centauri').slice(0, 1).map(multipleDestination));
+      return featured;
     }
     const found = (q ? searchHosts(q) : HOSTS).map(destination);
+    if (q && mode === 'Highlights') {
+      const extra = searchMultiples(q)
+        .map(multipleDestination)
+        .filter((d) => !found.some((x) => x.host.name === d.host.name));
+      if (
+        found.length &&
+        (planetForQuery(found[0].host, q) ||
+          [found[0].host.name, ...found[0].host.aliases].some((s) => s.toLowerCase() === q.toLowerCase()))
+      )
+        return [...found, ...extra];
+      return [...extra, ...found];
+    }
     if (mode === 'Nearest')
       return found.filter((d) => lengthLy(d)! > 0).sort((a, b) => lengthLy(a)! - lengthLy(b)!);
     if (mode === 'Most planets') return found.sort((a, b) => b.host.planets.length - a.host.planets.length);
@@ -192,22 +224,37 @@ export function SystemFinder({
           {items.slice(0, limit).map((d) => {
             const h = d.host;
             const match = query.trim() && planetForQuery(h, query);
+            const m = multipleFor(h.name);
+            const planets = m ? planetHosts(m).flatMap((host) => host.planets) : h.planets;
+            const title = match
+              ? match.name
+              : m && mode !== 'All stars' && m.anchor === h.name
+                ? m.name
+                : h.name;
             return (
               <button
                 className="exo-result"
-                aria-label={'Travel to ' + (match ? match.name : h.name)}
+                aria-label={'Travel to ' + title}
                 key={d.star?.id + '-' + h.name}
                 onClick={() => choose(d)}
               >
                 <span>
-                  <b>{match ? match.name : h.name}</b>
+                  <b>{title}</b>
                   <small>
-                    {h.planets.length ? count(h) : 'No linked planets'}
+                    {m
+                      ? m.stars.length +
+                        ' stars' +
+                        (planets.length
+                          ? ' · ' + planets.length + (planets.length === 1 ? ' planet' : ' planets')
+                          : '')
+                      : h.planets.length
+                        ? count(h)
+                        : 'No linked planets'}
                     {h.spectral ? ' · ' + h.spectral : ''}
                   </small>
                 </span>
                 <span className="exo-mini" aria-hidden="true">
-                  {h.planets.map((p) => (
+                  {planets.map((p) => (
                     <i
                       key={p.name}
                       style={{
@@ -238,9 +285,141 @@ export function SystemFinder({
 function value(x: number | null, u: string) {
   return x === null ? 'Unknown' : n(x) + u;
 }
-function Data({ system, focus, days }: { system: ExoSystem; focus: FocusBody; days: number }) {
+const duration = (days: number) => (days > 730 ? n(days / 365.25) + ' yr' : n(days) + ' d');
+function References({ model }: { model: Hierarchy }) {
+  return (
+    <div className="orbit-papers">
+      {model.data.sources.map(({ url, label }) => (
+        <a href={url} key={url + label} target="_blank" rel="noreferrer">
+          {label} <ExternalLink />
+        </a>
+      ))}
+    </div>
+  );
+}
+function MultipleData({
+  model,
+  selected,
+  days,
+}: {
+  model: Hierarchy;
+  selected: string | null;
+  days: number;
+}) {
+  const star = selected ? model.groups.get(selected)?.star : null;
+  const { data, root } = model;
+  return (
+    <>
+      <dl>
+        {star ? (
+          <>
+            <div>
+              <dt>Mass</dt>
+              <dd>{value(star.mass, ' M☉')}</dd>
+            </div>
+            <div>
+              <dt>Radius</dt>
+              <dd>{value(star.radius, ' R☉')}</dd>
+            </div>
+            <div>
+              <dt>Temperature</dt>
+              <dd>{value(star.temperature, ' K')}</dd>
+            </div>
+            {star.spectral && (
+              <div>
+                <dt>Spectrum</dt>
+                <dd>{star.spectral}</dd>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div>
+              <dt>Modeled mass</dt>
+              <dd>{n(root.mass / earthPerSun)} M☉</dd>
+            </div>
+            {data.stars.map((s) => (
+              <div key={s.name}>
+                <dt>{s.name}</dt>
+                <dd>{n(s.mass)} M☉</dd>
+              </div>
+            ))}
+          </>
+        )}
+      </dl>
+      {data.pairs.map((pair) => {
+        const group = model.groups.get(pair.name)!;
+        const position = orbitPosition(group.path!, SYSTEM_EPOCH_JD + days);
+        const { axis, period, ecc, inc } = pair.orbit;
+        return (
+          <div key={pair.name}>
+            <h3>
+              {pair.primary} + {pair.secondary}
+            </h3>
+            <dl>
+              <div>
+                <dt>Period</dt>
+                <dd>{duration(period)}</dd>
+              </div>
+              <div>
+                <dt>Relative semimajor axis</dt>
+                <dd>{n(axis)} AU</dd>
+              </div>
+              <div>
+                <dt>Current separation</dt>
+                <dd>{n(position.length())} AU</dd>
+              </div>
+              <div>
+                <dt>Eccentricity</dt>
+                <dd>{n(ecc)}</dd>
+              </div>
+              <div>
+                <dt>Inclination</dt>
+                <dd>{n(inc)}°</dd>
+              </div>
+              {group.children!.map((g) => (
+                <div key={g.name}>
+                  <dt>{g.name} to pair center</dt>
+                  <dd>
+                    {n(
+                      position.length() * (1 - g.mass / (group.children![0].mass + group.children![1].mass)),
+                    )}{' '}
+                    AU
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {pair.orbit.illustrative && <p className="exo-warning">Illustrative stellar phase</p>}
+          </div>
+        );
+      })}
+      {Array.from(model.parent, ([p, g]) => (
+        <p key={p.name}>
+          {p.name} orbits {g.name}.{' '}
+          {p.massType === 'Msini'
+            ? 'Minimum mass excluded from the center of mass.'
+            : !p.mass
+              ? 'Mass unknown and excluded from the center of mass.'
+              : ''}
+        </p>
+      ))}
+      <p>
+        The marker tracks the center of mass of the selected system. In a pair, the more massive side travels
+        the smaller orbit. Stellar masses and radii use solar units.
+      </p>
+      {data.notes.map((note) => (
+        <p key={note}>{note}</p>
+      ))}
+      <References model={model} />
+    </>
+  );
+}
+function Data({ system, focus, days }: { system: VisitSystem; focus: FocusBody; days: number }) {
   const h = system.host;
-  const p = focus && focus !== 'star' ? focus : null;
+  const p = typeof focus === 'string' ? null : focus;
+  const model = system.hierarchy;
+  if (model && !p)
+    return <MultipleData model={model} selected={typeof focus === 'string' ? focus : null} days={days} />;
   const o = system.orbits.find((o) => o.planet === p);
   const epoch = SYSTEM_EPOCH_JD + days;
   const uncertainty = o ? phaseUncertainty(o, epoch) : null;
@@ -256,6 +435,7 @@ function Data({ system, focus, days }: { system: ExoSystem; focus: FocusBody; da
       <dl>
         {p ? (
           <>
+            {model && row('Orbits', model.parent.get(p)!.name)}
             {row('Radius', value(p.radius, ' R⊕'))}
             {row(massLabel, value(p.mass, ' M⊕'))}
             {row('Equilibrium temp.', value(p.temperature, ' K'))}
@@ -264,17 +444,19 @@ function Data({ system, focus, days }: { system: ExoSystem; focus: FocusBody; da
               o ? 'Semimajor axis' + (o.axisDerived ? ' ≈' : '') : 'Reported separation',
               value(o?.axis ?? p.axis, ' AU'),
             )}
-            {row('Eccentricity', value(p.ecc, ''))}
-            {row('Inclination', value(p.inc, '°'))}
+            {row('Eccentricity', value(model?.data.planets?.[p.name]?.ecc ?? p.ecc, ''))}
+            {row('Inclination', value(model?.data.planets?.[p.name]?.inc ?? p.inc, '°'))}
             {o && row('Current separation', value(orbitPosition(o, epoch).length(), ' AU'))}
             {o &&
               row(
                 'Phase',
-                o.phase === 'transit'
-                  ? 'Transit or conjunction'
-                  : o.phase === 'periapsis'
-                    ? 'Periapsis epoch'
-                    : 'Illustrative',
+                o.phase === 'elements'
+                  ? 'Orbital elements'
+                  : o.phase === 'transit'
+                    ? 'Transit or conjunction'
+                    : o.phase === 'periapsis'
+                      ? 'Periapsis epoch'
+                      : 'Illustrative',
               )}
             {uncertainty !== null && row('Phase error ≈', n(uncertainty * 100, 2) + '% of cycle')}
           </>
@@ -302,6 +484,7 @@ function Data({ system, focus, days }: { system: ExoSystem; focus: FocusBody; da
           Isolated illustration. {system.omitted.find((a) => a.planet === p)?.reason}
         </p>
       )}
+      {model && <References model={model} />}
       {p && o?.notes.map((note) => <p key={note}>{note}</p>)}
       {(p ? p.reference : h.reference) && <p>{p ? p.reference : h.reference}</p>}
       {[...new Set(Object.values((p ?? h).sources ?? {}))].map((source) => (
@@ -353,9 +536,16 @@ type Props = {
 type Panel = 'search' | 'date' | 'info' | null;
 export function ExoExplorer({ first, engine, days: initialDays, back, close, idle, keepVisible }: Props) {
   const [[to, from], route] = useState<[Destination, Destination?]>([first]);
-  const h = to.host;
-  const system = useMemo(() => assembleSystem(h), [h]);
-  const noTracks = system.orbits.length === 0;
+  const system = useMemo(() => assembleVisit(to.host), [to]);
+  const { host: h, hierarchy: model } = system;
+  const [region, setRegion] = useState(() => startingScope(system)?.label);
+  const [centers, mark] = useState(true);
+  const scope = model?.scopes.find((s) => s.label === region);
+  const period = scope?.period ?? model?.root.path?.period ?? 0;
+  const [preview, trace] = useState<number | null>(null);
+  const previewing = preview !== null;
+  const offset = period * (preview ?? 0);
+  const noTracks = !model && system.orbits.length === 0;
   const [focus, select] = useState<FocusBody>(first.planet ?? (noTracks ? 'star' : null));
   const [days, setDays] = useState(initialDays);
   const [playing, play] = useState(false);
@@ -363,37 +553,72 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
   const [labels, label] = useState(true),
     [trueSize, scale] = useState(false),
     [lines, paths] = useState(true);
-  const [rate, speed] = useState(() => initialSpeed(system));
+  const [rate, speed] = useState(() => initialSpeed(system, scope));
   const [full, setFull] = useState(!!document.fullscreenElement);
   const reduce = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
   const [remaining, progress] = useState(reduce ? 0 : 1);
   const visit = useRef<ExoScene | null>(null);
+  // A complete orbit can exceed the calendar by millennia. Preview the
+  // fitted ellipse on a temporary clock without overwriting the visit date.
+  useEffect(() => {
+    if (!playing || !previewing) return;
+    let last = performance.now();
+    let id = 0;
+    const step = (now: number) => {
+      const delta = Math.max(0, now - last);
+      last = now;
+      trace((p) => (p === null ? null : Math.min(1, p + delta / 24000)));
+      id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, [playing, previewing]);
+  useEffect(() => {
+    if (preview === 1) play(false);
+  }, [preview]);
+  const leavePreview = () => {
+    if (previewing) {
+      play(false);
+      trace(null);
+    }
+  };
   const menu = (p: Panel) => {
     setPanel(p);
     keepVisible(!!p);
   };
   const choose = (f: FocusBody) => {
+    leavePreview();
     select(f);
     menu(null);
     visit.current?.skip();
   };
+  const frame = (s?: Scope) => {
+    if (!focus && scope === s) visit.current?.reset();
+    choose(null);
+    setRegion(s?.label);
+    if (model) speed(initialSpeed(system, s));
+  };
   const travel = (d: Destination) => {
+    leavePreview();
     if (to.host === d.host) {
-      choose(d.planet ?? (noTracks ? 'star' : null));
+      if (d.planet || noTracks) choose(d.planet ?? 'star');
+      else frame(startingScope(system));
       return;
     }
     route([d, to]);
-    const next = assembleSystem(d.host);
-    select(d.planet ?? (next.orbits.length ? null : 'star'));
-    speed(initialSpeed(next));
+    const next = assembleVisit(d.host);
+    setRegion(startingScope(next)?.label);
+    select(d.planet ?? (next.hierarchy || next.orbits.length ? null : 'star'));
+    speed(initialSpeed(next, startingScope(next)));
     play(false);
     progress(reduce ? 0 : 1);
     menu(null);
   };
-  const target = focus === 'star' || !focus ? null : focus;
+  const target = typeof focus === 'string' ? null : focus;
   const orbit = system.orbits.find((o) => o.planet === target);
-  const selectedName = target?.name ?? h.name;
-  const live = !noTracks && playing;
+  const title = model?.data.name ?? h.name;
+  const selectedName = target?.name ?? (typeof focus === 'string' && model ? focus : title);
+  const live = !noTracks && playing && !previewing;
   const distanceLy = useMemo(() => {
     const end = coordinates(to),
       start = from ? coordinates(from) : null;
@@ -406,6 +631,9 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
       system,
       days,
       focus,
+      scope,
+      offset,
+      centers,
       labels,
       trueSize,
       lines,
@@ -416,7 +644,7 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
       sync: (time, left) => {
         setDays(time);
         progress(left);
-        if (time >= MAX_DAY) play(false);
+        if (time >= MAX_DAY && !visit.current?.options.offset) play(false);
       },
     });
     visit.current = scene;
@@ -427,13 +655,25 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
   }, [engine, to]);
   useLayoutEffect(() => {
     if (visit.current)
-      Object.assign(visit.current.options, { focus, labels, trueSize, lines, rate, paused: !live, choose });
+      Object.assign(visit.current.options, {
+        focus,
+        scope,
+        offset,
+        centers,
+        labels,
+        trueSize,
+        lines,
+        rate,
+        paused: !live,
+        choose,
+      });
   });
   useEffect(() => {
     const resize = () => setFull(!!document.fullscreenElement);
     const keys = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (panel) menu(null);
+        else if (previewing) leavePreview();
         else if (remaining) visit.current?.skip();
         else if (focus && !noTracks) choose(null);
         else back();
@@ -458,21 +698,29 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
     if (now) speed(real);
     menu(null);
   };
-  const warning = !h.planets.length
-    ? 'No planets linked in this catalog'
-    : !focus && trueSize && (!h.radius || system.orbits.some((o) => !o.planet.radius))
-      ? 'Bodies of unknown size have no disk'
-      : target && !orbit
-        ? 'Orbit unavailable'
-        : target?.controversial
-          ? 'Controversial detection'
-          : orbit && !orbit.phaseKnown
-            ? 'Illustrative orbital phase'
-            : noTracks
-              ? 'No constrained orbits'
-              : !focus && system.orbits.some((o) => !o.phaseKnown)
-                ? 'Some phases illustrative'
-                : '';
+  const warning =
+    !model && h.stars > 1 && !focus
+      ? 'Companion orbits unresolved'
+      : model && !focus && model.data.pairs.some((p) => p.orbit.illustrative)
+        ? 'Illustrative stellar phase'
+        : !h.planets.length && !model
+          ? 'No planets linked in this catalog'
+          : !focus &&
+              trueSize &&
+              ((model ? model.data.stars.some((s) => !s.radius) : !h.radius) ||
+                system.orbits.some((o) => !o.planet.radius))
+            ? 'Bodies of unknown size have no disk'
+            : target && !orbit
+              ? 'Orbit unavailable'
+              : target?.controversial
+                ? 'Controversial detection'
+                : orbit && !orbit.phaseKnown
+                  ? 'Illustrative orbital phase'
+                  : noTracks
+                    ? 'No constrained orbits'
+                    : !focus && system.orbits.some((o) => !o.phaseKnown)
+                      ? 'Some phases illustrative'
+                      : '';
   const reached = days >= MAX_DAY;
   return (
     <div className="hud mw-ui exo-ui" inert={idle}>
@@ -517,7 +765,7 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
       {remaining > 0 ? (
         <div className="exo-journey">
           <small>Simulated flight from {from?.host.name ?? 'the Sun'}</small>
-          <h2>{h.name}</h2>
+          <h2>{title}</h2>
           {distanceLy && <p>{n(distanceLy, 3)} light-years</p>}
           <button onClick={() => visit.current?.skip()}>
             Skip flight <ArrowRight />
@@ -528,9 +776,9 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
           <div className="exo-title">
             <h2>{selectedName}</h2>
             <p>
-              {target ? h.name + ' · ' : ''}
+              {focus ? title + ' · ' : model ? model.data.stars.length + ' stars · ' : ''}
               {distance(to)}
-              {!target && h.planets.length ? ' · ' + count(h) : ''}
+              {!focus && h.planets.length ? ' · ' + count(h) : ''}
             </p>
             <div className="exo-title-buttons">
               <button aria-expanded={panel === 'info'} onClick={() => menu(panel === 'info' ? null : 'info')}>
@@ -542,6 +790,29 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
                 </button>
               )}
             </div>
+            {model && !focus && (
+              <div className="mass-tools">
+                <button aria-pressed={centers} onClick={() => mark(!centers)} aria-label="Barycenter">
+                  <i />
+                  {scope ? (scope.kind === 'pair' ? 'Pair' : 'Local') : 'System'} barycenter
+                </button>
+                <button
+                  className="trace-orbit"
+                  aria-label="Preview one orbit"
+                  aria-pressed={previewing}
+                  onClick={() => {
+                    if (previewing) leavePreview();
+                    else {
+                      trace(0);
+                      play(true);
+                    }
+                  }}
+                >
+                  <Play />
+                  {duration(period)} orbit
+                </button>
+              </div>
+            )}
             {warning && <div className="exo-warning">{warning}</div>}
           </div>
           {focus && panel !== 'info' && (
@@ -567,18 +838,46 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
             </small>
             <div className="exo-strip surface" role="group" aria-label="Objects in system">
               {!noTracks && (
-                <button aria-pressed={!focus} onClick={() => choose(null)}>
+                <button aria-pressed={!focus && !scope} onClick={() => frame()}>
                   <Orbit /> System
                 </button>
               )}
-              <button
-                aria-label={'Focus star ' + h.name}
-                aria-pressed={focus === 'star'}
-                title={h.name}
-                onClick={() => choose('star')}
-              >
-                <Sun /> Star
-              </button>
+              {model ? (
+                <>
+                  {model.scopes.map((s) => (
+                    <button
+                      key={s.label}
+                      onClick={() => frame(s)}
+                      aria-pressed={!focus && s === scope}
+                      className="orbit-scope"
+                    >
+                      <Orbit />
+                      {s.label}
+                    </button>
+                  ))}
+                  {model.data.stars.map((s) => (
+                    <button
+                      key={s.name}
+                      title={s.name}
+                      aria-label={'Focus star ' + s.name}
+                      aria-pressed={focus === s.name}
+                      onClick={() => choose(s.name)}
+                    >
+                      <Sun />
+                      {componentLabel(model.data, s.name)}
+                    </button>
+                  ))}
+                </>
+              ) : (
+                <button
+                  aria-label={'Focus star ' + h.name}
+                  aria-pressed={focus === 'star'}
+                  title={h.name}
+                  onClick={() => choose('star')}
+                >
+                  <Sun /> Star
+                </button>
+              )}
               {h.planets.map((p) => (
                 <button
                   key={p.name}
@@ -588,11 +887,43 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
                   onClick={() => choose(p)}
                 >
                   <i style={{ backgroundColor: tint(p) }} />
-                  {short(p, h)}
+                  {model ? p.name.split(' ').at(-1) : short(p, h)}
                 </button>
               ))}
             </div>
-            {!noTracks && (
+            {previewing && (
+              <div className="orbit-preview surface">
+                <button
+                  className="mw-play"
+                  aria-label={playing ? 'Pause preview' : 'Play preview'}
+                  onClick={() => {
+                    if (preview === 1) trace(0);
+                    play(!playing);
+                  }}
+                >
+                  {playing ? <Pause /> : <Play />}
+                </button>
+                <div>
+                  <span>Orbit preview · +{duration(offset)}</span>
+                  <input
+                    type="range"
+                    aria-label="Orbit preview time"
+                    min={0}
+                    max={1}
+                    step={0.0001}
+                    value={preview}
+                    onChange={(e) => {
+                      trace(+e.target.value);
+                      play(false);
+                    }}
+                  />
+                </div>
+                <button onClick={leavePreview} aria-label="Exit orbit preview">
+                  <X />
+                </button>
+              </div>
+            )}
+            {!noTracks && !previewing && (
               <div className="mw-playback exo-clock surface">
                 <button
                   className="mw-calendar"
@@ -626,7 +957,7 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
                 </label>
               </div>
             )}
-            {rate < 1 && !noTracks && <small>{solarClock(days)} TDB</small>}
+            {rate < 1 && !noTracks && !previewing && <small>{solarClock(days)} TDB</small>}
           </div>
         </>
       )}
@@ -638,7 +969,7 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
               <X />
             </button>
           </div>
-          <Data system={system} focus={focus} days={days} />
+          <Data system={system} focus={focus} days={days + offset} />
           <h3>About this model</h3>
           <p>
             Dates use an independent clock. Positions follow Keplerian orbits without planet–planet
@@ -646,8 +977,10 @@ export function ExoExplorer({ first, engine, days: initialDays, back, close, idl
             over time.
           </p>
           <p>
-            The 3D sky uses catalog stars with known distances. Flight duration is compressed. Only the
-            primary or a single marker for an unresolved host system is shown.
+            The 3D sky uses catalog stars with known distances. Flight duration is compressed.
+            {model
+              ? ' Each stellar pair follows a fitted relative orbit. The calculation includes the reflex motion from planets with usable masses. Precession, eclipses in the lighting model and long-term orbital changes are omitted.'
+              : ' Only the primary or a single marker for an unresolved host system is shown.'}
           </p>
           {system.omitted.map(({ planet, reason }) => (
             <p key={planet.name}>

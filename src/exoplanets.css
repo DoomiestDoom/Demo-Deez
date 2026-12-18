@@ -493,3 +493,135 @@
     min-width: 29px;
   }
 }
+/* One marker for the selected system's center of mass, even as it moves. */
+.mass-center,
+.mass-tools i {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid #85ffdf;
+  border-radius: 50%;
+  box-shadow:
+    0 0 2px 1px #061916,
+    inset 0 0 2px 1px #061916;
+}
+.mass-center {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+}
+.mass-center::before,
+.mass-center::after {
+  position: absolute;
+  content: '';
+  width: 22px;
+  height: 1px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: #98ffda;
+  box-shadow: 0 0 2px #000;
+}
+.mass-center::after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.mass-tools {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-top: 7px;
+}
+.mass-tools i {
+  width: 10px;
+  height: 10px;
+}
+.mass-tools button {
+  padding: 0;
+  min-height: 29px;
+  font-size: 12px;
+}
+.mass-tools button[aria-pressed='true'] {
+  color: #95efda;
+}
+.mass-tools button[aria-pressed='false'] i {
+  border-color: #919db3;
+}
+.mass-tools span {
+  font: 11px var(--mono);
+  color: #b3c7dc;
+}
+.orbit-papers {
+  display: grid;
+  gap: 8px;
+  line-height: 1.5;
+  margin: 14px 0;
+}
+.orbit-papers svg {
+  flex-shrink: 0;
+}
+.exo-filters button {
+  font-size: 11px;
+  padding: 0 7px;
+}
+.exo-ui .exo-strip .orbit-scope {
+  color: #a8eecf;
+}
+@media (max-width: 460px) {
+  .exo-finder .exo-filters {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+  }
+  .exo-finder .exo-filters button {
+    font-size: 11px;
+  }
+  .exo-filters button:nth-child(2) {
+    color: #a2eafa;
+  }
+  .mass-tools button {
+    font-size: 11px;
+    min-height: 27px;
+  }
+  .mass-tools {
+    margin-top: 3px;
+  }
+}
+@media (max-height: 519px) {
+  .mass-tools {
+    display: grid;
+    gap: 2px;
+    justify-items: start;
+    margin-top: 1px;
+  }
+}
+.mass-tools .trace-orbit {
+  font: 11px var(--mono);
+  color: #c1d8f1;
+  background: #101a29cc;
+  padding: 0 8px;
+}
+.mass-tools .trace-orbit svg {
+  width: 13px;
+}
+.orbit-preview {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 10px;
+  font: 11px var(--mono);
+  color: #cdeaff;
+}
+.orbit-preview div {
+  display: grid;
+  gap: 2px;
+  width: min(55vw, 230px);
+}
+.orbit-preview input {
+  width: 100%;
+  accent-color: #9ceacc;
+  margin: 0;
+}
+.exo-ui .orbit-preview button {
+  min-width: 36px;
+  padding: 0 5px;
+}

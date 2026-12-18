@@ -1,10 +1,20 @@
-import { AdditiveBlending, Group, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
+import {
+  AdditiveBlending,
+  Group,
+  Mesh,
+  PlaneGeometry,
+  ShaderMaterial,
+  SphereGeometry,
+  Vector3,
+  Vector4,
+} from 'three';
 import { createNoiseVolume, noiseGLSL } from './celestialTextures.ts';
 import type { Host, Planet } from './exoplanets.ts';
 
+export type StarLight = { position: Vector3; luminosity: number };
 export type ExoArt = {
   group: Group;
-  update: (timeSeconds: number, directionToStar: Vector3) => void;
+  update: (timeSeconds: number, directionToStar: Vector3, lights?: StarLight[]) => void;
   dispose: () => void;
 };
 
@@ -69,9 +79,25 @@ const photosphere = /* glsl */ `
   }
 `;
 
+const illumination = /* glsl */ `
+  uniform vec4 sources[4];
+  uniform int sourceCount;
+  float incidenceAt(vec3 n) {
+    if(sourceCount==1)return dot(n,sources[0].xyz);
+    float light=0.;
+    for(int j=0;j<4;j++){
+      if(j>=sourceCount) break;
+      // Sum illuminated hemispheres separately, so opposite suns don't cancel.
+      light+=sources[j].w*max(-.09,dot(n,sources[j].xyz));
+    }
+    return light;
+  }
+`;
+
 const planetSurface = /* glsl */ `
   ${surface}
-  uniform vec3 uLight, uStorm;
+  ${illumination}
+  uniform vec3 uStorm;
   uniform float uHeat, uHaze;
   uniform bool uGas;
 
@@ -132,7 +158,7 @@ const planetSurface = /* glsl */ `
     #include <logdepthbuf_fragment>
     vec3 p = normalize(vPoint), n = normalize(vNormal), eye = normalize(vEye);
     float mu = clamp(dot(n,eye), 0., 1.);
-    float incidence = dot(n,uLight);
+    float incidence = incidenceAt(n);
     float rim = pow(1.-mu,2.85);
     float small = smoothstep(.018,.16,length(fwidth(p)));
     vec3 color;
@@ -148,7 +174,7 @@ const planetSurface = /* glsl */ `
       vec3 tx = cross(dy,n), ty = cross(n,dx);
       vec3 slope = (dFdx(height)*tx + dFdy(height)*ty) / max(abs(dot(dx,tx)),1e-10);
       vec3 normal = normalize(n - .003 * slope / (1. + .008 * length(slope)));
-      incidence = mix(incidence,dot(normal,uLight),smoothstep(-.02,.2,incidence));
+      incidence = mix(incidence,incidenceAt(normal),smoothstep(-.02,.2,incidence));
       heat *= smoothstep(.03,.84,melt + .26*max(0.,incidence));
     }
     float day = smoothstep(-.09,.18,incidence);
@@ -228,12 +254,12 @@ const corona = /* glsl */ `
 
 const air = /* glsl */ `
   ${halo}
-  uniform vec3 uLight;
+  ${illumination}
   uniform float uHaze;
   void main() {
     #include <logdepthbuf_fragment>
     float d = max(0.,length(vPlane)-1.);
-    float lit = smoothstep(-.32,.85,dot(surfaceNormal(), uLight));
+    float lit = smoothstep(-.32,.85,incidenceAt(surfaceNormal()));
     float haze = .48 * exp(-d*82.) + .18*exp(-d*19.);
     gl_FragColor = vec4(uLimb * uHaze * (.17 + .83*lit) * haze, 1.);
   }
@@ -272,7 +298,8 @@ function body(style: Style): ExoArt {
     uBright: { value: style.bright },
     uDark: { value: style.dark },
     uLimb: { value: style.limb },
-    uLight: { value: new Vector3(1, 0, 0) },
+    sources: { value: Array.from({ length: 4 }, () => new Vector4(1, 0, 0, 1)) },
+    sourceCount: { value: 1 },
     uDetail: { value: style.detail },
     uStorm: {
       value: new Vector3(
@@ -308,9 +335,31 @@ function body(style: Style): ExoArt {
   let disposed = false;
   return {
     group,
-    update(timeSeconds, directionToStar) {
+    update(timeSeconds, directionToStar, lights) {
       uniforms.uTime.value = timeSeconds;
-      if (!style.star) uniforms.uLight.value.copy(directionToStar).normalize();
+      if (style.star) return;
+      const rays = uniforms.sources.value;
+      const count = Math.min(lights?.length ?? 0, rays.length);
+      uniforms.sourceCount.value = count || 1;
+      if (!lights || !count) {
+        const k = 1 / (directionToStar.length() || 1);
+        rays[0].set(directionToStar.x * k, directionToStar.y * k, directionToStar.z * k, 1);
+        return;
+      }
+      let flux = 0;
+      for (let i = 0; i < count; i++) {
+        const { position, luminosity } = lights[i];
+        const d = Math.max(1e-12, position.distanceTo(group.position));
+        const f = luminosity / (d * d);
+        rays[i].set(
+          (position.x - group.position.x) / d,
+          (position.y - group.position.y) / d,
+          (position.z - group.position.z) / d,
+          f,
+        );
+        flux += f;
+      }
+      for (let i = 0; i < count; i++) rays[i].w /= flux || 1;
     },
     dispose() {
       if (disposed) return;

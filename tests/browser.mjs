@@ -119,6 +119,17 @@ test(
     await page.locator('.exo-labels span:not([hidden])').first().waitFor();
     await activate('Visit TRAPPIST-1 e');
     await page.getByRole('heading', { name: 'TRAPPIST-1 e', exact: true }).waitFor();
+    await activate('Find a system');
+    await activate('Multiple stars');
+    await activate('Travel to Kepler-16');
+    await page.locator('.mass-center').waitFor();
+    await button('Visit Kepler-16 b').waitFor();
+    await activate('Binary');
+    await button('Focus star Kepler-16 B').waitFor();
+    await activate('Preview one orbit');
+    await page.getByRole('slider', { name: 'Orbit preview time' }).waitFor();
+    await activate('Exit orbit preview');
+    assert.equal(await button('Simulation date').textContent(), '01 Jan 2026');
     await activate('Back to Solar System');
     assert.equal(await page.locator('.exo-labels').count(), 0);
     assert.equal(await page.locator('.date-button span').textContent(), '01 Jan 2026');

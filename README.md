@@ -177,6 +177,31 @@ interactions limit positional accuracy. Colors and surfaces are artistic
 interpretations. **True sizes** uses measured radii and omits disks for
 objects with unknown radii.
 
+## Follow a shared center of mass
+
+Open **Exoplanets → Multiple stars**. The 34 modeled systems contain 70
+stars and 31 catalog companions. Tap **Play orbits** to advance the date.
+The green crosshair follows the center of mass of the selected system.
+Tap **Barycenter** to hide it, or **System details** for masses, separations,
+assumptions and published sources. The button with the orbital period
+previews one revolution on a temporary clock. Scrub or pause the preview,
+then close it to return to the same date.
+
+- **Kepler-16** shows a planet orbiting both stars. Select **Binary** to
+  zoom in on the stellar pair. **Kepler-47** has three circumbinary planets.
+- **Alpha Centauri** shows the wide orbit of Proxima and the tight pair.
+  Switch to **AB pair** or **Around Proxima** to resolve each subsystem.
+  The half-million-year preview illustrates an uncertain fitted ellipse.
+- **LTT 1445** has two planets around A and a close BC pair. **Struve 2398**
+  has a planet around each star. Select **Around A** or **Around B** to
+  follow that star's local system.
+
+See the [center-of-mass calculation](docs/exoDynamics.md#multiple-stars),
+[circumbinary solutions](docs/circumbinaries.md), [planet-hosting binaries](docs/planetPairs.md)
+and [visual pairs](docs/visualPairs.md). Systems without a supported stellar
+orbit retain a single marker. These are fixed orbital fits, so mutual
+perturbations and future changes to the orbits are outside the model.
+
 ## Try a first orbit
 
 Choose **Orbit Challenge** from the Solar System menu. Tap a short distance

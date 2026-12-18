@@ -11,12 +11,19 @@ import type { PerspectiveCamera } from 'three';
 import { skyDirection } from './skyCoordinates.ts';
 import { STARS, type Star } from './stars.ts';
 import { hostForStar, starForHost, type Host, type Planet } from './exoplanets.ts';
+import { anchorFor, multipleFor } from './multipleSystems.ts';
+import type { Multiple } from './multipleTypes.ts';
 
 export type Destination = { host: Host; star?: Star; planet?: Planet };
 export const SYSTEM_EPOCH_JD = 2461041.5; // 1 Jan 2026, 00:00 TDB
 
 export function destination(host: Host): Destination {
   return { host, star: starForHost(host) };
+}
+
+export function multipleDestination(system: Multiple): Destination {
+  const origin = anchorFor(system);
+  return 'planets' in origin ? destination(origin) : fromStar(origin);
 }
 
 export function fromStar(star: Star): Destination {
@@ -74,13 +81,15 @@ export class TravelSky {
   private offset = new Vector3();
 
   constructor(to: Destination, from?: Destination) {
+    const multiple = multipleFor(to.host.name);
     const target = coordinates(to);
     const source = from ? coordinates(from) : new Vector3();
     this.distance = target && source ? target.distanceTo(source) : null;
     if (target) {
       this.end.copy(target);
       this.start.copy(source ?? target);
-      this.basis.copy(travelFrame(target));
+      const reference = multiple && coordinates(multipleDestination(multiple));
+      this.basis.copy(travelFrame(reference ?? target));
     }
     this.approach = this.start.clone().sub(this.end).applyMatrix4(this.basis).normalize();
     if (!this.approach.lengthSq()) this.approach.set(0, 0, 1);
@@ -89,6 +98,7 @@ export class TravelSky {
     if (target) {
       for (const s of STARS) {
         if (s.id === to.star?.id || !s.distanceLy || s.magnitude === null) continue;
+        if (multiple && multipleFor(hostForStar(s)?.name ?? s.name) === multiple) continue;
         const p = s.direction.clone().multiplyScalar(s.distanceLy);
         if (p.distanceToSquared(target) < 1e-10) continue;
         p.toArray(pos, pos.length);

@@ -13,6 +13,7 @@ const [barycenter, ...moons] = data.series.map((series) => ({
 }));
 export const PLUTO_GM = data.plutoGM;
 export const CHARON_GM = moons[0].gm;
+export const PLUTO_END = data.end;
 
 export function isPlutoDate(day: number) {
   return day >= data.first && day < data.end;
@@ -72,6 +73,7 @@ export function plutoBarycenter(day: number, out = new Vector3()) {
 const pole = new Vector3().fromArray(data.axes[2]);
 // Mean periods in PLU060, ordered by NAIF ID from Charon through Styx.
 const periods = [6.38722211, 24.85472238, 38.20202466, 32.16799272, 20.16188663];
+export const CHARON_PERIOD = periods[0];
 function moonPosition(index: number, day: number) {
   const moon = moons[index];
   if (isPlutoDate(day)) return evaluate(moon, day);

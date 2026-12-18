@@ -7,6 +7,9 @@ import { catalogEntries, centerOffset, groups, orbitAt, satellitePosition } from
 import { MOON_DATA } from '../src/engine/moonData.ts';
 import { KM_PER_UNIT, UNITS_PER_AU } from '../src/engine/solar.ts';
 import { SOLAR_DATA } from '../src/engine/solarData.ts';
+import { LAST_DAY, MAX_DAY } from '../src/engine/calendar.ts';
+import { moonState } from '../src/engine/barycenters.ts';
+import { hasMajorOrbit } from '../src/engine/majorMoons.ts';
 
 function ecliptic([x, y, z]) {
   return new Vector3(x, z, -y).multiplyScalar(UNITS_PER_AU);
@@ -104,11 +107,28 @@ test('all catalog orbits remain finite and inside their radial limits in both ti
       const periapsis = axisKm * (1 - eccentricity);
       const apoapsis = axisKm * (1 + eccentricity);
       assert.ok(periapsis > primary.radiusKm + (radiusKm ?? 0), name);
-      for (const day of [-36525, 0, 0.25 * periodDays, 36525]) {
+      for (const day of [-36525, 0, 0.25 * periodDays, 36525, 365.25e9, LAST_DAY]) {
         const distance = orbitAt(row, day, point).length() * KM_PER_UNIT;
         assert.ok(distance >= periapsis - 0.001 && distance <= apoapsis + 0.001, name);
       }
       assert.ok(orbitAt(row, 0).distanceTo(orbitAt(row, periodDays)) * KM_PER_UNIT < 0.001, name);
+    }
+  }
+});
+
+test('fitted moons continue on the final plane and phase with moving guides', () => {
+  for (const group of [4, 5, 6, 7, 8]) {
+    for (const moon of catalogEntries(group).filter((m) => hasMajorOrbit(m.moonId))) {
+      const { name, periodDays } = moon;
+      const edge = satellitePosition(moon, MAX_DAY);
+      const after = satellitePosition(moon, MAX_DAY + 1e-8);
+      assert.ok(edge.distanceTo(after) * KM_PER_UNIT < 0.04, name);
+      assert.ok(edge.distanceTo(satellitePosition(moon, MAX_DAY + periodDays)) * KM_PER_UNIT < 0.001, name);
+      for (const day of [MAX_DAY + 100, 365.25e9, LAST_DAY]) {
+        const state = moonState(group, moon, day);
+        assert.ok(state.r.length() > SOLAR_DATA[group].radiusKm && state.v.length() > 0, name);
+        assert.ok(state.r.distanceTo(satellitePosition(moon, day).multiplyScalar(KM_PER_UNIT)) < 1e-8, name);
+      }
     }
   }
 });

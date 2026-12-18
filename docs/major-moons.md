@@ -34,4 +34,10 @@ node --test tests/majorMoons.test.mjs
 
 The script checks a SHA-256 digest of the input ranges before writing `src/engine/majorMoonSeries.json`. It evaluates the [Type 2 Chebyshev records](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/spk.html#Type%202), subtracts the planet's position and rotates to the J2000 ecliptic. The sampling interval ranges from 45 minutes to six hours. A smooth taper outside the supported dates allows a sparse Fourier fit. One complex series encodes the in-plane coordinates and another gives the height. The generator stores integer frequency differences and quantized complex coefficients.
 
-`majorMoons.ts` evaluates position in kilometers and analytically differentiates the same series for velocity in kilometers per TDB day. The axes map ecliptic XYZ to the renderer’s (X, Z, −Y). An unknown moon or a date outside the fit returns `null`, allowing the catalog to use its Keplerian orbit.
+`majorMoons.ts` evaluates position in kilometers and analytically differentiates the same series for velocity in kilometers per TDB day. The axes map ecliptic XYZ to the renderer’s (X, Z, −Y). An unknown moon or a date outside the fit returns `null`.
+
+## Approximate motion after 2149
+
+For each fitted moon the [catalog](../src/engine/catalog.ts) constructs an ellipse from its final position and velocity and advances the phase using its catalog mean period. This preserves position and orbital plane at the boundary. The mean period can change the instantaneous speed slightly. The same trajectory drives the moon, the planet’s displacement from its barycenter and the orbit guides. Catalog objects without a fitted ephemeris retain their original elements. These orbits omit later precession, encounters and other perturbations.
+
+The [Pluto system](../src/engine/tnoSystems.ts) continues its heliocentric motion on an ellipse derived from the final DE440 position and a three-point backward velocity estimate at half-day intervals. Each local satellite continues from its final position using the common pole and its PLU060 mean period. Pluto's position balances all five satellite masses. Pluto and Charon continue turning together at the adopted 6.38722211-day orbital period. The fixed geometry and phase evolution are illustrative.

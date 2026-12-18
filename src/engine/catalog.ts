@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
-import { majorMoonPosition } from './majorMoons.ts';
+import { hasMajorOrbit, majorMoonPosition, majorMoonVelocity } from './majorMoons.ts';
+import { MAX_DAY } from './calendar.ts';
 import companions from './tnoSatellites.json' with { type: 'json' };
 import type { CatalogGroup } from '../types.ts';
 import { DISTANT_TNOS, MAIN_BELT, KUIPER_BELT, SATELLITE_HOSTS, type BeltOrbit } from './beltData.ts';
@@ -56,38 +57,39 @@ export const primaryGm = SOLAR_DATA.map(
   (planet, i) => planet.gm - MOON_DATA.filter((m) => m.planet === i).reduce((sum, m) => sum + m.gm, 0),
 );
 
-function fromState(m: MoonData): CatalogEntry {
-  const systemGM = SOLAR_DATA[m.planet].gm;
-  const primaryGM = primaryGm[m.planet];
-  const [x, y, z] = m.position,
-    [vx, vy, vz] = m.velocity;
-  const r = new Vector3(x, z, -y).multiplyScalar(AU_KM);
-  const v = new Vector3(vx, vz, -vy).multiplyScalar(AU_KM / 86400);
+// Relative position in km, velocity in km/s, GM in km³/s².
+export function osculatingElements(r: Vector3, v: Vector3, mu: number) {
   const h = r.clone().cross(v);
-  const evec = v
-    .clone()
-    .cross(h)
-    .divideScalar(primaryGM + m.gm)
-    .sub(r.clone().normalize());
+  const evec = v.clone().cross(h).divideScalar(mu).sub(r.clone().normalize());
   const e = evec.length();
-  const axis = h.lengthSq() / ((primaryGM + m.gm) * (1 - e * e));
+  const axis = h.lengthSq() / (mu * (1 - e * e));
   const p = e < 1e-10 ? r.clone().normalize() : evec.normalize();
   const q = h.normalize().cross(p);
   const beta = Math.sqrt(1 - e * e);
   const E = Math.atan2(r.dot(q) / beta, r.dot(p) + axis * e);
   return {
+    axisKm: axis,
+    eccentricity: e,
+    p: p.multiplyScalar(axis / KM_PER_UNIT),
+    q: q.multiplyScalar((axis * beta) / KM_PER_UNIT),
+    phase: E - e * Math.sin(E),
+  };
+}
+
+function fromState(m: MoonData): CatalogEntry {
+  const [x, y, z] = m.position,
+    [vx, vy, vz] = m.velocity;
+  const r = new Vector3(x, z, -y).multiplyScalar(AU_KM);
+  const v = new Vector3(vx, vz, -vy).multiplyScalar(AU_KM / 86400);
+  return {
     name: m.name,
     moonId: m.id,
     radiusKm: m.radiusKm,
     estimatedRadius: m.estimatedRadius,
-    axisKm: axis,
-    eccentricity: e,
+    ...osculatingElements(r, v, primaryGm[m.planet] + m.gm),
     periodDays: Math.abs(m.periodDays),
     retrograde: m.retrograde,
-    p: p.multiplyScalar(axis / KM_PER_UNIT),
-    q: q.multiplyScalar((axis * beta) / KM_PER_UNIT),
-    phase: E - e * Math.sin(E),
-    massFraction: m.gm / systemGM,
+    massFraction: m.gm / SOLAR_DATA[m.planet].gm,
     source: m.source === 'Estimate' ? 'Estimated orbit' : 'JPL ' + m.source,
   };
 }
@@ -136,25 +138,56 @@ export function catalogTitle(group: CatalogGroup) {
 
 // Evaluate relative to the moving host. The catalog is kinematic: its GM is
 // already accounted for in the system mass, and no extra force is applied.
-export function orbitAt(row: CatalogEntry, days: number, out = new Vector3()) {
+export function orbitAt(row: CatalogEntry, days: number, out = new Vector3(), velocity?: Vector3) {
   const e = row.eccentricity;
-  const m = row.phase + TAU * ((days / row.periodDays) % 1);
+  const m = row.phase + TAU * ((days % row.periodDays) / row.periodDays);
   let E = m + e * Math.sin(m);
   for (let i = 0; i < 10; i++) {
     const delta = (E - e * Math.sin(E) - m) / (1 - e * Math.cos(E));
     E -= delta;
     if (Math.abs(delta) < 1e-11) break;
   }
+  const c = Math.cos(E),
+    s = Math.sin(E);
+  // Derivative in scene units per day, for the local orbit guide.
+  if (velocity)
+    velocity
+      .copy(row.p)
+      .multiplyScalar(-s)
+      .addScaledVector(row.q, c)
+      .multiplyScalar(TAU / (row.periodDays * (1 - e * c)));
   return out
     .copy(row.p)
-    .multiplyScalar(Math.cos(E) - e)
-    .addScaledVector(row.q, Math.sin(E));
+    .multiplyScalar(c - e)
+    .addScaledVector(row.q, s);
+}
+
+// Preserve each fitted moon's final plane, phase and ellipse. Advance at
+// its catalog mean period rather than restarting from the 2026 elements.
+const continued = new Map<number, CatalogEntry>();
+export function futureMoonOrbit(row: CatalogEntry) {
+  const id = row.moonId;
+  if (!id || !hasMajorOrbit(id)) return;
+  let orbit = continued.get(id);
+  if (!orbit) {
+    const moon = MOON_DATA.find((m) => m.id === id)!;
+    const r = majorMoonPosition(id, MAX_DAY)!;
+    const v = majorMoonVelocity(id, MAX_DAY)!.divideScalar(86400);
+    orbit = { ...row, ...osculatingElements(r, v, primaryGm[moon.planet] + moon.gm) };
+    continued.set(id, orbit);
+  }
+  return orbit;
 }
 
 // All scene positions and mass-weighted offsets use the same evaluation.
 // Keep the osculating ellipse available as a fallback and for epoch tests.
 export function satellitePosition(row: CatalogEntry, days: number, out = new Vector3()) {
-  if (row.moonId && majorMoonPosition(row.moonId, days, out)) return out.divideScalar(KM_PER_UNIT);
+  if (row.moonId) {
+    if (days > MAX_DAY) {
+      const orbit = futureMoonOrbit(row);
+      if (orbit) return orbitAt(orbit, days - MAX_DAY, out);
+    } else if (majorMoonPosition(row.moonId, days, out)) return out.divideScalar(KM_PER_UNIT);
+  }
   return orbitAt(row, days, out);
 }
 

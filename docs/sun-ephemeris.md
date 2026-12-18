@@ -6,7 +6,9 @@ Orbita reads the Sun's geometric position and velocity from [JPL DE440s](https:/
 
 The [generator](../scripts/sun-ephemeris.py) retains all 6,850 [Type 2 SPK records](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/spk.html#Type%202). Each contains three degree-10 Chebyshev polynomials covering 16 TDB days. The generator rotates the coefficients from equatorial J2000 into the [J2000 ecliptic](https://ssd.jpl.nasa.gov/horizons/manual.html) using the same fixed obliquity of 84,381.448 arcseconds as the planetary calendar. It stores triples in scene axis order (X, Z, −Y), rounded to integer micrometers. The resulting file is about 0.85 MB gzipped.
 
-At runtime, [sunState](../src/engine/sunEphemeris.ts) evaluates the record containing the requested instant and analytically differentiates it for velocity. It accepts TDB days since January 1, 2026 at 00:00, returns scene units and declines to extrapolate beyond the calendar. The calculation works offline.
+At runtime, [sunState](../src/engine/sunEphemeris.ts) evaluates the record containing the requested instant and analytically differentiates it for velocity. It accepts TDB days since January 1, 2026 at 00:00, returns scene units and declines to extrapolate beyond 2149. The calculation works offline.
+
+The Sun's 10, 30 and 60-year paths sample the [future model](../src/engine/solarFuture.ts) for dates after 2149, including the future portions of tracks drawn before the transition. The surface crossing finder only reports crossings within the DE440s interval.
 
 ## Checks
 

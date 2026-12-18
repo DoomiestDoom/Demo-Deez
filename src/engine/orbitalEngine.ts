@@ -35,7 +35,8 @@ import { BASE_G, DAYS_PER_UNIT, solarRadius } from './solar';
 import { systemFraming, systemViewport } from './tnoView';
 import { SolarCatalog } from './solarCatalog';
 import { alignSolarFrame, massCenter } from './solarCenter';
-import { PlanetCalendar, MIN_DAY, MAX_DAY, REAL_TIME, todayTDB } from './calendar';
+import { PlanetCalendar, PlaybackClock, validDay, LAST_DAY, MAX_DAY, REAL_TIME, todayTDB } from './calendar';
+import { setFuture } from './solarFuture';
 import { solarFrame } from './solarRotation';
 import epochFile from './planetEpochs.bin?url&inline';
 const calendar = new PlanetCalendar(
@@ -43,6 +44,7 @@ const calendar = new PlanetCalendar(
 );
 const MAX_BODIES = 185;
 const MAX_TRAIL_POINTS = 260;
+const trailPeriodsDays = [4333, 88, 225, 365, 687, 4333, 10759, 30689, 60182, 27];
 const GRID_SIZE = 160;
 const GRID_SEGMENTS = 68;
 const PREDICT_STEPS = 170;
@@ -216,6 +218,7 @@ export class OrbitalEngine {
   private fpsFrames = 0;
   private currentFps = 60;
   private simTime = 0;
+  private clock = new PlaybackClock();
   private mergers = 0;
   private lastNote: string | null = null;
   private eventBanner: string | null = null;
@@ -453,7 +456,7 @@ export class OrbitalEngine {
     // 10. Open at the current instant without adding the reference epoch to rewind.
     this.loadPreset('solar', false);
     const now = todayTDB();
-    if (now >= MIN_DAY && now <= MAX_DAY) this.applySolarDay(now, true);
+    if (validDay(now)) this.applySolarDay(now, true);
     if (this.reduceMotion) {
       this.updateSettings({ paused: true });
       this.onSettingsSync?.({ paused: true });
@@ -603,17 +606,18 @@ export class OrbitalEngine {
   }
 
   public goToDay(day: number, live = false) {
-    if (!Number.isFinite(day) || day < MIN_DAY || day > MAX_DAY) return;
+    if (!validDay(day)) return;
     this.checkpoint();
     if (!this.reference) this.loadPreset('solar', false);
     this.applySolarDay(day, live);
   }
 
   private applySolarDay(day: number, live: boolean) {
-    calendar.set(this.bodies, day);
+    if (day > MAX_DAY) setFuture(this.bodies, day);
+    else calendar.set(this.bodies, day);
     this.simTime = day / DAYS_PER_UNIT;
     for (const b of this.bodies) {
-      b.coreMesh.rotation.y = solarFrame(b.solarIndex!).meridian + b.spinSpeed * day;
+      b.coreMesh.rotation.y = solarFrame(b.solarIndex!).meridian + ((b.spinSpeed * day) % (2 * Math.PI));
       b.trailPoints = [b.pos.clone()];
       b.lastTrailPos.copy(b.pos);
     }
@@ -1512,7 +1516,9 @@ export class OrbitalEngine {
     for (const b of this.bodies) {
       b.age += dt;
       b.group.position.copy(b.pos);
-      b.coreMesh.rotation.y += b.spinSpeed * dt * (b.solarIndex === undefined ? 1 : DAYS_PER_UNIT);
+      b.coreMesh.rotation.y =
+        (b.coreMesh.rotation.y + b.spinSpeed * dt * (b.solarIndex === undefined ? 1 : DAYS_PER_UNIT)) %
+        (2 * Math.PI);
 
       // Orient comet tail away from nearest star (or trailing velocity)
       if (b.isComet && b.tailMesh) {
@@ -1525,6 +1531,14 @@ export class OrbitalEngine {
         }
       }
 
+      // Sparse frames at extreme speeds would join unrelated phases with
+      // chords through the Sun. Start a fresh trail when sampling resumes.
+      if (
+        this.reference &&
+        b.solarIndex !== undefined &&
+        dt * DAYS_PER_UNIT > trailPeriodsDays[b.solarIndex] / 12
+      )
+        b.trailPoints.length = 0;
       // Record trail vertex when moved enough
       if (!this.settings.paused && b.pos.distanceToSquared(b.lastTrailPos) > 0.18) {
         b.trailPoints.push(b.pos.clone());
@@ -2023,20 +2037,24 @@ export class OrbitalEngine {
     if (simDt) {
       if (now - this.checkpointTime > 1000 && !this.pointerDown) this.checkpoint();
       const oldDay = this.simTime * DAYS_PER_UNIT;
-      if (this.reference && oldDay + simDt * DAYS_PER_UNIT >= MAX_DAY) {
-        simDt = Math.max(0, (MAX_DAY - oldDay) / DAYS_PER_UNIT);
+      const next = this.clock.advance(this.simTime, simDt);
+      const limit = LAST_DAY / DAYS_PER_UNIT;
+      const newTime = solar ? Math.min(next, limit) : next;
+      if (solar && next >= limit) {
+        simDt = newTime - this.simTime;
         this.settings.paused = true;
         this.onSettingsSync?.({ paused: true });
-        this.pushEvent('Reached the end of 2149');
+        this.pushEvent('Reached the numeric precision limit');
       }
-      const newDay = oldDay + simDt * DAYS_PER_UNIT;
-      if (
+      const newDay = newTime * DAYS_PER_UNIT;
+      if (this.reference && newDay > MAX_DAY) setFuture(this.bodies, newDay);
+      else if (
         this.reference &&
         (calendar.anchor(oldDay) !== calendar.anchor(newDay) || simDt * DAYS_PER_UNIT > 32)
       )
-        calendar.set(this.bodies, Math.min(MAX_DAY, newDay));
+        calendar.set(this.bodies, newDay);
       else this.stepPhysics(simDt);
-      this.simTime += simDt;
+      this.simTime = newTime;
       this.updateMission();
     }
     if (this.reference) alignSolarFrame(this.bodies, this.simTime * DAYS_PER_UNIT);

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { PlanetPaths } from '../src/engine/planetPaths.ts';
-import { MAX_DAY, MIN_DAY, PlanetCalendar } from '../src/engine/calendar.ts';
+import { LAST_DAY, MAX_DAY, MIN_DAY, PlanetCalendar } from '../src/engine/calendar.ts';
+import { futureState } from '../src/engine/solarFuture.ts';
 import { KM_PER_UNIT, solarBodies } from '../src/engine/solar.ts';
 
 const calendar = new PlanetCalendar(readFileSync(new URL('../src/engine/planetEpochs.bin', import.meta.url)));
@@ -62,7 +63,20 @@ test('invalid inputs cannot extrapolate a track and returned positions never ali
   const original = earth.clone();
   earth.set(0, 0, 0);
   assert.deepEqual(paths.positionAt(3, 1.23), original);
-  for (const day of [NaN, Infinity, MIN_DAY - 1, MAX_DAY + 1])
+  for (const day of [NaN, Infinity, MIN_DAY - 1, LAST_DAY + 1])
     assert.throws(() => paths.positionAt(1, day), RangeError);
   for (const index of [-1, 1.5, 10]) assert.throws(() => paths.positionAt(index, 0), RangeError);
+});
+
+test('future samples use the same model as live bodies without querying out-of-range DE440s', () => {
+  const paths = new PlanetPaths(calendar);
+  const out = new Vector3();
+  for (const day of [MAX_DAY + 1, 1e6, 365.25e9, LAST_DAY]) {
+    for (let index = 0; index < 10; index++) {
+      assert.equal(paths.positionAt(index, day, out), out);
+      assert.deepEqual(out, futureState(index, day).pos);
+      assert.ok(Number.isFinite(out.length()));
+      assert.ok(out.distanceTo(paths.positionAt(index, day - 1)) * KM_PER_UNIT > 1);
+    }
+  }
 });

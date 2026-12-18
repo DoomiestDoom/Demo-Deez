@@ -76,19 +76,37 @@ function acceleration({ x, y, z }: Vector3) {
   return new Vector3(x * radial, y * radial, z * vertical).multiplyScalar(-G * KPC_PER_MYR);
 }
 
-// Local Taylor expansion about 2026-01-01 TDB, valid across the calendar.
-// Subtracting absolute kpc positions would lose the small curvature term
-// at short intervals. Differentiate acceleration along the initial velocity.
-const acc = acceleration(position);
-const h = 1e-4; // Myr
-const jerk = acceleration(position.clone().addScaledVector(velocity, h * KPC_PER_MYR))
-  .sub(acceleration(position.clone().addScaledVector(velocity, -h * KPC_PER_MYR)))
-  .multiplyScalar(0.5 / h);
+// Short trails use a local expansion of velocity. Subtracting absolute
+// kpc positions would lose the small curvature term at short intervals.
+// Recenter the expansion for distant dates, once per frame for all tracks.
+function expansion(day: number, pos: Vector3, vel: Vector3) {
+  const h = 1e-4; // Myr
+  const jerk = acceleration(pos.clone().addScaledVector(vel, h * KPC_PER_MYR))
+    .sub(acceleration(pos.clone().addScaledVector(vel, -h * KPC_PER_MYR)))
+    .multiplyScalar(0.5 / h);
+  return { day, vel, acc: acceleration(pos), jerk };
+}
+
+const initial = expansion(0, position, velocity);
+let recent = initial;
+function localMotion(day: number) {
+  if (day <= MYR_DAYS / 1000) return initial;
+  // Keep the local velocity and curvature at one billion years for more
+  // distant illustrations. The static potential has no predictive value
+  // on these time scales. Never integrate unbounded calendar inputs.
+  const epoch = Math.min(day, 1000 * MYR_DAYS);
+  if (epoch !== recent.day) {
+    const { pos, vel } = integrate(epoch / MYR_DAYS);
+    recent = expansion(epoch, pos, vel);
+  }
+  return recent;
+}
 
 export function galacticVelocity(day = 0, out = new Vector3()) {
-  const t = day / MYR_DAYS;
+  const { vel, acc, jerk, day: epoch } = localMotion(day);
+  const t = epoch === 0 ? day / MYR_DAYS : 0;
   out
-    .copy(velocity)
+    .copy(vel)
     .addScaledVector(acc, t)
     .addScaledVector(jerk, (t * t) / 2);
   return galacticToScene(out, out); // km/s in scene axes
@@ -97,9 +115,10 @@ export function galacticVelocity(day = 0, out = new Vector3()) {
 // SSB(t + deltaDays) − SSB(t) in scene length units, for adding directly
 // to a barycentric planet position. The midpoint formula integrates v(t).
 export function translation(deltaDays: number, relativeToDay = 0, out = new Vector3()) {
-  const t = (relativeToDay + deltaDays / 2) / MYR_DAYS;
+  const { vel, acc, jerk, day: epoch } = localMotion(relativeToDay);
+  const t = ((epoch === 0 ? relativeToDay : 0) + deltaDays / 2) / MYR_DAYS;
   out
-    .copy(velocity)
+    .copy(vel)
     .addScaledVector(acc, t)
     .addScaledVector(jerk, (t * t) / 2 + (deltaDays / MYR_DAYS) ** 2 / 24);
   return galacticToScene(out, out).multiplyScalar((deltaDays * 86400) / KM_PER_UNIT);
@@ -140,6 +159,10 @@ function advance({ pos, vel }: State, dt: number): State {
 // depending on the order of requests or accumulating animation frame error.
 export function galacticOrbit(myr: number): State {
   if (!Number.isFinite(myr) || Math.abs(myr) > 300) throw new RangeError('Galactic model spans ±300 Myr');
+  return integrate(myr);
+}
+
+function integrate(myr: number): State {
   const cache = myr < 0 ? backward : forward;
   const dt = myr < 0 ? -step : step;
   const i = Math.floor(myr / dt);

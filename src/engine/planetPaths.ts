@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
-import { MAX_DAY, MIN_DAY, type PlanetCalendar } from './calendar.ts';
+import { LAST_DAY, MAX_DAY, MIN_DAY, type PlanetCalendar } from './calendar.ts';
 import { gravity, integrateSolar } from './physics.ts';
 import { BASE_G, DAYS_PER_UNIT, KM_PER_UNIT, solarBodies } from './solar.ts';
+import { futureState } from './solarFuture.ts';
 import { sunState } from './sunEphemeris.ts';
 
 // Compose one day of Newtonian motion from seven fourth-order steps. The
@@ -19,6 +20,7 @@ export class PlanetPaths {
   private last: number;
   private stride: number;
   private blocks = new Map<number, Float64Array>();
+  private velocity = new Vector3();
 
   constructor(calendar: PlanetCalendar) {
     this.calendar = calendar;
@@ -28,14 +30,10 @@ export class PlanetPaths {
   }
 
   positionAt(index: number, day: number, out = new Vector3()): Vector3 {
-    if (
-      !Number.isInteger(index) ||
-      index < 0 ||
-      index > 9 ||
-      !(day >= MIN_DAY - 1e-9 && day <= MAX_DAY + 1e-9)
-    )
+    if (!Number.isInteger(index) || index < 0 || index > 9 || !(day >= MIN_DAY - 1e-9 && day <= LAST_DAY))
       throw new RangeError('Invalid planetary track index or day');
-    day = Math.max(MIN_DAY, Math.min(MAX_DAY, day));
+    if (day > MAX_DAY) return futureState(index, day, out, this.velocity).pos;
+    day = Math.max(MIN_DAY, day);
     if (index === 0) return sunState(day, out)!.pos;
     if (index >= 5 && index <= 8 && day >= this.first && day <= this.last) return this.giant(index, day, out);
 

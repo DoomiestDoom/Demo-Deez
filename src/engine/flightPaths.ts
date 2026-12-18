@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { MAX_DAY, MIN_DAY } from './calendar.ts';
+import { MIN_DAY } from './calendar.ts';
 import { galacticVelocity, translation } from './galactic.ts';
 import type { PlanetPaths } from './planetPaths.ts';
 import type { Star } from './stars.ts';
@@ -40,11 +40,11 @@ export const trackColors = [
 const periods = [0, 87.969, 224.701, 365.256, 686.98, 4332.59, 10759.22, 30688.5, 60182];
 const extent = [0, 0.47, 0.73, 1.02, 1.67, 5.47, 10.13, 20.1, 30.4];
 
-export function flightSpan(scope: FlightScope) {
+export function flightSpan(scope: FlightScope, day = 0) {
   const planet = typeof scope === 'number';
   const days = planet ? periods[scope] : 365.25 * (scope === 'inner' ? 1 : scope === 'all' ? 2 : 12);
   const radius = UNITS_PER_AU * extent[planet ? scope : scope === 'inner' ? 4 : 8];
-  const length = translation(days).length();
+  const length = translation(-days, day).length();
   return { days, radius, length };
 }
 
@@ -66,16 +66,16 @@ export function sampleTrack(
   out: Float32Array,
   head: Vector3,
 ) {
-  const current = Math.min(MAX_DAY, Math.max(MIN_DAY, day));
+  const current = Math.max(MIN_DAY, day);
   const interval = Math.min(span, current - MIN_DAY);
   const last = out.length / 3 - 1;
   const r = new Vector3(),
     drift = new Vector3();
   for (let i = 0; i < last; i++) {
-    const dt = -interval * (1 - i / last);
+    const time = current - interval * (1 - i / last);
     paths
-      .positionAt(index, current + dt, r)
-      .add(translation(dt, current, drift))
+      .positionAt(index, time, r)
+      .add(translation(time - current, current, drift))
       .toArray(out, 3 * i);
   }
   head.toArray(out, 3 * last);
@@ -83,9 +83,9 @@ export function sampleTrack(
 
 // Look nearly down the flight path to see the orbital motion, or turn
 // broadside to reveal how far the system travels in a single revolution.
-export function flightFraming(scope: FlightScope, angle: FlightOptions['angle'], aspect: number) {
-  const { length, radius } = flightSpan(scope);
-  const direction = galacticVelocity().normalize();
+export function flightFraming(scope: FlightScope, angle: FlightOptions['angle'], aspect: number, day = 0) {
+  const { length, radius } = flightSpan(scope, day);
+  const direction = galacticVelocity(day).normalize();
   const side = new Vector3(0, 1, 0).cross(direction).normalize();
   const tilt =
     angle === 'side'

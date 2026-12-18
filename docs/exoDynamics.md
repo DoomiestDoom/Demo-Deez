@@ -1,6 +1,8 @@
 # Exoplanet motion
 
-The [orbital model](../src/engine/exoDynamics.ts) uses one independent Kepler ellipse per planet. The [catalog notes](exoplanets.md) explain the sources and selection of each orbital solution. The clock represents the approximate phase **as observed from our Solar System**. The source observations already include the travel time of the light. Advancing the clock by the distance to the star would change the question to the system’s simultaneous physical state, which is generally unknown.
+The default [orbital model](../src/engine/exoDynamics.ts) uses one independent Kepler ellipse per planet. The [catalog notes](exoplanets.md) explain the sources and selection of each orbital solution. The clock represents the approximate phase **as observed from our Solar System**. The source observations already include the travel time of the light. Advancing the clock by the distance to the star would change the question to the system’s simultaneous physical state, which is generally unknown.
+
+Turn on [mutual gravity](exoGravity.md) to evolve these initial conditions with interacting stars and planets. The fitted mode and preview below remain available for comparison.
 
 ## Orbital scale
 

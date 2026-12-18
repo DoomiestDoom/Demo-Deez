@@ -44,6 +44,8 @@ notices.push(await readFile('docs/sky.md', 'utf8'));
 notices.push(await readFile('docs/stars.md', 'utf8'));
 notices.push(await readFile('docs/exoplanets.md', 'utf8'));
 notices.push(await readFile('docs/exoDynamics.md', 'utf8'));
+notices.push(await readFile('docs/exoGravity.md', 'utf8'));
+notices.push(await readFile('docs/solarFuture.md', 'utf8'));
 notices.push(await readFile('docs/circumbinaries.md', 'utf8'));
 notices.push(await readFile('docs/visualPairs.md', 'utf8'));
 notices.push(await readFile('docs/planetPairs.md', 'utf8'));

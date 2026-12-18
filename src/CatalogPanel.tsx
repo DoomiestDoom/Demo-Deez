@@ -199,13 +199,15 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
           <p className="note">No radius is listed. A marker shows the estimated position.</p>
         )}
         <p className="note">
-          {entry.name === 'Pluto'
-            ? 'JPL DE440 system position for 1850–2149. The ellipse shows the 2026 orbit. New Horizons mosaic with illustrative color and polar fill.'
-            : entry.moonId && hasMajorOrbit(entry.moonId)
-              ? 'Position from a JPL satellite ephemeris fit for 1850–2149. Elements describe the 2026 orbit.'
-              : entry.source === 'Estimated orbit'
-                ? 'This orbit uses estimated elements. The position is approximate.'
-                : 'Orbit estimated from ' + entry.source + ' using fixed Keplerian elements.'}
+          {days > MAX_DAY && (entry.name === 'Pluto' || (entry.moonId && hasMajorOrbit(entry.moonId)))
+            ? 'Approximate orbit beyond the 1850–2149 fit. Elements describe the 2026 orbit.'
+            : entry.name === 'Pluto'
+              ? 'JPL DE440 system position for 1850–2149. The ellipse shows the 2026 orbit. New Horizons mosaic with illustrative color and polar fill.'
+              : entry.moonId && hasMajorOrbit(entry.moonId)
+                ? 'Position from a JPL satellite ephemeris fit for 1850–2149. Elements describe the 2026 orbit.'
+                : entry.source === 'Estimated orbit'
+                  ? 'This orbit uses estimated elements. The position is approximate.'
+                  : 'Orbit estimated from ' + entry.source + ' using fixed Keplerian elements.'}
           {entry.name !== 'Pluto' && entry.radiusKm && ' Surface detail is illustrative.'}
         </p>
       </>
@@ -299,7 +301,6 @@ function SunPanel({
   const gap = offsetKm - radiusKm;
   const rate = reference ? ONE_YEAR : 5;
   const crossing = reference ? nextCrossing(days) : undefined;
-  const atEnd = reference && days >= MAX_DAY - 1e-9;
   return (
     <div className="sun-panel">
       <button className="catalog-back" onClick={() => select(null)}>
@@ -329,10 +330,8 @@ function SunPanel({
           <dd>{Math.abs(gap) < 0.5 ? 'At the surface' : gap < 0 ? 'Inside the Sun' : 'Outside the Sun'}</dd>
         </div>
       </dl>
-      <button className="primary" disabled={atEnd} onClick={() => playCenter(rate)}>
-        {atEnd ? (
-          'End of calendar'
-        ) : speed === rate ? (
+      <button className="primary" onClick={() => playCenter(rate)}>
+        {speed === rate ? (
           <>
             <Pause /> Pause motion
           </>
@@ -374,9 +373,11 @@ function SunPanel({
         )
       )}
       <p className="note">
-        {reference
-          ? 'JPL DE440s · True scale. The Solar System’s center of mass is fixed in this view. A crossing marks when it passes through the Sun’s surface.'
-          : 'Edited system · The center and speed use the masses and velocities of all simulated bodies. The path traces motion since you opened this view.'}
+        {reference && days > MAX_DAY
+          ? 'Projected path. Surface crossing dates are available through 2149. The center of mass stays fixed in this view.'
+          : reference
+            ? 'JPL DE440s · True scale. The Solar System’s center of mass is fixed in this view. A crossing marks when it passes through the Sun’s surface.'
+            : 'Edited system · The center and speed use the masses and velocities of all simulated bodies. The path traces motion since you opened this view.'}
       </p>
     </div>
   );

@@ -1,6 +1,14 @@
 import { Vector3 } from 'three';
-import { fromElements, orbitAt, satellitePosition, catalogEntries, type CatalogEntry } from './catalog.ts';
-import { AU_KM } from './solarData.ts';
+import {
+  fromElements,
+  orbitAt,
+  osculatingElements,
+  satellitePosition,
+  catalogEntries,
+  type CatalogEntry,
+} from './catalog.ts';
+import { MAX_DAY } from './calendar.ts';
+import { AU_KM, SOLAR_DATA } from './solarData.ts';
 import { KM_PER_UNIT } from './solar.ts';
 import { CHARON_GM, PLUTO_GM, plutoPosition, plutoBarycenter, isPlutoDate } from './pluto.ts';
 import catalog from './tnoSatellites.json' with { type: 'json' };
@@ -106,10 +114,35 @@ export function companionList() {
   return rows;
 }
 
+// Continue Pluto's heliocentric orbit from the final DE440 state. A
+// second-order backward difference at half-day intervals estimates km/s
+// without extrapolating the Fourier series across the calendar boundary.
+let plutoOrbit: CatalogEntry | undefined;
+export function catalogOrbit(entry: CatalogEntry, day: number) {
+  if (entry.name !== 'Pluto' || day <= MAX_DAY) return entry;
+  if (!plutoOrbit) {
+    const r = plutoBarycenter(MAX_DAY);
+    const v = r
+      .clone()
+      .multiplyScalar(3)
+      .addScaledVector(plutoBarycenter(MAX_DAY - 0.5), -4)
+      .add(plutoBarycenter(MAX_DAY - 1))
+      .divideScalar(86400);
+    const mu = SOLAR_DATA[0].gm + PLUTO_GM + CHARON_GM;
+    const elements = osculatingElements(r, v, mu);
+    const periodDays = (2 * Math.PI * Math.sqrt(elements.axisKm ** 3 / mu)) / 86400;
+    plutoOrbit = { ...entry, ...elements, periodDays };
+  }
+  return plutoOrbit;
+}
+
 // In system views the ephemeris origin is the six-body center of mass. In a
 // wide view the marker also follows that center, at the selected calendar date.
 export function catalogPosition(entry: CatalogEntry, day: number, out = new Vector3()) {
-  if (entry.name === 'Pluto' && isPlutoDate(day)) return plutoBarycenter(day, out).divideScalar(KM_PER_UNIT);
+  if (entry.name === 'Pluto') {
+    if (day > MAX_DAY) return orbitAt(catalogOrbit(entry, day), day - MAX_DAY, out);
+    if (isPlutoDate(day)) return plutoBarycenter(day, out).divideScalar(KM_PER_UNIT);
+  }
   return satellitePosition(entry, day, out);
 }
 

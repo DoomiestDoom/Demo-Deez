@@ -1,3 +1,4 @@
+import { futureModel } from './engine/solarFuture';
 import { Telescope } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -43,7 +44,16 @@ import { CatalogPanel } from './CatalogPanel';
 import { MilkyWay, GalaxyIcon } from './MilkyWay';
 import { SolarDate } from './SolarDate';
 import { useIdleControls } from './useIdleControls';
-import { ONE_HOUR, ONE_YEAR, REAL_TIME, solarClock, todayTDB } from './engine/calendar';
+import {
+  ONE_HOUR,
+  ONE_YEAR,
+  REAL_TIME,
+  solarClock,
+  todayTDB,
+  YEAR_RATES,
+  yearRateLabel,
+  MAX_DAY,
+} from './engine/calendar';
 
 interface InstallPrompt extends Event {
   prompt(): Promise<void>;
@@ -54,12 +64,11 @@ const offline = location.protocol === 'file:';
 const fullscreenWindow = window.matchMedia('(display-mode: fullscreen)');
 const regularSpeeds = [0.1, 0.25, 0.5, 1, 2, 3, 5];
 const solarSpeeds = [REAL_TIME, ONE_HOUR, ...regularSpeeds];
-const allSpeeds = [...solarSpeeds, ONE_YEAR, ONE_YEAR * 10];
+const allSpeeds = [...solarSpeeds, ...YEAR_RATES.map((y) => y * ONE_YEAR)];
 function speedLabel(speed: number) {
   if (speed === REAL_TIME) return 'Real time';
   if (speed === ONE_HOUR) return '1 h/s';
-  if (speed === ONE_YEAR) return '1 yr/s';
-  if (speed === ONE_YEAR * 10) return '10 yr/s';
+  if (speed >= ONE_YEAR) return yearRateLabel(speed / ONE_YEAR);
   return speed + '×';
 }
 const predictions = {
@@ -534,10 +543,14 @@ export default function App() {
         </nav>
         <footer>
           <div className="readings">
-            <span title="Bodies integrated under mutual gravity. Catalog orbits are displayed separately.">
-              <Orbit />
-              {stats?.bodies ?? 0} {stats?.bodies === 1 ? 'body' : 'bodies'}
-            </span>
+            {days > MAX_DAY && stats?.solarView?.reference ? (
+              <span className="future-model">{futureModel(days)}</span>
+            ) : (
+              <span title="Bodies integrated under mutual gravity. Catalog orbits are displayed separately.">
+                <Orbit />
+                {stats?.bodies ?? 0} {stats?.bodies === 1 ? 'body' : 'bodies'}
+              </span>
+            )}
             {preset === 'solar' ? (
               <button
                 className="date-button"
@@ -547,7 +560,7 @@ export default function App() {
               >
                 <Clock3 />
                 <span>{solarDate(simTime)}</span>
-                {settings.timeScale < 0.1 && <time>{solarClock(days)}</time>}
+                {settings.timeScale < 0.1 && days < 1e10 && <time>{solarClock(days)}</time>}
                 <ChevronDown />
               </button>
             ) : (

@@ -1,3 +1,4 @@
+import { futureModel } from './engine/solarFuture';
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import {
   Search,
@@ -16,9 +17,17 @@ import {
   X,
 } from 'lucide-react';
 import { DAYS_PER_UNIT, solarDate } from './engine/solar';
-import { MAX_DAY, MIN_DAY, ONE_YEAR, REAL_TIME, solarClock } from './engine/calendar';
+import {
+  MAX_DAY,
+  MIN_DAY,
+  ONE_YEAR,
+  REAL_TIME,
+  solarClock,
+  YEAR_RATES,
+  yearRateLabel,
+} from './engine/calendar';
 import { SOLAR_DATA } from './engine/solarData';
-import { GALACTIC_PERIOD_MYR, GALACTIC_SPEED_KMS } from './engine/galactic';
+import { GALACTIC_PERIOD_MYR, galacticVelocity } from './engine/galactic';
 import { flightDefaults, flightSpan, type FlightOptions } from './engine/flightPaths';
 import { StarFinder, StarInfo } from './StarFinder';
 import { StarNeighborhood } from './StarNeighborhood';
@@ -72,8 +81,7 @@ const speeds: [number, string][] = [
   [REAL_TIME, 'Real time'],
   [1, '4 d/s'],
   [5, '20 d/s'],
-  [ONE_YEAR, '1 yr/s'],
-  [10 * ONE_YEAR, '10 yr/s'],
+  ...YEAR_RATES.map((y): [number, string] => [y * ONE_YEAR, yearRateLabel(y, true)]),
 ];
 
 function Segments<T extends string>({
@@ -118,8 +126,9 @@ function Details({ tab, close }: { tab: FlightOptions['tab']; close: () => void 
             distance traveled. Along motion looks forward in the direction of travel.
           </p>
           <p>
-            Positions use JPL DE440s from 1850 through 2149. Mars and the giant planets leave tracks at their
-            planet–moon system centers. Disks are enlarged unless you select true sizes.
+            The date picker shows how far the JPL data extend. Distant motion is illustrative. Mars and the
+            giant planets leave tracks at their planet–moon system centers. Disks are enlarged unless you
+            select true sizes.
           </p>
         </>
       ) : tab === 'orbit' ? (
@@ -229,7 +238,6 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
     keepVisible(!!p);
   };
   const patch = (changes: Partial<FlightOptions>) => set((o) => ({ ...o, ...changes }));
-  const end = days >= MAX_DAY - 1e-9;
   const animating = !settings.paused && (settings.timeScale !== REAL_TIME || speed === REAL_TIME);
   const selectStar = (star: Star) => {
     menu(null);
@@ -264,7 +272,7 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
     if (tab === 'orbit') {
       if (time >= GALACTIC_PERIOD_MYR) setTime(0);
       setPlaying(!playing);
-    } else if (tab === 'paths' && !end) {
+    } else if (tab === 'paths') {
       change(animating ? { paused: true } : { timeScale: speed, paused: false });
     }
   };
@@ -418,7 +426,7 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
           <>
             <div className="mw-facts">
               <span>
-                <GalaxyIcon /> {Math.round(GALACTIC_SPEED_KMS)} km/s
+                <GalaxyIcon /> {Math.round(galacticVelocity(days).length())} km/s
               </span>
               <span>
                 {length < 366 ? Math.round(length) + ' days' : (length / 365.25).toFixed(1) + ' years'} of
@@ -470,12 +478,13 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
                   select={(angle) => patch({ angle })}
                 />
               </div>
-              {!settings.paused && settings.timeScale === REAL_TIME && (
+              {days > MAX_DAY && <small className="future-model">{futureModel(days)}</small>}
+              {!settings.paused && settings.timeScale === REAL_TIME && days < 1e10 && (
                 <small>Real time · {solarClock(days)} TDB</small>
               )}
               <div className="mw-playback surface">
                 <button
-                  className="mw-calendar"
+                  className={days > 1e10 ? 'mw-calendar deep-time' : 'mw-calendar'}
                   onClick={() => menu(panel === 'date' ? null : 'date')}
                   aria-label="Simulation date"
                 >
@@ -483,9 +492,9 @@ export function MilkyWay({ initial, engine, days, settings, change, close, idle,
                   {solarDate(days / DAYS_PER_UNIT)}
                   <ChevronDown />
                 </button>
-                <button disabled={end} className="mw-play" onClick={toggle}>
+                <button className="mw-play" onClick={toggle}>
                   {animating ? <Pause /> : <Play />}
-                  {end ? 'End of calendar' : animating ? 'Pause' : 'Play motion'}
+                  {animating ? 'Pause' : 'Play motion'}
                 </button>
                 <label className="mw-select">
                   <select

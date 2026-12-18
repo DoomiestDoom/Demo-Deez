@@ -1,4 +1,13 @@
-import { BASE_G, DAYS_PER_SECOND, DAYS_PER_UNIT, KM_PER_UNIT, SPEED_KMS, wholeDay } from './solar.ts';
+import {
+  BASE_G,
+  DAYS_PER_SECOND,
+  DAYS_PER_UNIT,
+  KM_PER_UNIT,
+  SPEED_KMS,
+  wholeDay,
+  calendarParts,
+  GREGORIAN_CYCLE,
+} from './solar.ts';
 import { SOLAR_EPOCH } from './solarData.ts';
 import { gravity, integrateSolar, SOLAR_STEP, type Particle } from './physics.ts';
 
@@ -6,18 +15,55 @@ const DAY_MS = 86_400_000;
 const epoch = Date.parse(SOLAR_EPOCH);
 export const START_DATE = '1850-01-01';
 export const END_DATE = '2149-12-31';
+export const LAST_DAY = Number.MAX_SAFE_INTEGER;
 export const MIN_DAY = dayOf(START_DATE);
 export const MAX_DAY = dayOf(END_DATE) + 1 - 1 / 86400;
 export const REAL_TIME = 1 / (DAYS_PER_SECOND * 86400);
 export const ONE_HOUR = 1 / (DAYS_PER_SECOND * 24);
 export const ONE_YEAR = 365.25 / DAYS_PER_SECOND;
+export const YEAR_RATES = [1, 10, 100, 1000, 10000];
+export const yearRateLabel = (years: number, compact = false) =>
+  (compact && years >= 1000 ? years / 1000 + 'k' : years.toLocaleString('en-US')) + ' yr/s';
 
-export function dayOf(iso: string) {
-  return (Date.parse(iso) - epoch) / DAY_MS;
+// Carry sub-frame increments at epochs where a tick is smaller than one
+// representable interval. A date jump starts a new clock.
+export class PlaybackClock {
+  private error = 0;
+  private last = NaN;
+  advance(value: number, step: number) {
+    const delta = step + (this.last === value ? this.error : 0);
+    this.last = value + delta;
+    this.error = delta - (this.last - value);
+    return this.last;
+  }
 }
 
-export function isoDay(day: number) {
-  return new Date(epoch + wholeDay(day) * DAY_MS).toISOString().slice(0, 10);
+// MAX_DAY only bounds the original DE440s table. The playback clock
+// continues while consecutive integer days are representable.
+export function validDay(day: number) {
+  return day >= MIN_DAY && day <= LAST_DAY;
+}
+
+export function dayOf(iso: string) {
+  const match = /^(\d{4,14})-(\d{2}-\d{2})(T.*)?$/.exec(iso);
+  if (!match) return NaN;
+  const year = Number(match[1]);
+  const cycles = Math.floor((year - 2026) / 400);
+  const local = String(year - 400 * cycles) + '-' + match[2];
+  const midnight = Date.parse(local);
+  if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== local) return NaN;
+  const day =
+    cycles * GREGORIAN_CYCLE + ((match[3] ? Date.parse(local + match[3]) : midnight) - epoch) / DAY_MS;
+  return day <= LAST_DAY ? day : NaN;
+}
+
+export function yearAt(days: number) {
+  return calendarParts(days).year;
+}
+
+export function isoDay(days: number) {
+  const { year, month, day } = calendarParts(days);
+  return year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
 }
 
 // The calendar uses the same TDB time scale as Horizons. For a present-day
@@ -27,7 +73,8 @@ export function todayTDB() {
 }
 
 export function solarClock(day: number) {
-  const t = Math.floor((day + 1e-10 - wholeDay(day)) * 86400);
+  const fraction = day - wholeDay(day);
+  const t = Math.min(86399, Math.floor((Math.max(0, fraction) + 1e-10) * 86400));
   return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
     .map((n) => String(n).padStart(2, '0'))
     .join(':');

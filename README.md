@@ -47,12 +47,13 @@ bring them back without activating a tool, or move the pointer. Menus
 stay visible while you browse, search or edit settings.
 
 - Click the **date** and choose **Go to date** to pause at midnight on
-  any day from 1850 through 2149. **Now** follows the current time at one
+  any day from 1850 onward. Use **Enter year** to jump straight to 1 January,
+  including years beyond the browser calendar. **Now** follows the current time at one
   simulated second per second. The clock uses barycentric dynamical time
   (TDB). Positions are geometric, without light travel time to an observer.
 - Open **Playback speed** to choose real time, one hour per second or
-  accelerated playback. **1×** is four days per second. **1 yr/s** and
-  **10 yr/s** are available in the unedited Solar System. Editing orbits
+  accelerated playback. **1×** is four days per second. Rates up to
+  **10,000 yr/s** are available in the unedited Solar System. Editing orbits
   or gravity switches to sandbox evolution. Choosing a date restores the
   original system, and **Rewind** returns to the edits.
 
@@ -137,7 +138,7 @@ system. The four views share the same orientation in space.
   and apparent visual magnitude. Use **Show in sky** and **Show in 3D**
   to switch views without losing the selection.
 
-The [planet tracks](docs/planet-paths.md) combine JPL DE440s positions
+The [planet tracks](docs/planet-paths.md) combine the selected date’s planetary positions
 with the [modeled Galactic motion](docs/galactic.md) of the entire system,
 about 53 AU per year. Perspective shortens the apparent trails. The Sun
 and planet disks are enlarged by default. The planetary calendar holds
@@ -170,12 +171,29 @@ can plot 6,123 paths. Published timing anchors set the initial orbital
 phase for 5,349. The remaining 774 use illustrative phases. The 365
 planets without usable orbits are available as individual illustrations.
 
-Open **Details** for measurements, references and assumptions. These are
-independent Keplerian orbits with approximate host reflex motion. Unknown
-orientations, unresolved companions, timing variations and gravitational
-interactions limit positional accuracy. Colors and surfaces are artistic
+Open **Details** for measurements, references and assumptions. By default,
+the app draws the published orbital fits with approximate host reflex motion.
+Unknown orientations, unresolved companions and timing variations limit
+positional accuracy. Colors and surfaces are artistic
 interpretations. **True sizes** uses measured radii and omits disks for
 objects with unknown radii.
+
+## Explore mutual gravity
+
+Visit **Kepler-16** or **TRAPPIST-1** and turn on **Mutual gravity**. The
+[simulation](docs/exoGravity.md) starts from the fitted state at the displayed
+date and calculates the forces between the stars and planets. This option
+is available for 4,527 systems. Planets without usable masses, including
+those with only minimum masses, follow the flow of gravity as tracers.
+Unresolved companions exert no separate force.
+
+The paths record recent motion. Select a planet or pair and open **Details**
+to see its separation and **Offset from fit**, the difference in relative
+position from its fixed orbit at the same time. The difference reflects both
+gravitational effects and uncertainty in the initial state. The speed setting
+is a target. The clock slows to resolve close encounters and stops on detected
+contact. A date jump starts a fresh run from the fits. Turning gravity off
+restores the fits at the current date.
 
 ## Follow a shared center of mass
 
@@ -199,8 +217,8 @@ then close it to return to the same date.
 See the [center-of-mass calculation](docs/exoDynamics.md#multiple-stars),
 [circumbinary solutions](docs/circumbinaries.md), [planet-hosting binaries](docs/planetPairs.md)
 and [visual pairs](docs/visualPairs.md). Systems without a supported stellar
-orbit retain a single marker. These are fixed orbital fits, so mutual
-perturbations and future changes to the orbits are outside the model.
+orbit retain a single marker. The one-orbit preview uses fitted motion.
+Turn off mutual gravity to return to this preview.
 
 ## Try a first orbit
 
@@ -273,14 +291,25 @@ and higher-order terms.
 
 ### Dates and satellite orbits
 
-The [calendar](src/engine/calendar.ts) uses states sampled every 64 days
+From 1850 through 2149 the [calendar](src/engine/calendar.ts) uses states sampled every 64 days
 from [JPL DE440s](https://ssd.jpl.nasa.gov/planets/eph_export.html).
 It integrates from the nearest sample and refreshes the unedited system as
 the date advances. At [five test dates](tests/calendar.test.mjs) across
-the supported range, planet and planetary system positions differed from
+those three centuries, planet and planetary system positions differed from
 the original kernel by less than 9 m, and the Moon by less than 398 m.
 These checks measure agreement with the kernel at specific times. Actual
 uncertainties depend on the object and date.
+
+After 2149 the [extended model](docs/solarFuture.md) uses JPL DE440 and DE441
+states with ten-body integration between them, through 6 March 17190 TDB.
+The clock shows **JPL + gravity** during this interval. Positions of most
+other moons and small bodies are approximate beyond 2149.
+
+**Kepler estimate** continues from the last reference state with fixed orbits
+and barycentric motion. It omits subsequent perturbations and stellar evolution.
+The calendar repeats the Gregorian rules every 400 years. Its numerical limit
+is about 24 trillion years, when days stop being individually representable.
+Clock precision and physical meaning fade much earlier.
 
 The **10 bodies** counter tracks objects under mutual gravity. The
 [satellite catalog](https://ssd.jpl.nasa.gov/sats/discovery.html) adds

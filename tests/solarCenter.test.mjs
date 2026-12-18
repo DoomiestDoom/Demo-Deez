@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { alignSolarFrame, massCenter, nextCrossing, solarCenter, sunArc } from '../src/engine/solarCenter.ts';
-import { dayOf, isoDay, MAX_DAY, MIN_DAY, PlanetCalendar } from '../src/engine/calendar.ts';
+import { dayOf, isoDay, LAST_DAY, MAX_DAY, MIN_DAY, PlanetCalendar } from '../src/engine/calendar.ts';
+import { futureState } from '../src/engine/solarFuture.ts';
 import { KM_PER_UNIT, solarBodies, SPEED_KMS } from '../src/engine/solar.ts';
 import { SOLAR_DATA } from '../src/engine/solarData.ts';
 import { sunState } from '../src/engine/sunEphemeris.ts';
@@ -49,21 +50,30 @@ test('edited systems use the mass-weighted position and velocity of every live b
   assert.equal(solarCenter([sun], false).stats.speedMps, 0);
 });
 
-test('Sun tracks use chronological ephemeris points through both calendar limits', () => {
-  for (const day of [MIN_DAY, 0, 351.6, MAX_DAY]) {
+test('Sun tracks use the correct model for each point, including arcs spanning 2150', () => {
+  for (const day of [MIN_DAY, 0, 351.6, MAX_DAY, dayOf('10000-01-01'), 365.25e9, LAST_DAY]) {
     for (const span of [10, 30, 60]) {
       const { past, future } = sunArc(day, span);
       assert.ok(past.at(-1).day <= day && future[0].day >= day);
-      assert.equal(future.at(-1).day - past[0].day, span * 365.25);
+      assert.ok(Math.abs(future.at(-1).day - past[0].day - span * 365.25) <= Number.EPSILON * Math.abs(day));
+      assert.ok(future.length + past.length > 11 * span);
       let previous = -Infinity;
       for (const p of [...past, ...future]) {
-        assert.ok(p.day > previous && p.day >= MIN_DAY && p.day <= MAX_DAY);
-        assert.deepEqual(p.pos, sunState(p.day).pos);
+        assert.ok(p.day > previous && p.day >= MIN_DAY && p.day <= LAST_DAY);
+        assert.deepEqual(p.pos, p.day > MAX_DAY ? futureState(0, p.day).pos : sunState(p.day).pos);
         if (p.year) assert.equal(isoDay(p.day), p.year + '-01-01');
         previous = p.day;
       }
     }
   }
+});
+
+test('future solar systems retain their model frame and never report extrapolated JPL crossings', () => {
+  const bodies = solarBodies();
+  const original = solarBodies();
+  alignSolarFrame(bodies, MAX_DAY + 10);
+  assert.deepEqual(bodies, original);
+  assert.equal(nextCrossing(MAX_DAY + 10), undefined);
 });
 
 test('every surface crossing is a change in three-dimensional distance, including dates near 2026', () => {

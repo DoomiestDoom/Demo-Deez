@@ -15,22 +15,33 @@ export const SPEED_KMS = KM_PER_UNIT / SECONDS_PER_UNIT;
 export const MASS_KG = SOLAR_DATA[0].gm / SUN_MASS / 6.6743e-20;
 export { KM_PER_UNIT };
 
-const epoch = Date.parse(SOLAR_EPOCH + 'T00:00:00Z');
-const dateFormat = new Intl.DateTimeFormat('en-GB', {
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
+export const GREGORIAN_CYCLE = 146097;
+const epoch = Date.parse(SOLAR_EPOCH);
 
-// Absorb rounding of an exact midnight after conversion to scene units and back.
+// The Gregorian pattern repeats every 400 years. Keep Date inside one
+// representative cycle, including when the real year has more than 6 digits.
 export function wholeDay(days: number) {
-  return Math.floor(days + 1e-10);
+  const nearest = Math.round(days);
+  return Math.abs(days - nearest) <= Math.max(1e-10, Math.abs(days) * Number.EPSILON)
+    ? nearest
+    : Math.floor(days);
 }
 
+export function calendarParts(days: number) {
+  const d = wholeDay(days);
+  const cycles = Math.floor(d / GREGORIAN_CYCLE);
+  const date = new Date(epoch + (d - cycles * GREGORIAN_CYCLE) * 86_400_000);
+  return {
+    year: date.getUTCFullYear() + 400 * cycles,
+    month: date.getUTCMonth() + 1,
+    day: date.getUTCDate(),
+  };
+}
+
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export function solarDate(time: number) {
-  const stamp = epoch + wholeDay(time * DAYS_PER_UNIT) * 86_400_000;
-  return stamp <= 8.64e15 ? dateFormat.format(stamp) : 'Outside calendar range';
+  const { day, month, year } = calendarParts(time * DAYS_PER_UNIT);
+  return String(day).padStart(2, '0') + ' ' + months[month - 1] + ' ' + year;
 }
 
 // Rotate the right-handed J2000 ecliptic into Three's Y-up coordinates.

@@ -4,6 +4,10 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import {
   MAX_DAY,
+  LAST_DAY,
+  validDay,
+  yearAt,
+  PlaybackClock,
   MIN_DAY,
   ONE_HOUR,
   ONE_YEAR,
@@ -13,7 +17,14 @@ import {
   isoDay,
   solarClock,
 } from '../src/engine/calendar.ts';
-import { DAYS_PER_SECOND, DAYS_PER_UNIT, KM_PER_UNIT, SPEED_KMS, solarBodies } from '../src/engine/solar.ts';
+import {
+  DAYS_PER_SECOND,
+  DAYS_PER_UNIT,
+  KM_PER_UNIT,
+  SPEED_KMS,
+  solarBodies,
+  solarDate,
+} from '../src/engine/solar.ts';
 
 // Direct evaluations of the original JPL DE440s kernel at midnight TDB,
 // independent of the 64-day anchors bundled in planetEpochs.bin.
@@ -95,10 +106,19 @@ test('date jumps recover direct DE440s states across the supported centuries', (
     calendar.set(bodies, day);
     for (const { name, solarIndex, pos, vel } of bodies) {
       const [x, y, z, vx, vy, vz] = rows[solarIndex];
-      const km = pos.clone().multiplyScalar(KM_PER_UNIT).distanceTo(new Vector3(x, z, -y));
-      const kms = vel.clone().multiplyScalar(SPEED_KMS).distanceTo(new Vector3(vx, vz, -vy));
+      const km = pos
+        .clone()
+        .multiplyScalar(KM_PER_UNIT)
+        .distanceTo(new Vector3(x, z, -y));
+      const kms = vel
+        .clone()
+        .multiplyScalar(SPEED_KMS)
+        .distanceTo(new Vector3(vx, vz, -vy));
       assert.ok(km < (name === 'Moon' ? 0.6 : 0.02), date + ' ' + name + ' position error ' + km + ' km');
-      assert.ok(kms < (name === 'Moon' ? 2e-6 : 3e-8), date + ' ' + name + ' velocity error ' + kms + ' km/s');
+      assert.ok(
+        kms < (name === 'Moon' ? 2e-6 : 3e-8),
+        date + ' ' + name + ' velocity error ' + kms + ' km/s',
+      );
     }
   }
 });
@@ -139,4 +159,38 @@ test('playback rates advance one second, one hour or one Julian year per second'
   assert.equal(DAYS_PER_SECOND * REAL_TIME * 86400, 1);
   assert.equal(DAYS_PER_SECOND * ONE_HOUR * 24, 1);
   assert.equal(DAYS_PER_SECOND * ONE_YEAR, 365.25);
+});
+
+test('dates outlive both the original table and the browser Date range', () => {
+  for (const date of [
+    '2150-01-01',
+    '2400-02-29',
+    '17190-03-06',
+    '1000000-02-29',
+    '1000000000-01-01',
+    '1000000000000-01-01',
+  ]) {
+    const day = dayOf(date);
+    assert.ok(validDay(day));
+    assert.equal(isoDay(day), date);
+    assert.equal(isoDay((day / DAYS_PER_UNIT) * DAYS_PER_UNIT), date);
+    assert.equal(yearAt(day), Number(date.split('-')[0]));
+  }
+  assert.equal(dayOf('1000000-01-01') - dayOf('2000-01-01'), 2495 * 146097);
+  assert.equal(solarDate(dayOf('1000000-01-01') / DAYS_PER_UNIT), '01 Jan 1000000');
+  assert.equal(isoDay(dayOf('999999-12-31T23:59:59Z') + 1 / 86400), '1000000-01-01');
+  assert.equal(dayOf(isoDay(LAST_DAY)), LAST_DAY);
+  assert.equal(isoDay(dayOf('2200-02-28') + 1), '2200-03-01');
+  for (const input of ['2200-02-29', '1000000-02-30', '99999999999999-01-01', '-', 'NaN', 'Infinity', ''])
+    assert.ok(!validDay(dayOf(input)), input);
+  assert.ok(!validDay(LAST_DAY + 1));
+});
+
+test('sub-frame increments survive fast and slow playback at large dates', () => {
+  const clock = new PlaybackClock();
+  const day = dayOf('1000000000-01-01');
+  let t = day;
+  for (let i = 0; i < 3600; i++) t = clock.advance(t, 1 / (60 * 86400));
+  assert.equal(t, day + 1 / 1440);
+  assert.equal(clock.advance(0, 1), 1);
 });

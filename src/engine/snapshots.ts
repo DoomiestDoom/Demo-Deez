@@ -1,5 +1,5 @@
 import type { CatalogFocus, BodyClass, EngineSettings, ScenePresetId } from '../types.ts';
-import { MAX_DAY, MIN_DAY, ONE_YEAR, REAL_TIME } from './calendar.ts';
+import { LAST_DAY, MIN_DAY, ONE_YEAR, REAL_TIME, YEAR_RATES } from './calendar.ts';
 import { DAYS_PER_UNIT } from './solar.ts';
 
 type Point = [number, number, number];
@@ -179,7 +179,7 @@ function parseSettings(value: unknown): EngineSettings {
     tool: choice(s.tool, ['launch', 'orbit', 'focus', 'well', 'belt', 'nova']),
     bodyClass: choice(s.bodyClass, classes),
     gravityG: scalar(s.gravityG, 0, 3),
-    timeScale: scalar(s.timeScale, REAL_TIME, ONE_YEAR * 10),
+    timeScale: scalar(s.timeScale, REAL_TIME, ONE_YEAR * Math.max(...YEAR_RATES)),
     paused: flag(s.paused),
     collisionMode: choice(s.collisionMode, ['merge', 'shatter', 'bounce']),
     showTrails: flag(s.showTrails),
@@ -226,7 +226,7 @@ function parseSnapshot(value: unknown): Snapshot {
       radius: scalar(b.radius, 1e-6, 100),
       pos: vector(b.pos),
       vel: vector(b.vel),
-      age: scalar(b.age, 0),
+      age: scalar(b.age, 0, preset === 'solar' ? LAST_DAY / DAYS_PER_UNIT : 1e10),
       spinSpeed: scalar(b.spinSpeed, -100, 100),
       rotation: scalar(b.rotation),
       isComet: b.isComet === undefined ? undefined : flag(b.isComet),
@@ -249,9 +249,13 @@ function parseSnapshot(value: unknown): Snapshot {
   }
   const settings = parseSettings(s.settings);
   const reference = preset === 'solar' && s.reference !== undefined ? flag(s.reference) : undefined;
-  const simTime = scalar(s.simTime, preset === 'solar' ? MIN_DAY / DAYS_PER_UNIT : 0);
+  const simTime = scalar(
+    s.simTime,
+    preset === 'solar' ? MIN_DAY / DAYS_PER_UNIT : 0,
+    preset === 'solar' ? LAST_DAY / DAYS_PER_UNIT : 1e10,
+  );
   if (reference) {
-    check(simTime <= MAX_DAY / DAYS_PER_UNIT + 1e-10 && settings.gravityG === 1 && bodies.length === 10);
+    check(settings.gravityG === 1 && bodies.length === 10);
     check(bodies.every((b, i) => b.solarIndex === i));
   } else check(settings.timeScale <= 5 && (preset === 'solar' || settings.timeScale >= 0.1));
   let catalog: CatalogFocus | undefined;

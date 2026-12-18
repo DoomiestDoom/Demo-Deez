@@ -125,14 +125,16 @@ export class SunView {
     const occupied = [origin, current].filter((p) => p !== null);
     let used = 0;
     const mark = (year: number, x: number, y: number) => {
+      const widthPx = Math.max(44, String(year).length * 8 + 8);
       if (
         !settings.showLabels ||
+        used === this.marks.length ||
         year % step ||
-        x < 24 ||
-        x > width - 24 ||
+        x < widthPx / 2 ||
+        x > width - widthPx / 2 ||
         y < 28 ||
         y > height - 14 ||
-        occupied.some((p) => Math.abs(x - p.x) < 44 && Math.abs(y - p.y) < 27)
+        occupied.some((p) => Math.abs(x - p.x) < widthPx && Math.abs(y - p.y) < 27)
       )
         return;
       const { node, text } = this.marks[used++];

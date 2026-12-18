@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CHARON_PERIOD, PLUTO_END } from './pluto.ts';
 import { solarBodies } from './solar.ts';
 import { SOLAR_DATA } from './solarData.ts';
 
@@ -74,9 +75,18 @@ export function catalogFrame(name: string | undefined) {
   const record = catalogPoles.find(([key]) => key === name);
   if (!record) return;
   const [, ra, dec, w, rate] = record;
+  const binary = name === 'Pluto' || name === 'Charon';
   return {
     ...poleFrame(ra, dec),
-    longitude: (days: number) => ((w + rate * (9496.5 + days)) % 360) * radians,
+    longitude: (days: number) => {
+      // Follow the PLU060 mean period used by pluto.ts beyond the fit.
+      // The slightly different IAU rate would gradually undo tidal lock.
+      if (binary && days > PLUTO_END) {
+        const spin = 360 * (((days - PLUTO_END) % CHARON_PERIOD) / CHARON_PERIOD);
+        return ((w + rate * (9496.5 + PLUTO_END) + spin) % 360) * radians;
+      }
+      return ((w + rate * (9496.5 + days)) % 360) * radians;
+    },
   };
 }
 

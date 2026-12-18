@@ -1,6 +1,6 @@
 # Planetary samples for the Milky Way view
 
-[PlanetPaths](../src/engine/planetPaths.ts) evaluates points along the planetary tracks for the same 1850–2149 TDB calendar used by the main simulation. It works offline from the existing [DE440s anchors](../scripts/planet-epochs.py) and [Sun series](sun-ephemeris.md). No additional ephemeris download is required.
+[PlanetPaths](../src/engine/planetPaths.ts) evaluates each track sample at its own TDB date. From 1850 through 2149 it uses the [DE440s anchors](../scripts/planet-epochs.py) and [Sun series](sun-ephemeris.md). Later samples use the same [future model](../src/engine/solarFuture.ts) as the live bodies. A trail crossing 2150 can contain samples from both models. All data are available offline.
 
 ## Reference frame
 
@@ -8,7 +8,7 @@ Each point is a geometric position at its own date relative to the Solar System 
 
 The Sun, Mercury, Venus and Earth use body centers. Earth and the Moon have separate states, so Earth's track includes the Moon’s pull. For Mars and the four giant planets, the history follows each planet–moon system’s center of mass, matching the [JPL planetary ephemeris](https://ssd.jpl.nasa.gov/planets/eph_export.html). These positions differ slightly from the displayed planets’ centers.
 
-## Evaluation
+## Evaluation through 2149
 
 - The Sun uses its DE440s position directly.
 - For Jupiter through Neptune, a degree-seven Hermite polynomial uses four adjacent 64-day position and velocity samples. At the edges of the calendar the numerical solver covers dates outside the first or last anchor.

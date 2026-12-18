@@ -1,4 +1,6 @@
-import { MAX_DAY } from './calendar';
+import { LAST_DAY, PlaybackClock } from './calendar';
+import { type ExoGravity, placeGravityCenters } from './exoGravity';
+import { GravityTrails } from './gravityTrails';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { makePlanet, makeStar, type ExoArt, type StarLight } from './exoArt';
@@ -14,6 +16,7 @@ export type VisitOptions = {
   to: Destination;
   from?: Destination;
   system: VisitSystem;
+  gravity?: ExoGravity;
   scope?: Scope;
   offset: number;
   centers: boolean;
@@ -26,7 +29,7 @@ export type VisitOptions = {
   paused: boolean;
   reduce: boolean;
   choose: (focus: FocusBody) => void;
-  sync: (days: number, remaining: number) => void;
+  sync: (days: number, remaining: number, limited: boolean) => void;
 };
 type Body = {
   art: ExoArt;
@@ -70,6 +73,10 @@ export class ExoScene {
   private lights: StarLight[] = [];
   private centerMark = document.createElement('div');
   private lastScope?: Scope;
+  private clock = new PlaybackClock();
+  private history?: GravityTrails;
+  private limitedUntil = 0;
+  private origin = new THREE.Vector3();
   private host = new THREE.Vector3();
   private start = 0;
   private last = 0;
@@ -346,33 +353,61 @@ export class ExoScene {
   render(renderer: THREE.WebGLRenderer, now: number) {
     const opt = this.options;
     if (!this.start) this.start = now;
-    if (this.last && !opt.paused && !this.approach)
-      opt.days = Math.min(MAX_DAY, opt.days + ((now - this.last) / 1000) * opt.rate);
+    const { gravity, scope, system } = opt;
+    if (this.history?.gravity !== gravity || (this.history && this.history.scope !== scope)) {
+      this.history?.dispose();
+      this.limitedUntil = 0;
+      this.history = gravity
+        ? new GravityTrails(
+            gravity,
+            system,
+            scope,
+            new Map(this.bodies.map((b) => [b.focus, b.label.style.color])),
+          )
+        : undefined;
+      if (this.history) for (const { line } of this.history.trails.values()) this.scene.add(line);
+    }
+    if (this.last && !opt.paused && !this.approach) {
+      const delta = (Math.max(0, now - this.last) * opt.rate) / 1000;
+      if (gravity) {
+        const target = Math.min(SYSTEM_EPOCH_JD + LAST_DAY, this.clock.advance(gravity.jd, delta));
+        const actual = gravity.advance(target, 4, this.history?.sample);
+        if (actual < target) this.limitedUntil = now + 750;
+        opt.days = actual - SYSTEM_EPOCH_JD;
+      } else opt.days = Math.min(LAST_DAY, this.clock.advance(opt.days, delta));
+    }
     this.last = now;
     const jd = SYSTEM_EPOCH_JD + opt.days + opt.offset;
-    const { hierarchy } = opt.system;
-    if (hierarchy) hierarchy.update(jd);
-    else hostPosition(opt.system, jd, this.host);
-    const scope = opt.scope;
+    const { hierarchy } = system;
+    if (gravity) {
+      if (hierarchy) placeGravityCenters(system, gravity);
+      else this.host.copy(gravity.byKey.get('star')!.position);
+    } else if (hierarchy) hierarchy.update(jd);
+    else hostPosition(system, jd, this.host);
     const center = scope
       ? scope.kind === 'pair'
         ? scope.group.anchor
         : scope.group.center
-      : hierarchy?.root.center;
+      : (hierarchy?.root.center ?? (gravity ? this.origin : undefined));
     for (const track of this.tracks) {
       track.line.position.copy(track.group.anchor);
       track.line.visible =
-        opt.lines && !opt.focus && (!scope || (track.group === scope.group && track.kind === scope.kind));
+        !gravity &&
+        opt.lines &&
+        !opt.focus &&
+        (!scope || (track.group === scope.group && track.kind === scope.kind));
     }
     const focus = this.bodies.find((b) => b.focus === opt.focus);
     const isolated = !!focus && !focus.orbit && typeof focus.focus !== 'string';
     for (const body of this.bodies) {
       const anchor = body.group?.anchor ?? this.host;
-      if (body.orbit) orbitPosition(body.orbit, jd, body.position).add(anchor);
+      const integrated = gravity?.byKey.get(body.focus);
+      if (integrated) body.position.copy(integrated.position);
+      else if (body.orbit) orbitPosition(body.orbit, jd, body.position).add(anchor);
       else body.position.copy(anchor);
       if (body.path && !hierarchy) {
         body.path.position.copy(this.host);
-        body.path.visible = opt.lines && !focus;
+        body.path.visible = !gravity && opt.lines && !focus;
       }
     }
     const w = this.canvas.clientWidth,
@@ -498,6 +533,14 @@ export class ExoScene {
         r = Math.max(1, (radius * focal) / z);
       this.spots.push({ x, y: cy, r, body: b });
     }
+    if (this.history)
+      for (const body of this.bodies) {
+        const trail = this.history.trails.get(body.focus);
+        if (trail) {
+          trail.line.visible = opt.lines && !focus && body.art.group.visible;
+          if (trail.line.visible) trail.draw(center);
+        }
+      }
     const marker = this.centerMark;
     marker.hidden = !center || !!focus || this.approach || !opt.centers;
     if (center && !marker.hidden) {
@@ -539,7 +582,7 @@ export class ExoScene {
       (remaining === 0 && this.sent < this.start + 2450 && now >= this.start + 2450)
     ) {
       this.sent = now;
-      opt.sync(opt.days, remaining);
+      opt.sync(opt.days, remaining, now < this.limitedUntil);
     }
   }
   dispose() {
@@ -548,6 +591,7 @@ export class ExoScene {
     this.canvas.style.touchAction = 'none';
     this.labels.remove();
     this.sky.dispose();
+    this.history?.dispose();
     for (const track of this.tracks)
       if (track.kind === 'pair') {
         track.line.geometry.dispose();

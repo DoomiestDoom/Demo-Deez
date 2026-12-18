@@ -1502,3 +1502,46 @@ summary {
     display: none;
   }
 }
+
+.date-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  gap: 6px;
+  color: #cad5e4;
+}
+.date-mode button,
+.exo-ui .exo-date .date-mode button {
+  padding: 8px 0 8px 6px;
+  color: var(--amber);
+  font-size: 12px;
+}
+.date-mode + .field {
+  margin-top: 0;
+}
+.date-mode + .field input {
+  min-width: 0;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  color-scheme: dark;
+}
+.readings .future-model,
+.mw-ui small.future-model {
+  color: var(--amber);
+  white-space: nowrap;
+}
+@media (max-width: 565px) {
+  .future-model + .date-button time {
+    display: none;
+  }
+  .readings:has(.future-model) {
+    gap: 8px;
+  }
+}
+@media (max-width: 380px) {
+  .readings .future-model,
+  .future-model + .date-button span {
+    font-size: 10px;
+  }
+}

@@ -18,6 +18,8 @@ import { SOLAR_DATA } from './solarData';
 import type { PlanetCalendar } from './calendar';
 import type { CelestialBody } from './orbitalEngine';
 
+// Sky markers belong to the fixed modern star catalog. The travel view
+// uses the Galactic velocity at the selected simulation date instead.
 const center = galacticToScene(galacticOrbit(0).pos).normalize().negate();
 const directions = {
   center,
@@ -100,6 +102,7 @@ export class FlightView {
   private names: HTMLSpanElement[] = [];
   private trails: Trail[];
   private paths: PlanetPaths;
+  private frameDay = 0;
   private width = 0;
   private height = 0;
   private aim = document.createElement('i');
@@ -154,11 +157,11 @@ export class FlightView {
     this.reset();
   }
 
-  suspend(paused:boolean){
-    const active=this.options.tab==='paths'||this.options.tab==='sky';
-    this.controls.enabled=active&&!paused;
-    this.labels.hidden=!this.controls.enabled;
-    this.down=undefined;
+  suspend(paused: boolean) {
+    const active = this.options.tab === 'paths' || this.options.tab === 'sky';
+    this.controls.enabled = active && !paused;
+    this.labels.hidden = !this.controls.enabled;
+    this.down = undefined;
   }
 
   configure(options: FlightOptions) {
@@ -190,7 +193,7 @@ export class FlightView {
     const target = new THREE.Vector3();
     let minDistance: number | undefined;
     if (tab === 'paths') {
-      const frame = flightFraming(scope, angle, aspect);
+      const frame = flightFraming(scope, angle, aspect, this.frameDay);
       camera.position.copy(frame.position);
       camera.up.copy(frame.up);
       target.copy(frame.target);
@@ -232,8 +235,21 @@ export class FlightView {
   }
 
   update(bodies: CelestialBody[], day: number) {
-    if (this.width !== this.canvas.clientWidth || this.height !== this.canvas.clientHeight) this.reset();
     const { tab, scope, labels, trueSize } = this.options;
+    // Rotate the camera with the changing Galactic velocity. Only a large
+    // jump or a resize should reset the user's viewing angle.
+    const resize = this.width !== this.canvas.clientWidth || this.height !== this.canvas.clientHeight;
+    if (resize || (tab === 'paths' && Math.abs(day - this.frameDay) > 2500 * 365.25)) {
+      const from = galacticVelocity(this.frameDay).normalize();
+      const to = galacticVelocity(day).normalize();
+      this.frameDay = day;
+      if (resize || from.angleTo(to) > 0.01) this.reset();
+      else {
+        const turn = new THREE.Quaternion().setFromUnitVectors(from, to);
+        this.camera.position.applyQuaternion(turn);
+        this.camera.up.applyQuaternion(turn);
+      }
+    }
     this.controls.update();
     const camera = this.camera;
     if (tab === 'sky') {
@@ -288,7 +304,7 @@ export class FlightView {
         break;
       }
     };
-    const span = flightSpan(scope).days;
+    const span = flightSpan(scope, day).days;
     const focal = 0.5 * height * camera.projectionMatrix.elements[5];
     for (const body of bodies) {
       const i = body.solarIndex!;

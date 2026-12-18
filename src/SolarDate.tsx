@@ -1,8 +1,97 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CalendarDays, Radio } from 'lucide-react';
-import { START_DATE, END_DATE, dayOf, isoDay, todayTDB, MAX_DAY, MIN_DAY } from './engine/calendar';
+import {
+  START_DATE,
+  dayOf,
+  isoDay,
+  todayTDB,
+  MAX_DAY,
+  MIN_DAY,
+  LAST_DAY,
+  yearAt,
+  validDay,
+} from './engine/calendar';
+import { solarDate, DAYS_PER_UNIT } from './engine/solar';
+import { FUTURE_ANCHOR_END } from './engine/solarFuture';
 import { Panel } from './controls';
 import type { OrbitalEngine } from './engine/orbitalEngine';
+
+export function DateForm({
+  days,
+  jump,
+  children,
+}: {
+  days: number;
+  jump: (day: number, live?: boolean) => void;
+  children: (day: number) => ReactNode;
+}) {
+  const [value, setValue] = useState(() => isoDay(Math.max(MIN_DAY, days)));
+  const [yearOnly, toggle] = useState(() => yearAt(days) > 9999);
+  const year = value.split('-')[0];
+  const day = dayOf(yearOnly ? year + '-01-01' : value);
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (validDay(day)) jump(day);
+      }}
+    >
+      <div className="date-mode">
+        <label htmlFor="orbit-date">{yearOnly ? 'Year · 1 January TDB' : 'Date at midnight TDB'}</label>
+        <button
+          type="button"
+          onClick={() => {
+            if (yearOnly) setValue(validDay(day) && yearAt(day) <= 9999 ? value : isoDay(todayTDB()));
+            else setValue((year || String(yearAt(days))) + '-01-01');
+            toggle(!yearOnly);
+          }}
+        >
+          {yearOnly ? 'Pick a date' : 'Enter year'}
+        </button>
+      </div>
+      <div className="field">
+        {yearOnly ? (
+          <input
+            key="year"
+            id="orbit-date"
+            name="year"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]{4,14}"
+            maxLength={14}
+            required
+            value={year}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => setValue(e.target.value.replace(/\D/g, '') + '-01-01')}
+          />
+        ) : (
+          <input
+            key="date"
+            id="orbit-date"
+            type="date"
+            name="date"
+            min={START_DATE}
+            required
+            defaultValue={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+        )}
+      </div>
+      {yearOnly && !validDay(day) && (
+        <p className="note">Choose a year from 1850 to {yearAt(LAST_DAY).toLocaleString('en-US')}.</p>
+      )}
+      {children(day)}
+      <div className="row">
+        <button className="primary" type="submit" disabled={!validDay(day)}>
+          <CalendarDays /> Go to date
+        </button>
+        <button type="button" className="secondary" onClick={() => jump(todayTDB(), true)}>
+          <Radio /> Now
+        </button>
+      </div>
+    </form>
+  );
+}
 
 export function SolarDate({
   engine,
@@ -15,51 +104,36 @@ export function SolarDate({
   reference: boolean;
   close: () => void;
 }) {
-  const [value, setValue] = useState(() => isoDay(Math.max(MIN_DAY, Math.min(MAX_DAY, days))));
-  const day = dayOf(value);
   return (
     <Panel close={close} side="calendar" title="Simulation date">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          engine.goToDay(day);
+      <DateForm
+        days={days}
+        jump={(day, live) => {
+          engine.goToDay(day, live);
           close();
         }}
       >
-        <label className="field">
-          Date at midnight TDB
-          <input
-            type="date"
-            required
-            min={START_DATE}
-            max={END_DATE}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-          />
-        </label>
-        <p className="note">
-          Planet positions use JPL data from 1850 through 2149. The calendar uses barycentric dynamical time
-          (TDB).
-        </p>
-        {!reference && (
-          <p className="note">Choosing a date restores the original system. Rewind returns to your edits.</p>
+        {(day) => (
+          <>
+            <p className="note">
+              {day > FUTURE_ANCHOR_END
+                ? 'Kepler estimate · Fixed orbits continue from the last JPL positions. Future interactions and stellar evolution are omitted.'
+                : day > MAX_DAY
+                  ? 'JPL + gravity · The Sun, eight planets and Moon interact between JPL reference dates. Other moons and small bodies use approximate orbits.'
+                  : 'JPL DE440s · The simulation follows the Sun, eight planets and Moon under mutual gravity. Times use barycentric dynamical time (TDB).'}
+            </p>
+            <p className="note">
+              JPL data extend to {solarDate(FUTURE_ANCHOR_END / DAYS_PER_UNIT)}. Accuracy decreases with time.
+              Later dates are illustrative.
+            </p>
+            {!reference && (
+              <p className="note">
+                Choosing a date restores the original system. Rewind returns to your edits.
+              </p>
+            )}
+          </>
         )}
-        <div className="row">
-          <button className="primary" disabled={!(day >= MIN_DAY && day <= MAX_DAY)}>
-            <CalendarDays /> Go to date
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => {
-              engine.goToDay(todayTDB(), true);
-              close();
-            }}
-          >
-            <Radio /> Now
-          </button>
-        </div>
-      </form>
+      </DateForm>
       <p className="note">Go to date pauses the simulation. Now starts real-time playback.</p>
     </Panel>
   );

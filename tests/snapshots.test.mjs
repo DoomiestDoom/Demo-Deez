@@ -205,6 +205,8 @@ test('dated catalog views retain the camera target, filtered layers and speed', 
   const saved = captureSnapshot(state);
   const link = (value) => '#orbita=j' + Buffer.from(JSON.stringify(value)).toString('base64url');
   assert.deepEqual(await readSharedSnapshot(link(saved)), saved);
+  const future = { ...saved, simTime: 4.9e12, settings: { ...saved.settings, timeScale: 913125 } };
+  assert.deepEqual(await readSharedSnapshot(link(future)), future);
   const moon = captureSnapshot({
     ...state,
     catalog: { group: 'kuiper', name: 'Pluto', system: true, satellite: 'Hydra', wide: true, closeUp: true },
@@ -233,7 +235,7 @@ test('dated catalog views retain the camera target, filtered layers and speed', 
     { catalog: { group: 'kuiper', name: 'Pluto', satellite: 'Charon' } },
     { reference: false },
     { simTime: -1000 },
-    { simTime: 615 },
+    { simTime: Number.MAX_SAFE_INTEGER },
     { catalog: { group: 'unknown' } },
     { selectedBodyId: 4 },
     { bodies: saved.bodies.slice(1) },

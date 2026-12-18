@@ -22,7 +22,9 @@ The [Astropy Galactocentric conventions](https://docs.astropy.org/en/stable/coor
 
 ## Motion through space
 
-For a path sample at day *t* viewed from the barycenter at day *t₀*, add `translation(t - t₀, t₀)` to the body’s barycentric position **at t**. This applies the same translation to all bodies at a given instant and preserves their separations. The drawing origin stays near the viewer to avoid subtracting two nearly equal positions tens of thousands of light-years away. The displacement calculation integrates a quadratic expansion of velocity including acceleration and its first derivative. It is intended only for 1850–2149. The rotation of the observer’s axes and differential Galactic tides across the planets are negligible on these scales.
+For a path sample at day *t* viewed from the barycenter at day *t₀*, add `translation(t - t₀, t₀)` to the body’s barycentric position **at t**. This applies the same translation to all bodies at a given instant and preserves their separations. The drawing origin stays near the viewer to avoid subtracting two nearly equal positions tens of thousands of light-years away. The displacement calculation integrates a quadratic expansion of velocity including acceleration and its first derivative.
+
+The expansion covers only the local track, at most one Neptune year. For dates more than 1,000 Julian years after the reference epoch the calculation centers that expansion on the integrated Galactic orbit at the selected time. Beyond one billion years it reuses the local velocity and curvature at one billion years. This limit bounds computation and gives a purely illustrative direction of travel. Sky labels and background stars retain their modern catalog directions throughout. The separate Galactic map shows one model revolution starting in 2026.
 
 ## A model of one Galactic revolution
 

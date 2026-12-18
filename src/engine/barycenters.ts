@@ -1,5 +1,14 @@
 import { Vector3 } from 'three';
-import { catalogEntries, centerOffset, primaryGm, satellitePosition, type CatalogEntry } from './catalog.ts';
+import {
+  catalogEntries,
+  centerOffset,
+  futureMoonOrbit,
+  orbitAt,
+  primaryGm,
+  satellitePosition,
+  type CatalogEntry,
+} from './catalog.ts';
+import { MAX_DAY } from './calendar.ts';
 import { SOLAR_DATA } from './solarData.ts';
 import { BASE_G, KM_PER_UNIT } from './solar.ts';
 import { solarFrame } from './solarRotation.ts';
@@ -28,6 +37,16 @@ export function pairFraction(group: MoonPlanet, moon: CatalogEntry) {
 // Use the modeled position and its derivative for a guide through the current
 // satellite. A fixed 2026 orbital plane can be far from a precessing orbit.
 export function moonState(group: MoonPlanet, moon: CatalogEntry, day: number) {
+  if (day > MAX_DAY) {
+    const orbit = futureMoonOrbit(moon);
+    if (!orbit) return null;
+    const v = new Vector3();
+    const r = orbitAt(orbit, day - MAX_DAY, new Vector3(), v);
+    // Match the guide to the fixed ellipse and catalog period. This
+    // effective GM is for drawing only and never enters the mass balance.
+    const mu = ((2 * Math.PI) / (orbit.periodDays * 86400)) ** 2 * orbit.axisKm ** 3;
+    return { r: r.multiplyScalar(KM_PER_UNIT), v: v.multiplyScalar(KM_PER_UNIT / 86400), mu };
+  }
   const r = satellitePosition(moon, day);
   const v = moon.moonId ? majorMoonVelocity(moon.moonId, day) : null;
   if (!v) return null;

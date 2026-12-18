@@ -130,6 +130,10 @@ test(
     await page.getByRole('slider', { name: 'Orbit preview time' }).waitFor();
     await activate('Exit orbit preview');
     assert.equal(await button('Simulation date').textContent(), '01 Jan 2026');
+    await activate('Mutual gravity');
+    await page.locator('.gravity-status', { hasText: '3 masses' }).waitFor();
+    await activate('Pause');
+    assert.equal(await button('Mutual gravity').getAttribute('aria-pressed'), 'true');
     await activate('Back to Solar System');
     assert.equal(await page.locator('.exo-labels').count(), 0);
     assert.equal(await page.locator('.date-button span').textContent(), '01 Jan 2026');
@@ -226,12 +230,20 @@ test(
       return value && value !== '00:00:00';
     });
     await activate('Pause');
+    await activate('Simulation date');
+    await page.locator('input[type=date]').fill('2149-12-31');
+    await activate('Go to date');
     await activate('Playback speed');
     await activate('10 yr/s');
-    // The full range takes 18 seconds at this speed. A busy renderer can
-    // reach the automatic stop before the next input. Check that stop directly.
-    await page.locator('.date-button span', { hasText: '31 Dec 2149' }).waitFor({ state: 'attached' });
-    await page.locator('button[aria-label="Play"]').waitFor({ state: 'attached' });
+    await page.getByText('JPL + gravity', { exact: true }).waitFor();
+    await activate('Pause');
+    assert.ok(Number((await page.locator('.date-button span').textContent()).split(' ').at(-1)) >= 2150);
+    await activate('Simulation date');
+    await activate('Enter year');
+    await page.locator('input[name=year]').fill('1000000');
+    await activate('Go to date');
+    await page.getByText('Kepler estimate', { exact: true }).waitFor();
+    assert.equal(await page.locator('.date-button span').textContent(), '01 Jan 1000000');
     await activate('Solar System');
     await page.locator('.scenes .choice').filter({ hasText: 'Orbit Challenge' }).press('Enter');
     await count(1);

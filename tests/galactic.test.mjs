@@ -101,3 +101,21 @@ test('one azimuthal turn conserves axial angular momentum and ends at another ra
   assert.ok(Math.abs(angle + 2 * Math.PI) < 1e-8);
   near(previous, [-9.45716143276, 0, -0.12455542613], 1e-8);
 });
+
+test('distant local trails follow the integrated velocity up to a bounded illustrative horizon', () => {
+  for (const myr of [0.1, 5, 210, 300]) {
+    const day = myr * 365.25e6;
+    const velocity = galacticToScene(galacticOrbit(myr).vel);
+    assert.ok(velocity.distanceTo(galacticVelocity(day)) < 1e-9);
+    assert.ok(
+      translation(1 / 86400, day)
+        .multiplyScalar(KM_PER_UNIT)
+        .distanceTo(velocity) < 1e-9,
+    );
+    const path = translation(-60182, day);
+    assert.ok(path.add(translation(60182, day - 60182)).length() < 1e-6);
+  }
+  const far = galacticVelocity(365.25e9);
+  assert.ok(far.length() > 180 && far.length() < 260);
+  assert.deepEqual(far, galacticVelocity(Number.MAX_SAFE_INTEGER));
+});

@@ -4,7 +4,7 @@ import { createBodyArt, disposeBodyArt, updateBodyArt } from './bodyArt';
 import type { CelestialBody } from './orbitalEngine';
 import type { CatalogFocus, CatalogGroup, EngineSettings } from '../types';
 import { KM_PER_UNIT, UNITS_PER_AU, DAYS_PER_UNIT } from './solar';
-import { catalogPosition, systemFor } from './tnoSystems';
+import { catalogOrbit, catalogPosition, systemFor } from './tnoSystems';
 import { plutoPosition } from './pluto';
 import { CenterView } from './centerView';
 import { solarCenter, type SolarCenter } from './solarCenter';
@@ -188,8 +188,9 @@ export class SolarCatalog {
       if (item && group === 'kuiper') {
         // Frame both ends of eccentric orbits like Sedna's, whose far end
         // is over thirteen times farther from the Sun than its near end.
-        center.addScaledVector(item.p, -item.eccentricity);
-        span = item.axisKm / KM_PER_UNIT;
+        const orbit = catalogOrbit(item, days);
+        center.addScaledVector(orbit.p, -orbit.eccentricity);
+        span = orbit.axisKm / KM_PER_UNIT;
       } else if (item) span = (item.axisKm * (1 + item.eccentricity)) / KM_PER_UNIT;
       else if (moon)
         span =
@@ -234,14 +235,19 @@ export class SolarCatalog {
     this.group = undefined;
   }
 
-  private details(group: CatalogGroup, item: CatalogEntry | null, list: readonly CatalogEntry[]) {
+  private details(
+    group: CatalogGroup,
+    item: CatalogEntry | null,
+    list: readonly CatalogEntry[],
+    days: number,
+  ) {
     this.clearDetails();
-    this.current = item;
+    this.current = item && catalogOrbit(item, days);
     this.group = group;
     const moon = typeof group === 'number';
     for (const entry of item ? [item] : list.slice(0, moon ? 8 : 4)) {
       if (moon || item) {
-        const line = ellipse(entry, entry === item);
+        const line = ellipse(catalogOrbit(entry, days), entry === item);
         this.root.add(line);
         this.paths.set(entry, line);
       }
@@ -395,7 +401,8 @@ export class SolarCatalog {
         continue;
       active = group;
       const item = focus?.name ? (list.find((m) => m.name === focus.name) ?? null) : null;
-      if (group !== this.group || item !== this.current) this.details(group, item, list);
+      if (group !== this.group || (item && catalogOrbit(item, days)) !== this.current)
+        this.details(group, item, list, days);
       if (this.art && item) {
         const obj = this.art.group;
         obj.position.copy(catalogPosition(item, days)).add(origin);

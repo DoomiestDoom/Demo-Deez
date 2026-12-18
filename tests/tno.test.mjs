@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
+import { LAST_DAY, MAX_DAY } from '../src/engine/calendar.ts';
 import {
   catalogPosition,
   companionList,
@@ -87,11 +88,19 @@ test('Pluto follows DE440 and the pair revolves about its own exterior center wh
     system.moons.map((m) => m.name),
     ['Charon', 'Styx', 'Nix', 'Kerberos', 'Hydra'],
   );
-  for (const day of [-64283, -3850.508, 0, 1.6, 3.2, 4.8, 45289.9]) {
-    assert.ok(
-      catalogPosition(system.host, day).multiplyScalar(KM_PER_UNIT).distanceTo(plutoBarycenter(day)) <
-        0.00001,
-    );
+  const edge = catalogPosition(system.host, MAX_DAY);
+  assert.ok(edge.distanceTo(catalogPosition(system.host, MAX_DAY + 1e-8)) * KM_PER_UNIT < 0.004);
+  for (const day of [-64283, -3850.508, 0, 1.6, 3.2, 4.8, 45289.9, MAX_DAY + 1, 365.25e9, LAST_DAY]) {
+    if (day <= MAX_DAY)
+      assert.ok(
+        catalogPosition(system.host, day).multiplyScalar(KM_PER_UNIT).distanceTo(plutoBarycenter(day)) <
+          0.00001,
+      );
+    else
+      assert.ok(
+        catalogPosition(system.host, day).distanceTo(catalogPosition(system.host, day - 1)) * KM_PER_UNIT >
+          250000,
+      );
     const center = pairCenter(day);
     const p = localKm(system, system.primary, day).sub(center);
     const c = localKm(system, system.moons[0], day).sub(center);

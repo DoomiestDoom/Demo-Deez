@@ -99,6 +99,15 @@ stay visible while you browse, search or edit settings.
 - **Orrery** keeps the original compressed layout and loads older Solar System
   saves. Use it to see the eight planets together at larger apparent sizes.
 
+## Choose the sky background
+
+Open **View options → Sky background**. **Steady** keeps a field of real stars
+near Cygnus in the background, with the original gentle drift as you orbit.
+Use **Rotating** to see the sky in the direction the camera faces or **Off**
+for a plain black background. The browser remembers this preference when
+local storage is available. The dedicated Milky Way views keep their own
+sky orientation.
+
 ## Explore the Milky Way and other stars
 
 Open **Milky Way** from the Solar System toolbar. Look for the spiral on

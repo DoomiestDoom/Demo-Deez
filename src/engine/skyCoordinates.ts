@@ -1,4 +1,11 @@
-import { BufferGeometry, BufferAttribute, SphereGeometry, Vector3 } from 'three';
+import {
+  BufferGeometry,
+  BufferAttribute,
+  SphereGeometry,
+  Vector3,
+  Matrix4,
+  type PerspectiveCamera,
+} from 'three';
 
 // Three's sky sphere already has +Y up, with +X at the equinox. Rotate
 // from equatorial J2000 into the same ecliptic plane as the planets.
@@ -14,6 +21,47 @@ export function skyDirection(raDeg: number, decDeg: number): Vector3 {
     Math.sin(dec),
     -Math.sin(ra) * Math.cos(dec),
   ).applyAxisAngle(equinox, tilt);
+}
+
+// The steady backdrop looks toward Cygnus. Frame the Galactic plane on a
+// diagonal, then use the same small screen-space drift as the original view.
+const fixedView = new Matrix4()
+  .lookAt(new Vector3(), skyDirection(300, 38), skyDirection(192.85948, 27.12825))
+  .multiply(new Matrix4().makeRotationZ(-0.38))
+  .transpose();
+const forward = new Vector3();
+const halfHeight = 0.66,
+  halfWidth = halfHeight * 1.6;
+
+// The steady crop never exceeds the original field, including the small
+// offsets at the ends of a drag. Submit only stars in this region by default.
+export function indexSteadyField(geometry: BufferGeometry) {
+  const positions = geometry.getAttribute('position');
+  const field: number[] = [],
+    rest: number[] = [];
+  const v = new Vector3();
+  for (let i = 0; i < positions.count; i++) {
+    v.fromBufferAttribute(positions, i).applyMatrix4(fixedView);
+    const visible = Math.abs(v.x) <= -v.z * halfWidth * 1.05 && Math.abs(v.y) <= -v.z * halfHeight * 1.05;
+    (visible ? field : rest).push(i);
+  }
+  geometry.setIndex(field.concat(rest));
+  return field.length;
+}
+
+export function skyFrame(camera: PerspectiveCamera, steady: boolean, out: Matrix4) {
+  camera.getWorldDirection(forward);
+  if (!steady)
+    return out.copy(camera.matrixWorldInverse).setPosition(0, 0, 0).premultiply(camera.projectionMatrix);
+  const aspect = camera.aspect / 1.6;
+  const width = 0.88 * Math.min(1, aspect),
+    height = 0.88 * Math.min(1, 1 / aspect);
+  const x = width * halfWidth,
+    y = height * halfHeight;
+  out.makePerspective(-x, x, y, -y, 1, 5);
+  out.elements[8] = (-2 * 0.053 * forward.x) / width;
+  out.elements[9] = (2 * 0.053 * forward.y) / height;
+  return out.multiply(fixedView);
 }
 
 export function skySphere() {

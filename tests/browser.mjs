@@ -124,6 +124,10 @@ test(
     await activate('Close panel');
     await activate('True sizes');
     await activate('View options');
+    assert.equal(await button('Steady').getAttribute('aria-pressed'), 'true');
+    await activate('Rotating');
+    assert.equal(await button('Rotating').getAttribute('aria-pressed'), 'true');
+    await activate('Steady');
     await activate('Earth & Moon');
     await page.locator('.center-markers .pair-center').waitFor();
     await page.locator('.catalog [data-offset="planet"]').filter({ hasText: '4,386.7 km' }).waitFor();

@@ -13,7 +13,7 @@ import { createBodyArt, updateBodyArt, disposeBodyArt, solarSpin } from './bodyA
 import { defaults } from '../types';
 import { populate, framing, pace, vertical } from './presets';
 import { captureSnapshot, RewindBuffer, type Snapshot } from './snapshots';
-import { Sky, OrbitOverlay } from './sky';
+import { Sky, OrbitOverlay, type SkyMode } from './sky';
 import { FlightView } from './flightView';
 import type { FlightOptions } from './flightPaths';
 import { SoundEngine } from './sound';
@@ -715,6 +715,13 @@ export class OrbitalEngine {
 
   public lunarView() {
     this.showCatalog({ group: 3, center: true });
+  }
+
+  get skyMode() {
+    return this.sky.mode;
+  }
+  set skyMode(mode: SkyMode) {
+    this.sky.mode = mode;
   }
 
   public setFlight(options: FlightOptions | null) {
@@ -2159,7 +2166,7 @@ export class OrbitalEngine {
       );
     this.selectionRing.quaternion.copy(this.camera.quaternion);
     const camera = this.flight?.camera ?? this.camera;
-    this.sky.update(camera);
+    this.sky.update(camera, !!this.flight);
     this.overlay.update(
       this.bodies,
       this.camera,

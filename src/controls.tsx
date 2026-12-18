@@ -192,8 +192,31 @@ export function ViewOptions({
     openGalaxy: () => void;
     openStars: () => void;
   }) {
+  const [sky, setSky] = useState(engine.skyMode);
   return (
     <>
+      <h3>Sky background</h3>
+      <div className="segments" role="group" aria-label="Sky background">
+        {(['Steady', 'Rotating', 'Off'] as const).map((mode) => (
+          <button
+            key={mode}
+            aria-pressed={sky === mode}
+            onClick={() => {
+              engine.skyMode = mode;
+              setSky(mode);
+            }}
+          >
+            {mode}
+          </button>
+        ))}
+      </div>
+      <p className="note">
+        {sky === 'Steady'
+          ? 'Gentle drift while you orbit.'
+          : sky === 'Rotating'
+            ? 'Stars follow the camera’s true direction.'
+            : 'Only the simulation is visible.'}
+      </p>
       {solarView && (
         <>
           {solarView.reference ? (

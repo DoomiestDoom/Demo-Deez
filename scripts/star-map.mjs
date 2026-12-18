@@ -84,20 +84,70 @@ for (let y = 1; y < height - 1; y++) {
 writeFileSync('src/maps/starPeaks.bin', Uint8Array.from(peaks));
 console.log(peaks.length / 7, 'bright peaks');
 
-// Integrate 2 × 2 samples, map their dynamic range into the display
-// range and write north first. Keep a faint blue-black background.
-const rgb = Buffer.alloc((width * height * 3) / 4);
-const base = [2, 4, 10];
-for (let y = 0; y < height / 2; y++) {
-  for (let x = 0; x < width / 2; x++) {
+// Integrate 2 × 2 samples in linear light and write north first.
+const w = width / 2;
+const h = height / 2;
+const channels = new Float32Array(w * h * 3);
+const luminance = new Float32Array(w * h);
+for (let y = 0; y < h; y++) {
+  for (let x = 0; x < w; x++) {
     const i = 4 * ((height - 2 - y * 2) * width + x * 2);
-    const o = 3 * ((y * width) / 2 + x);
+    const o = 3 * (y * w + x);
     for (let c = 0; c < 3; c++) {
       const j = i + c;
-      const flux = (pixels[j] + pixels[j + 4] + pixels[j + 4 * width] + pixels[j + 4 * width + 4]) / 4;
-      rgb[o + c] = Math.round(base[c] + 140 * (1 - Math.exp(-10 * flux)));
+      channels[o + c] = (pixels[j] + pixels[j + 4] + pixels[j + 4 * width] + pixels[j + 4 * width + 4]) / 4;
+    }
+    luminance[y * w + x] = 0.25 * channels[o] + 0.6 * channels[o + 1] + 0.15 * channels[o + 2];
+  }
+}
+
+// Isolated stars already have point sprites. Clip their light against the
+// median of a surrounding patch roughly 1.4 degrees across. Replace
+// outliers with the median sample's color to avoid leaving a tinted halo.
+// Sample farther apart in right ascension toward the poles.
+const sample = (x, y) => Math.min(h - 1, Math.max(y, 0)) * w + ((x + w) % w);
+const patch = new Float32Array(25);
+const indices = new Uint32Array(25);
+const clipped = channels.slice();
+for (let y = 0; y < h; y++) {
+  const step = Math.min(Math.floor(w / 6), Math.round(4 / Math.sin(((y + 0.5) * Math.PI) / h)));
+  for (let x = 0; x < w; x++) {
+    let n = 0;
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++) {
+        indices[n] = sample(x + dx * step, y + dy * 4);
+        patch[n] = luminance[indices[n]];
+        n++;
+      }
+    const median = patch.sort()[12];
+    const i = y * w + x;
+    if (luminance[i] <= 1.4 * median) continue;
+    const j = indices.find((k) => luminance[k] === median);
+    for (let c = 0; c < 3; c++) clipped[i * 3 + c] = channels[j * 3 + c];
+  }
+}
+
+// Smooth the unresolved starlight with a separable binomial filter before
+// compressing its dynamic range. Wrap at the right ascension seam.
+function smooth(input, horizontal) {
+  const output = new Float32Array(input.length);
+  const weights = [1, 4, 6, 4, 1];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = 3 * (y * w + x);
+      for (let k = -2; k <= 2; k++) {
+        const j = 3 * (horizontal ? sample(x + k, y) : sample(x, y + k));
+        for (let c = 0; c < 3; c++) output[i + c] += (weights[k + 2] * input[j + c]) / 16;
+      }
     }
   }
+  return output;
+}
+const diffuse = smooth(smooth(clipped, true), false);
+const rgb = Buffer.alloc(diffuse.length);
+const base = [1, 3, 7];
+for (let i = 0; i < rgb.length; i++) {
+  rgb[i] = Math.round(base[i % 3] + 58 * (1 - Math.exp(-18 * diffuse[i])));
 }
 execFileSync(
   'ffmpeg',
@@ -114,8 +164,8 @@ execFileSync(
     'pipe:0',
     '-c:v',
     'libwebp',
-    '-quality',
-    '89',
+    '-lossless',
+    '1',
     '-y',
     'src/maps/starmap_2020.webp',
   ],

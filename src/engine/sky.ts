@@ -1,37 +1,63 @@
 import * as THREE from 'three';
 import type { CelestialBody } from './orbitalEngine';
 import type { EngineSettings } from '../types';
-import { skyPeaks, skySphere } from './skyCoordinates';
+import { indexSteadyField, skyFrame, skyPeaks, skySphere } from './skyCoordinates';
 import stars from '../maps/starPeaks.bin?url&inline';
 import panorama from '../maps/starmap_2020.webp';
 
 // NASA SVS Deep Star Maps 2020. The map and its bright peaks are
 // pre-encoded for display. See docs/sky.md for the source and projection.
 const directions = `
+  uniform mat4 frame;
   vec4 skyPosition() {
-    // The celestial sphere turns with the view but has no local parallax.
-    vec4 clip = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.);
+    vec4 clip = frame * vec4(position, 1.);
     return clip.xyww;
   }
 `;
 const background = { depthWrite: false, depthTest: false, toneMapped: false };
 
+export type SkyMode = 'Steady' | 'Rotating' | 'Off';
+const preference = 'orbita.skyMode';
 export class Sky {
+  private steadyCount: number;
+  private frame = { value: new THREE.Matrix4() };
+  private selected: SkyMode = 'Steady';
+  get mode() {
+    return this.selected;
+  }
+  set mode(value: SkyMode) {
+    this.selected = value;
+    try {
+      localStorage.setItem(preference, value);
+    } catch {
+      /* The preference still applies to this session. */
+    }
+  }
+
   private texture: THREE.Texture;
   private sphere: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private peaks: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
   constructor(scene: THREE.Scene) {
-    this.texture = new THREE.TextureLoader().load(panorama, () => {
-      this.sphere.visible = true;
-    });
+    try {
+      const saved = localStorage.getItem(preference);
+      if (saved === 'Off' || saved === 'Rotating') this.selected = saved;
+    } catch {
+      /* Storage is optional in the standalone file. */
+    }
+    this.texture = new THREE.TextureLoader().load(panorama);
     this.texture.wrapS = THREE.RepeatWrapping;
     this.sphere = new THREE.Mesh(
       skySphere(),
       new THREE.ShaderMaterial({
         ...background,
         side: THREE.BackSide,
-        uniforms: { sky: { value: this.texture }, blur: { value: 0 } },
+        uniforms: {
+          steady: { value: false },
+          frame: this.frame,
+          sky: { value: this.texture },
+          blur: { value: 0 },
+        },
         vertexShader:
           directions +
           `
@@ -43,13 +69,16 @@ export class Sky {
       `,
         fragmentShader: `
         varying vec2 coord;
+        uniform bool steady;
         uniform sampler2D sky;
         uniform float blur;
         void main() {
           vec3 light = texture2D(sky, coord).rgb;
           // In narrow fields a texel might cover dozens of pixels. Keep
           // diffuse light, and let the point layer resolve the bright stars.
-          if (blur > 0.) light = mix(light, textureLod(sky, coord, 4.).rgb, blur);
+          if (blur > 0.) light = mix(light, textureLod(sky, coord, 2.).rgb, blur);
+          // Cooler tones separate the steady field from the warm planet disks.
+          if(steady)light=vec3(.003,.004,.009)+light*vec3(.83,.98,1.46);
           gl_FragColor = vec4(light, 1.);
         }
       `,
@@ -62,7 +91,7 @@ export class Sky {
       new THREE.ShaderMaterial({
         ...background,
         blending: THREE.AdditiveBlending,
-        uniforms: { size: { value: 1 } },
+        uniforms: { frame: this.frame, size: { value: 1 } },
         vertexShader:
           directions +
           `
@@ -70,9 +99,9 @@ export class Sky {
         varying vec3 color;
         uniform float size;
         void main() {
-          color = tint;
           float flux = max(tint.r, max(tint.g, tint.b));
-          gl_PointSize = (3. + 10. * flux) * size;
+          color = tint * (.18 + .76 * smoothstep(.25,.77,flux));
+          gl_PointSize = (4. + 5. * flux) * size;
           gl_Position = skyPosition();
         }
       `,
@@ -81,12 +110,13 @@ export class Sky {
         void main() {
           vec2 d = gl_PointCoord - .5;
           float r2 = dot(d,d);
-          float core = exp(-105.*r2) + .125*exp(-16.*r2);
+          float core = exp(-92.*r2) + .042*exp(-19.*r2);
           gl_FragColor = vec4(1.05*color*core, 1.);
         }
       `,
       }),
     );
+    this.steadyCount = indexSteadyField(this.peaks.geometry);
     // Draw both layers before opaque planets so stars cannot shine through.
     this.sphere.renderOrder = -1001;
     this.peaks.renderOrder = -1000;
@@ -94,11 +124,19 @@ export class Sky {
     scene.add(this.sphere, this.peaks);
   }
 
-  update(camera: THREE.PerspectiveCamera) {
+  update(camera: THREE.PerspectiveCamera, astronomy = false) {
+    const mode = astronomy ? 'Rotating' : this.mode;
+    this.peaks.visible = mode !== 'Off';
+    this.sphere.visible = this.peaks.visible && !!this.texture.image;
+    if (!this.peaks.visible) return;
+    const steady = mode === 'Steady';
+    this.peaks.geometry.setDrawRange(0, steady ? this.steadyCount : Infinity);
+    this.sphere.material.uniforms.steady.value = steady;
+    skyFrame(camera, steady, this.frame.value);
     const fov = camera.getEffectiveFOV();
-    this.sphere.material.uniforms.blur.value = 1 - THREE.MathUtils.smoothstep(fov, 8, 24);
+    this.sphere.material.uniforms.blur.value = steady ? 0 : 1 - THREE.MathUtils.smoothstep(fov, 4, 12);
     this.peaks.material.uniforms.size.value =
-      Math.min(devicePixelRatio, 2) * THREE.MathUtils.clamp(Math.sqrt(31 / fov), 0.55, 1.15);
+      Math.min(devicePixelRatio, 2) * (steady ? 0.88 : THREE.MathUtils.clamp(Math.sqrt(31 / fov), 0.8, 1.15));
   }
 
   dispose() {

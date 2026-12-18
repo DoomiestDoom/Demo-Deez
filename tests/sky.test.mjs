@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { BackSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
-import { skyPeaks, skySphere } from '../src/engine/skyCoordinates.ts';
+import { PerspectiveCamera, Matrix4, BackSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import {
+  skyFrame,
+  skyDirection,
+  indexSteadyField,
+  skyPeaks,
+  skySphere,
+} from '../src/engine/skyCoordinates.ts';
 
 test('inside the celestial sphere, the equinox, solstice and poles have J2000 sky coordinates', () => {
   const shell = new Mesh(skySphere(), new MeshBasicMaterial({ side: BackSide }));
@@ -53,4 +59,56 @@ test('bright peaks in the offline sky agree with independent J2000 star directio
     }
     assert.ok(best < 0.01 * radians, name + ' offset ' + best / radians + '°');
   }
+});
+
+test('steady view retains the original drift on wide and tall displays without rotating the field', () => {
+  const camera = new PerspectiveCamera(31, 1, 0.1, 1000);
+  for (const aspect of [0.45, 1.6, 2.2]) {
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    for (const direction of [
+      new Vector3(0, 0, -1),
+      new Vector3(1, 0, 0),
+      new Vector3(0.3, -0.9, 0.14).normalize(),
+    ]) {
+      camera.lookAt(direction);
+      const matrix = skyFrame(camera, true, new Matrix4());
+      const p = skyDirection(300, 38).applyMatrix4(matrix);
+      const width = 0.88 * Math.min(1, aspect / 1.6);
+      const height = 0.88 * Math.min(1, 1.6 / aspect);
+      assert.ok(Math.abs(p.x / 2 - (0.053 * direction.x) / width) < 1e-9);
+      assert.ok(Math.abs(p.y / 2 + (0.053 * direction.y) / height) < 1e-9);
+    }
+  }
+});
+
+test('the rotating sky follows the exact view direction and viewport, independent of distance', () => {
+  const camera = new PerspectiveCamera(31, 1.6, 0.001, 1000);
+  camera.setViewOffset(1280, 800, 124, 20, 1280, 800);
+  const direction = skyDirection(279.23, 38.78);
+  camera.position.set(12000, 20, -700);
+  camera.lookAt(camera.position.clone().add(direction));
+  const p = direction.clone().applyMatrix4(skyFrame(camera, false, new Matrix4()));
+  const projected = camera.position.clone().addScaledVector(direction, 10).project(camera);
+  assert.ok(Math.hypot(p.x - projected.x, p.y - projected.y) < 1e-9);
+});
+
+test('steady field optimization preserves every star visible at either end of a drag', () => {
+  const geometry = skyPeaks(readFileSync(new URL('../src/maps/starPeaks.bin', import.meta.url)));
+  const count = indexSteadyField(geometry);
+  const positions = geometry.getAttribute('position');
+  const indices = geometry.index.array;
+  assert.equal(new Set(indices).size, positions.count);
+  assert.ok(count > 1000 && count < positions.count / 2);
+  const camera = new PerspectiveCamera(31, 1.6, 0.1, 100);
+  for (const x of [-1, 1])
+    for (const y of [-1, 1]) {
+      camera.lookAt(x, y, 0);
+      const frame = skyFrame(camera, true, new Matrix4());
+      const p = new Vector3();
+      for (let i = count; i < indices.length; i++) {
+        p.fromBufferAttribute(positions, indices[i]).applyMatrix4(frame);
+        assert.ok(p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1);
+      }
+    }
 });

@@ -48,12 +48,18 @@ test(
     page.setDefaultTimeout(60000);
     const button = (name) => page.getByRole('button', { name, exact: true });
     const wake = page.locator('.wake-controls');
-    const tap = async (name) => {
-      // Software rendering can take longer than the idle delay during playback.
-      if (await wake.isVisible()) await wake.tap();
-      await button(name).tap();
-    };
+    const tap = (name) => button(name).tap();
     const count = (n) => page.getByText(n === 1 ? '1 body' : n + ' bodies', { exact: true }).waitFor();
+    // A WebGL frame on a software renderer can take longer than the idle
+    // delay. Simulate pointer activity while navigating, including during
+    // visibility checks. Stop it for the two real idle and wake cycles below.
+    await page.addInitScript(() => {
+      setInterval(() => {
+        if (!window.testingIdle) {
+          window.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', pointerId: -1 }));
+        }
+      }, 1000);
+    });
     // Present-day TDB falls on the next day for this UTC instant.
     await page.clock.setFixedTime(new Date('2028-02-28T23:59:30Z'));
     await page.goto(new URL('../dist/Orbita.html', import.meta.url).href);
@@ -136,6 +142,9 @@ test(
     await count(1);
     // Chrome can synthesize a click over a button revealed by the wake tap.
     const play = await button('Play').boundingBox();
+    await page.evaluate(() => {
+      window.testingIdle = true;
+    });
     await wake.waitFor();
     await page.touchscreen.tap(play.x + play.width / 2, play.y + play.height / 2);
     await button('Play').waitFor();
@@ -147,6 +156,9 @@ test(
     assert.equal(await wake.count(), 0);
     await page.touchscreen.tap(265, 422);
     await count(2);
+    await page.evaluate(() => {
+      window.testingIdle = false;
+    });
     await tap('Rewind one checkpoint');
     await count(1);
     await page.touchscreen.tap(265, 422);

@@ -73,6 +73,11 @@
   --lit: #9edff2;
   --shade: #4b7fc7;
 }
+.catalog .orb-pluto {
+  background:
+    radial-gradient(ellipse at 57% 60%, #fff0d9 18%, transparent 25%),
+    linear-gradient(165deg, #ffe6ca, #bf906c 44%, #764638 62%, #cca98a 82%);
+}
 .catalog .orb-main,
 .catalog .orb-kuiper {
   border: 2px dotted var(--amber);

@@ -123,7 +123,12 @@ export class SolarCatalog {
       center.add(orbitAt(item, days));
       span = (item.radiusKm! / KM_PER_UNIT) * 12;
     } else {
-      if (item) span = (item.axisKm * (1 + item.eccentricity)) / KM_PER_UNIT;
+      if (item && group === 'kuiper') {
+        // Frame both ends of eccentric orbits like Sedna's, whose far end
+        // is over thirteen times farther from the Sun than its near end.
+        center.addScaledVector(item.p, -item.eccentricity);
+        span = item.axisKm / KM_PER_UNIT;
+      } else if (item) span = (item.axisKm * (1 + item.eccentricity)) / KM_PER_UNIT;
       else if (moon)
         span =
           (focus.wide ? Math.max(...list.map((e) => e.axisKm * (1 + e.eccentricity))) : moonSpan[group]) /
@@ -249,6 +254,9 @@ export class SolarCatalog {
           : group === 'main'
             ? Math.min(0.43, Math.max(0.06, 300 / range))
             : 0.52;
+      // On very wide orbits the belts collapse to a handful of pixels.
+      // Compensate for additive blending as their projected area shrinks.
+      if (!moon) points.material.uniforms.intensity.value *= Math.min(1, (9000 / range) ** 2);
       if (points.visible && (moon || Math.abs(layer.lastDay - days) > (group === 'main' ? 0.04 : 0.3))) {
         const pos = points.geometry.getAttribute('position');
         for (let i = 0; i < list.length; i++) {
@@ -259,7 +267,9 @@ export class SolarCatalog {
         layer.lastDay = days;
       }
 
+      const overview = group === 'kuiper' && !focus && range > 55 * UNITS_PER_AU;
       if (
+        !overview &&
         !selected &&
         (focus || !moon || distance > (moonSpan[group] * 8) / KM_PER_UNIT || distance < host.radius * 40)
       )
@@ -291,6 +301,16 @@ export class SolarCatalog {
         const p = origin.clone().project(camera);
         labels.push({ x: ((p.x + 1) * width) / 2, y: ((1 - p.y) * height) / 2 + 18 });
       }
+      if (group === 'kuiper' && settings.showLabels && !focus?.closeUp) {
+        // Leave the planets and their labels unobstructed as the camera turns.
+        for (const body of bodies) {
+          const p = this.positions.copy(body.pos).project(camera);
+          if (p.z < -1 || p.z > 1) continue;
+          const x = ((p.x + 1) * width) / 2;
+          const y = ((1 - p.y) * height) / 2;
+          labels.push({ x, y }, { x, y: y - 28 }, { x, y: y + 28 });
+        }
+      }
       for (const [entry, button] of this.buttons) {
         const line = this.paths.get(entry);
         if (line) {
@@ -298,18 +318,25 @@ export class SolarCatalog {
           line.visible = settings.showOrbits && !focus?.closeUp;
         }
         button.hidden = true;
-        if (!settings.showLabels || focus?.closeUp) continue;
+        if (!settings.showLabels || focus?.closeUp || (overview && entry.name !== 'Pluto')) continue;
         const p = orbitAt(entry, days, this.positions).add(origin).project(camera);
-        const x = ((p.x + 1) * width) / 2,
-          y = ((1 - p.y) * height) / 2 + 18;
+        const markerX = ((p.x + 1) * width) / 2;
+        let y = ((1 - p.y) * height) / 2 + 18;
+        // Nudge the overview label past the side controls without moving
+        // its marker. Skip the label if the marker is behind a toolbar.
+        const side = overview && width > 565 && Math.abs(y - height / 2) < 180;
+        const x = side ? THREE.MathUtils.clamp(markerX, 106, width - 106) : markerX;
+        const overlaps = (l: { x: number; y: number }) => Math.abs(l.x - x) < 77 && Math.abs(l.y - y) < 23;
+        if (item && group === 'kuiper' && labels.some(overlaps)) y -= 36;
         if (
+          Math.abs(markerX - x) > 30 ||
           p.z > 1 ||
           p.z < -1 ||
           x < 32 ||
           x > width - 32 ||
           y < 80 ||
           y > height - 80 ||
-          labels.some((l) => Math.abs(l.x - x) < 77 && Math.abs(l.y - y) < 23)
+          labels.some(overlaps)
         )
           continue;
         labels.push({ x, y });

@@ -1,4 +1,5 @@
 import catalog from './beltCatalog.json' with { type: 'json' };
+import distant from './distantTnos.json' with { type: 'json' };
 
 // Heliocentric J2000 ecliptic elements. Angles are radians, positions in AU.
 // The reference mean anomaly is for 2026-01-01 00:00 TDB. Propagate by adding
@@ -19,3 +20,6 @@ export type BeltOrbit = readonly [
 // in each set use Horizons at the reference epoch. The rest use SBDB orbits.
 export const MAIN_BELT = catalog.main as unknown as readonly BeltOrbit[];
 export const KUIPER_BELT = catalog.kuiper as unknown as readonly BeltOrbit[];
+// Separate Horizons landmarks beyond the Kuiper sample. See --distant in
+// scripts/update-belts.mjs for the measured and modeled size estimates.
+export const DISTANT_TNOS = distant as unknown as readonly BeltOrbit[];

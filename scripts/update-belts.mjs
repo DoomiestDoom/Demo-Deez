@@ -1,4 +1,6 @@
 // Refresh the checked-in catalog with "node scripts/update-belts.mjs".
+// Use "node scripts/update-belts.mjs --distant" to refresh only the three
+// distant TNOs. They are outside the main Kuiper sample's 50 AU axis limit.
 // All JPL requests run sequentially. Builds and the simulation stay offline.
 // Query fields and selection criteria follow the JPL docs:
 // https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html
@@ -90,6 +92,22 @@ async function catalog(rows, landmarks) {
   assert.equal(new Set(data.map(([name]) => name)).size, rows.length);
   return '[\n' + data.map((row) => JSON.stringify(row)).join(',\n') + '\n]';
 }
+
+if (process.argv[2] === '--distant' && process.argv.length === 3) {
+  // Equivalent diameters in km. These are estimates, not resolved shapes.
+  const bodies = [
+    { name: 'Eris', pdes: '136199', diameter: 2326 }, // https://doi.org/10.1038/nature10550
+    { name: 'Sedna', pdes: '90377', diameter: 995 }, // https://arxiv.org/abs/1204.0899
+    { name: 'Gonggong', pdes: '225088', diameter: 1230 }, // https://doi.org/10.1016/j.icarus.2019.03.013
+  ];
+  const rows = bodies.map((body) => ({ ...body, equinox: 'J2000' }));
+  const data = await catalog(rows, rows.map(({ name }) => name));
+  const file = new URL('../src/engine/distantTnos.json', import.meta.url);
+  await writeFile(file, data + '\n');
+  console.log(bodies.length, 'distant trans-Neptunian objects');
+  process.exit(0);
+}
+assert.equal(process.argv.length, 2, 'Usage: node scripts/update-belts.mjs [--distant]');
 
 // Sample multiple parts of the numbered catalog to include smaller, later
 // discoveries. Keep well-observed inner, main and outer belt orbits up to

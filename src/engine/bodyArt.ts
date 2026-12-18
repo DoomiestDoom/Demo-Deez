@@ -81,6 +81,13 @@ const beltWorlds: MoonAppearance[] = [
   ['Haumea', 6, '#e8e8e5', '#989390', [1161, 852, 513]],
   ['Makemake', 6, '#d6a588', '#965039'],
   ['Quaoar', 6, '#b18270', '#6d4939'],
+  // Illustrative palettes based on reflectivity and broad color, not surface maps.
+  // https://www.eso.org/public/news/eso1142/
+  // https://science.nasa.gov/photojournal/artists-concept-of-sedna/
+  // https://arxiv.org/abs/1108.1418
+  ['Eris', 6, '#fffaf4', '#c9bfb9'],
+  ['Sedna', 6, '#cf8061', '#733e32'],
+  ['Gonggong', 6, '#b26c58', '#5c302b'],
 ];
 const stars = [
   ['#fffbd9', '#ffa83f', '#ff5d13'],

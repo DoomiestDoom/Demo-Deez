@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { CatalogGroup } from '../types.ts';
-import { MAIN_BELT, KUIPER_BELT, type BeltOrbit } from './beltData.ts';
+import { DISTANT_TNOS, MAIN_BELT, KUIPER_BELT, type BeltOrbit } from './beltData.ts';
 import { MOON_DATA, type MoonData } from './moonData.ts';
 import { SOLAR_DATA, AU_KM } from './solarData.ts';
 import { KM_PER_UNIT, UNITS_PER_AU } from './solar.ts';
@@ -22,7 +22,7 @@ export interface CatalogEntry {
   phase: number;
 }
 
-function fromElements(row: BeltOrbit, index: number): CatalogEntry {
+function fromElements(row: BeltOrbit, source: string, estimatedRadius: boolean): CatalogEntry {
   const [name, diameter, axis, e, i, node, arg, M, n] = row;
   // Rz(node) Rx(i) Rz(arg), followed by the ecliptic to Y-up rotation.
   const dir = (a: number) =>
@@ -34,7 +34,7 @@ function fromElements(row: BeltOrbit, index: number): CatalogEntry {
   return {
     name,
     radiusKm: diameter ? diameter / 2 : null,
-    estimatedRadius: index >= 4,
+    estimatedRadius,
     axisKm: axis * AU_KM,
     eccentricity: e,
     periodDays: TAU / n,
@@ -43,7 +43,7 @@ function fromElements(row: BeltOrbit, index: number): CatalogEntry {
     q: dir(arg + Math.PI / 2).multiplyScalar(axis * UNITS_PER_AU * Math.sqrt(1 - e * e)),
     phase: M,
     massFraction: 0,
-    source: index < 4 ? 'JPL Horizons' : 'JPL SBDB',
+    source,
   };
 }
 
@@ -88,12 +88,20 @@ const lists = new Map<CatalogGroup, CatalogEntry[]>();
 export function catalogEntries(group: CatalogGroup): readonly CatalogEntry[] {
   let list = lists.get(group);
   if (!list) {
-    list =
-      typeof group === 'number'
-        ? MOON_DATA.filter((m) => m.planet === group)
-            .map(fromState)
-            .sort((a, b) => (b.radiusKm ?? 0) - (a.radiusKm ?? 0) || a.axisKm - b.axisKm)
-        : (group === 'main' ? MAIN_BELT : KUIPER_BELT).map(fromElements);
+    if (typeof group === 'number') {
+      list = MOON_DATA.filter((m) => m.planet === group)
+        .map(fromState)
+        .sort((a, b) => (b.radiusKm ?? 0) - (a.radiusKm ?? 0) || a.axisKm - b.axisKm);
+    } else {
+      // The four belt landmarks stay first for the overview labels. Keep
+      // the more distant worlds alongside them on the first page of results.
+      const belt = group === 'main' ? MAIN_BELT : KUIPER_BELT;
+      list = [
+        ...belt.slice(0, 4).map((row) => fromElements(row, 'JPL Horizons', false)),
+        ...(group === 'kuiper' ? DISTANT_TNOS.map((row) => fromElements(row, 'JPL Horizons', true)) : []),
+        ...belt.slice(4).map((row) => fromElements(row, 'JPL SBDB', true)),
+      ];
+    }
     lists.set(group, list);
   }
   return list;
@@ -102,7 +110,7 @@ export function catalogTitle(group: CatalogGroup) {
   return group === 'main'
     ? 'Asteroid belt'
     : group === 'kuiper'
-      ? 'Kuiper belt'
+      ? 'Kuiper belt & TNOs'
       : SOLAR_DATA[group].name + ' moons';
 }
 

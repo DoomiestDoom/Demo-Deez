@@ -42,6 +42,10 @@ With reduced motion enabled, it opens paused at the current instant.
 Shared links and saved scenes keep their recorded dates. **Reset** returns
 the Solar System to its reference date of 1 January 2026, 00:00 TDB.
 
+Controls and labels fade after four seconds of inactivity. Tap once to
+bring them back without activating a tool, or move the pointer. Menus
+stay visible while you browse, search or edit settings.
+
 - Click the **date** and choose **Go to date** to pause at midnight on
   any day from 1850 through 2149. **Now** follows the current time at one
   simulated second per second. The clock uses barycentric dynamical time
@@ -64,6 +68,9 @@ the Solar System to its reference date of 1 January 2026, 00:00 TDB.
   designation. **All moons** zooms out to include the distant satellites.
   **Focus camera** shows a close-up when a radius is available. The layer
   switches in **View options** control markers for the moons and belts.
+- Choose **View options → Pluto** for a close-up or **Moons & belts → Pluto**
+  for its orbit. Open **Moons & belts → Kuiper belt & TNOs** to find
+  other trans-Neptunian objects, including Eris, Sedna and Gonggong.
 - **Orrery** keeps the original compressed layout and loads older Solar System
   saves. Use it to see the eight planets together at larger apparent sizes.
 
@@ -155,11 +162,12 @@ of the eight planets, including 2 at Mars, 115 at Jupiter, 293 at Saturn,
 Horizons at the reference epoch. Daphnis and S/2009 S 1 use estimated
 orbits. Unknown radii appear as markers and estimated radii are labeled.
 
-The two belts sample 4,096 main-belt asteroids and 2,743 Kuiper-region
-objects from [JPL's Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html).
-Eight landmarks including Ceres and Pluto use Horizons elements. The
-[selection criteria](scripts/update-belts.mjs) limit the sample to keep
-the offline app small. Marker sizes are illustrative.
+The catalog contains 4,096 main-belt asteroids and 2,746 trans-Neptunian
+objects. The latter include 2,743 Kuiper-region objects and three with
+semimajor axes beyond 50 AU, Eris, Sedna and Gonggong. Eleven landmarks
+including Ceres and Pluto use [Horizons elements](scripts/update-belts.mjs).
+The remaining entries come from [JPL's Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html).
+The catalog is a sample to keep the offline app small. Marker sizes are illustrative.
 
 The [catalog orbits](src/engine/catalog.ts) use fixed Keplerian elements
 relative to their moving hosts. They do not participate in collisions or
@@ -168,7 +176,8 @@ especially far from 2026 or for strongly perturbed moons. The planetary
 date checks above do not measure the accuracy of those orbits.
 
 The data is included in the repository. To refresh it, run
-`python3 scripts/moons.py`, `node scripts/update-belts.mjs`, and
+`python3 scripts/moons.py`, `node scripts/update-belts.mjs`,
+`node scripts/update-belts.mjs --distant`, and
 `python3 scripts/planet-epochs.py /path/to/de440s.bsp` with the original
 [NAIF kernel](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp).
 
@@ -208,7 +217,7 @@ npm run test:browser
 The browser test runs the standalone file offline in an isolated Chrome or
 Chromium session. Set `CHROME_BIN` if the browser is outside your PATH.
 It checks true sizes, planetary readings, lunar distance, date jumps, real
-time, fast playback, catalog search, touch selection, orbit completion,
+time, fast playback, Pluto and Sedna, catalog search, tap to wake, orbit completion,
 rewind, reload persistence and snapshot import. The unit tests cover
 gravity, collisions, the solar ephemeris, catalog orbits, the Figure Eight
 forecast and snapshot validation.

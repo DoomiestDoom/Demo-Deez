@@ -1828,8 +1828,9 @@ export class OrbitalEngine {
   private aimCamera() {
     const solar = this.currentPreset === 'solar';
     this.controls.minDistance = solar ? 0.0005 : 6;
-    this.controls.maxDistance = solar ? 12000 : 600;
-    this.camera.far = solar ? 20000 : 1800;
+    // Allow the full orbit of a distant object such as Sedna to fit in portrait.
+    this.controls.maxDistance = solar ? 250000 : 600;
+    this.camera.far = solar ? 320000 : 1800;
     this.camera.clearViewOffset();
     this.camera.near = 0.1;
     this.camera.updateProjectionMatrix();
@@ -2061,7 +2062,7 @@ export class OrbitalEngine {
       // Keep enough depth precision to focus on a true-scale Mercury and
       // still frame Neptune's entire orbit in the overview.
       const range = this.controls.getDistance();
-      this.camera.near = Math.min(0.5, range * 0.002);
+      this.camera.near = range * 0.002;
       // Leave room for the inspector when following a planet on a phone.
       const width = this.container.clientWidth,
         height = this.container.clientHeight;

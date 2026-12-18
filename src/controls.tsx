@@ -180,15 +180,17 @@ export function ViewOptions({
   change,
   engine,
   close,
+  openCatalog,
   solarView,
-}: Options & Pick<ActionProps, 'engine' | 'close'> & { solarView?: EngineStats['solarView'] }) {
+}: Options &
+  Pick<ActionProps, 'engine' | 'close'> & { solarView?: EngineStats['solarView']; openCatalog: () => void }) {
   return (
     <>
       {solarView && (
         <>
           <Toggle label="Asteroid belt" value={s.mainBelt} toggle={() => change({ mainBelt: !s.mainBelt })} />
           <Toggle
-            label="Kuiper belt"
+            label="Kuiper belt & TNOs"
             value={s.kuiperBelt}
             toggle={() => change({ kuiperBelt: !s.kuiperBelt })}
           />
@@ -217,10 +219,19 @@ export function ViewOptions({
                 {name}
               </button>
             ))}
+            {solarView.bodies.some((b) => b.index === 0) && (
+              <button
+                onClick={() => {
+                  engine.showCatalog({ group: 'kuiper', name: 'Pluto', closeUp: true });
+                  openCatalog();
+                }}
+              >
+                Pluto
+              </button>
+            )}
             {solarView.bodies.some((b) => b.name === 'Earth') &&
               solarView.bodies.some((b) => b.name === 'Moon') && (
                 <button
-                  className="earth-moon"
                   onClick={() => {
                     engine.lunarView();
                     close();
@@ -652,7 +663,8 @@ export function Help() {
     <>
       <p className="note">
         Select a body or its name to follow it. Drag to rotate, scroll or pinch to zoom. Right-drag rotates
-        with any tool. Middle-drag pans.
+        with any tool. Middle-drag pans. Controls fade after four seconds of inactivity. Tap the scene or move
+        the pointer to bring them back.
       </p>
       {tools.map(({ title, icon: Icon, shortcut }) => (
         <div key={title} className="key">

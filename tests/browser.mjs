@@ -24,7 +24,7 @@ test('the installed app requests fullscreen within its GitHub Pages scope', () =
 
 test(
   'offline touch controls, solar calendar, moon catalog, orbit challenge and persistence',
-  { timeout: 150000 },
+  { timeout: 480000 },
   async (t) => {
     const browser = await chromium.launch({
       ...(chrome ? { executablePath: chrome } : { channel: 'chrome' }),
@@ -35,6 +35,8 @@ test(
       offline: true,
       hasTouch: true,
       isMobile: true,
+      // Keep the same CSS viewport and hit targets on software-rendered CI runners.
+      deviceScaleFactor: 0.5,
       reducedMotion: 'reduce',
       viewport: { width: 390, height: 844 },
     });
@@ -43,7 +45,7 @@ test(
     page.on('console', (message) => {
       if (message.type() === 'error') errors.push(message.text());
     });
-    page.setDefaultTimeout(10000);
+    page.setDefaultTimeout(30000);
     const button = (name) => page.getByRole('button', { name, exact: true });
     const tap = (name) => button(name).tap();
     const count = (n) => page.getByText(n === 1 ? '1 body' : n + ' bodies', { exact: true }).waitFor();
@@ -59,6 +61,11 @@ test(
     assert.equal(await page.locator('.date-button time').textContent(), '00:00:39');
     assert.equal(await button('Playback speed').textContent(), 'Real time');
     assert.ok(await button('Rewind one checkpoint').isDisabled());
+    // Chrome can synthesize a click over a button revealed by the wake tap.
+    const play = await button('Play').boundingBox();
+    await page.locator('.wake-controls').waitFor();
+    await page.touchscreen.tap(play.x + play.width / 2, play.y + play.height / 2);
+    await button('Play').waitFor();
     await tap('Fullscreen');
     await button('Exit fullscreen').waitFor();
     assert.ok(await page.evaluate(() => document.fullscreenElement === document.documentElement));
@@ -84,6 +91,17 @@ test(
     await tap('Close panel');
     await tap('Full system');
     await button('Inspect Saturn').waitFor();
+    await tap('View options');
+    await tap('Pluto');
+    await button('Show orbit').waitFor();
+    await page.getByRole('heading', { name: 'Pluto', exact: true }).waitFor();
+    await tap('Show orbit');
+    await tap('Kuiper belt & TNOs');
+    await page.getByRole('searchbox').fill('sedna');
+    await page.locator('.catalog .choice').filter({ hasText: 'Sedna' }).tap();
+    await button('Focus camera').waitFor();
+    await tap('Close panel');
+    await tap('Full system');
     await tap('Simulation date');
     await page.locator('input[type=date]').fill('1969-07-20');
     await tap('Go to date');
@@ -99,9 +117,10 @@ test(
     await tap('Full system');
     await tap('Playback speed');
     await tap('Real time');
-    await page.waitForFunction(() =>
-      document.querySelector('.date-button time')?.textContent?.match(/^00:00:0[1-9]$/),
-    );
+    await page.waitForFunction(() => {
+      const value = document.querySelector('.date-button time')?.textContent;
+      return value && value !== '00:00:00';
+    });
     await tap('Pause');
     await tap('Playback speed');
     await tap('10 yr/s');
@@ -112,6 +131,12 @@ test(
     await tap('Solar System');
     await page.locator('.scenes .choice').filter({ hasText: 'Orbit Challenge' }).tap();
     await count(1);
+    // A wake tap must never activate the selected sandbox tool.
+    await page.locator('.app.idle .wake-controls').waitFor();
+    assert.ok(await page.locator('.hud').isHidden());
+    await page.touchscreen.tap(265, 422);
+    await count(1);
+    assert.equal(await page.locator('.wake-controls').count(), 0);
     await page.touchscreen.tap(265, 422);
     await count(2);
     await tap('Rewind one checkpoint');

@@ -47,7 +47,17 @@ function CatalogIndex({ hosts, lunar, select, close }: CatalogProps) {
 
   return (
     <>
-      {hosts.includes(0) && <div className="catalog-belts">{belts.map(row)}</div>}
+      {hosts.includes(0) && (
+        <div className="catalog-belts">
+          {belts.map(row)}
+          <button className="choice" onClick={() => select({ group: 'kuiper', name: 'Pluto' })}>
+            <i className="catalog-orb orb-pluto" aria-hidden="true" />
+            Pluto
+            <span className="catalog-stat">Dwarf planet</span>
+            <ChevronRight />
+          </button>
+        </div>
+      )}
       {lunar && hosts.includes(3) && hosts.includes(9) && (
         <button
           className="choice"
@@ -164,6 +174,9 @@ function CatalogGroupView({ focus, select, days }: CatalogProps & { focus: Catal
           </button>
         )}
       </div>
+      {group === 'kuiper' && (
+        <p className="note">Select a trans-Neptunian object (TNO) to see its orbit beyond Neptune.</p>
+      )}
       <label className="catalog-search">
         <Search />
         <input

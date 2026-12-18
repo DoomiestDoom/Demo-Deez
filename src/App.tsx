@@ -40,6 +40,7 @@ import { scenes, tools, Panel, Library, Lab, ViewOptions, Help, Inspector, Build
 
 import { CatalogPanel } from './CatalogPanel';
 import { SolarDate } from './SolarDate';
+import { useIdleControls } from './useIdleControls';
 import { ONE_HOUR, ONE_YEAR, REAL_TIME, solarClock, todayTDB } from './engine/calendar';
 
 interface InstallPrompt extends Event {
@@ -140,6 +141,8 @@ export default function App() {
   const [hide, setHide] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState(false);
+  const browsing = menu !== null && !(menu === 'catalog' && stats?.solarView?.focus?.name);
+  const idle = useIdleControls(!stats || error || hide || browsing);
   const timer = useRef(0);
   const event = useRef(0);
   const notify = useCallback((message: string) => {
@@ -256,6 +259,7 @@ export default function App() {
     const keys = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
       const key = e.key.toLowerCase();
+      if (idle && (key === 'h' || key === 'escape')) return;
       if (key === 'escape') {
         if (hide) setHide(false);
         else if (menu) close();
@@ -288,7 +292,7 @@ export default function App() {
     };
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [settings, preset, simulation, hide, menu]);
+  }, [settings, preset, simulation, hide, idle, menu]);
 
   const speeds = preset === 'solar' ? (stats?.solarView?.reference ? allSpeeds : solarSpeeds) : regularSpeeds;
   const speedIdx = speeds.indexOf(settings.timeScale);
@@ -310,7 +314,7 @@ export default function App() {
   const controls = simulation && { engine: simulation, close, notify };
   const elapsed = stats ? stats.simTime / pace(preset) : 0;
   return (
-    <main className={'app' + (hide ? ' cinema' : '')}>
+    <main className={'app' + (hide ? ' cinema' : idle ? ' idle' : '')}>
       <div
         className="canvas-host"
         data-tool={settings.tool}
@@ -324,7 +328,7 @@ export default function App() {
           <p>Enable WebGL 2 and hardware acceleration in your browser, then reload the simulation.</p>
         </div>
       )}
-      <div className="hud" hidden={hide || error}>
+      <div className="hud" hidden={hide || error} inert={idle}>
         <header>
           <div className="identity">
             <div className="wordmark">
@@ -655,7 +659,12 @@ export default function App() {
         )}
         {menu === 'view' && simulation && (
           <Panel title="View options" close={close}>
-            <ViewOptions engine={simulation} solarView={stats?.solarView} {...shared} />
+            <ViewOptions
+              engine={simulation}
+              solarView={stats?.solarView}
+              openCatalog={() => setMenu('catalog')}
+              {...shared}
+            />
           </Panel>
         )}
         {menu === 'lab' && stats && controls && (
@@ -733,6 +742,8 @@ export default function App() {
           </div>
         )}
       </div>
+      {/* The first tap wakes the interface without sending a launch, selection or deletion to the canvas. */}
+      {idle && <div className="wake-controls" aria-hidden="true" />}
       {hide && (
         <button className="show-hud icon" aria-label="Show controls" onClick={() => setHide(false)}>
           <Fullscreen />

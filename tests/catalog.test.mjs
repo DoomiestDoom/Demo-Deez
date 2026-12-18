@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { MAIN_BELT, KUIPER_BELT } from '../src/engine/beltData.ts';
+import { DISTANT_TNOS, MAIN_BELT, KUIPER_BELT } from '../src/engine/beltData.ts';
 import { catalogEntries, centerOffset, groups, orbitAt } from '../src/engine/catalog.ts';
 import { MOON_DATA } from '../src/engine/moonData.ts';
 import { KM_PER_UNIT, UNITS_PER_AU } from '../src/engine/solar.ts';
@@ -49,19 +49,30 @@ test('every moon starts at its catalog position and moves in the supplied direct
 
 test('belt landmarks agree with independent JPL Horizons vectors at the epoch', () => {
   // VECTORS, TLIST=2461041.5 TDB, CENTER=500@10, geometric J2000 ecliptic AU.
-  // Targets are 1; (Ceres) and 9 (Pluto system barycenter).
+  // Targets are Ceres, Pluto system barycenter, Eris, Sedna and Gonggong.
   const landmarks = [
     ['main', 'Ceres', 469.7, [2.547982816654031, 1.287973113680162, -0.4286307219181571]],
     ['kuiper', 'Pluto', 1188.3, [19.22791884619062, -29.65238003300192, -2.38752537546694]],
+    ['kuiper', 'Eris', 1163, [85.21409498695202, 39.46350543472784, -17.4997018198493]],
+    ['kuiper', 'Sedna', 497.5, [39.39821708303492, 71.06986324179006, -17.05153632720273]],
+    ['kuiper', 'Gonggong', 615, [81.57129984574499, -37.29827537638926, -1.321222660463536]],
   ];
   for (const [group, name, radiusKm, position] of landmarks) {
     const row = catalogEntries(group).find((r) => r.name === name);
+    assert.equal(row.source, 'JPL Horizons');
+    assert.equal(
+      row.estimatedRadius,
+      DISTANT_TNOS.some(([key]) => key === name),
+    );
     assert.equal(row.radiusKm, radiusKm);
     assert.ok(orbitAt(row, 0).distanceTo(ecliptic(position)) * KM_PER_UNIT < 0.001, name);
   }
   assert.equal(MAIN_BELT.length, 4096);
   assert.ok(KUIPER_BELT.length > 2000);
-  for (const [group, data] of [['main', MAIN_BELT], ['kuiper', KUIPER_BELT]]) {
+  for (const [group, data] of [
+    ['main', MAIN_BELT],
+    ['kuiper', [...KUIPER_BELT, ...DISTANT_TNOS]],
+  ]) {
     const rows = catalogEntries(group);
     assert.equal(rows.length, data.length);
     const sizes = new Map(data.map(([name, diameter]) => [name, diameter]));

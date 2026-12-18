@@ -1,8 +1,8 @@
 const scope = self.registration.scope;
 const prefix = 'orbita:' + scope + ':';
-const version = prefix + '44c56ccc2988953bf27d';
+const version = prefix + '48b8c8adf4a5f7ad7e93';
 const files = {
-  "Orbita.html": "sha256-Xo6IqONcjJdnQGjaJOvd+sQ/vgeUy8+4OcPYCkww91I=",
+  "Orbita.html": "sha256-6T4sriM/6DsGaZ5URKmk04x0X5nDzMiHUk0GvDhZth4=",
   "THIRD-PARTY-NOTICES.txt": "sha256-TmE0Eb3yR858l2yCzpZ3TsY9wqzm1ChibVcFfCv/h9E=",
   "assets/2k_earth_daymap-DKLT2WuX.jpg": "sha256-dn7h3G6zgCaZv8z28mSID4rNC4DeMZHNJJhP4nmwe3w=",
   "assets/2k_jupiter-CEiO5JSj.jpg": "sha256-sPBNAFNQJSY2sOM5b8WSVIy9npEmsmnTLVxqvUsOTys=",
@@ -14,8 +14,8 @@ const files = {
   "assets/2k_venus_atmosphere-gS8AudbJ.jpg": "sha256-IlASrUkRcwYFxOGJyio79nT85QzEiqtBArk2tH1pkaw=",
   "assets/catalog-data-S6zggUe0.js": "sha256-uvVJdWaWZTzm4dxYVB87KnnQHkXATbqoShGHqjHaDjE=",
   "assets/epochs-G-U1xvQ2.js": "sha256-sic5/q61qWO4JmsaBRj4mOS2ce9CO3pZVSam/4s9/Pw=",
-  "assets/index-BM6aPm_y.js": "sha256-bHwONYgGTxTXIcAHdU/r68xNi+rZT/VFZj+Qi+aJvMo=",
-  "assets/index-DChRHSAd.css": "sha256-9WLVlJN4WjMZRDQguIvt49Gp0gz4NQgNiqbU5tplgdU=",
+  "assets/index-DSd-Uzpd.js": "sha256-0rKU/7EtGjDMFicINFcR9RS3rwGgc5wvmQGb+1FnuSY=",
+  "assets/index-DZ3W91gs.css": "sha256-t1e+fhqHovFPiVzxyuUTL3HkTS30W872KlQX11ihJN8=",
   "assets/jetbrains-mono-cyrillic-wght-normal-D73BlboJ.woff2": "sha256-0nRgTEB1f5jwffYjqLj7UZRQim+k9UE6ehB/CeO3RSo=",
   "assets/jetbrains-mono-greek-wght-normal-Bw9x6K1M.woff2": "sha256-7oYxmAd/MJP/qBwHJYHMS9YIoE5gqKnAuEY5bOTxQQk=",
   "assets/jetbrains-mono-latin-ext-wght-normal-DBQx-q_a.woff2": "sha256-eb/aubpGfibupBIubyVn4YjdigmoxzDVAfxIfEq5nG4=",
@@ -36,8 +36,8 @@ const files = {
   "icons/orbita-192.png": "sha256-aIlPa+F0VXZWnLT9gLYoVnUjfhV+vrmUt+gDqVknmLM=",
   "icons/orbita-512-maskable.png": "sha256-ZvAibs7LVpJwcQEjEFTlbnO5kOct66Hxi8WGz7MQwgE=",
   "icons/orbita-512.png": "sha256-928jGLdDkXDRildh0+mduNyFUdy14jWVe5tNjF3MvRo=",
-  "index.html": "sha256-4OWXETPhcuPOIxP53ZA6RbvfnbIPl28MdLCy7fBTTDA=",
-  "manifest.webmanifest": "sha256-RlA7+eQHdKbRXL2cHEZeevXjuvWrcMvXnaYtpJfmGrE=",
+  "index.html": "sha256-7+N4alfCKcWSKHdp/0GUA00LywHY+rrJjBwLREpfL6c=",
+  "manifest.webmanifest": "sha256-SmQFPCycy7yYFAQTyLBwA+LJ+HvLPlJHvhYCf9HQ3iM=",
   "orbita.svg": "sha256-ErrcIHr7DoBlalrxfm2Bn5iF+ZrgDfAsGqmxylX+gTo="
 };
 const assets = new Map(Object.entries(files).map(([path, hash]) => [new URL(path, scope).href, hash]));

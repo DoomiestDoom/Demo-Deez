@@ -398,3 +398,44 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+# Planet and Moon map credits
+
+Orbita includes nine unmodified 2048 × 1024 JPEGs. Orbita shades the
+maps as the bodies rotate. Colors and cloud contrast are adjusted at
+render time, particularly on Venus, Uranus and Neptune. Cloud patterns,
+polar caps and snow cover do not track the selected date.
+
+## Planets
+
+[Solar System Scope](https://www.solarsystemscope.com/textures/) created
+the following maps from NASA imagery and elevation data, with adjustments
+to color and contrast and illustrative detail where coverage was incomplete.
+All eight maps are licensed under
+[Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
+
+- [Mercury](https://www.solarsystemscope.com/textures/download/2k_mercury.jpg)
+- [Venus atmosphere](https://www.solarsystemscope.com/textures/download/2k_venus_atmosphere.jpg)
+- [Earth Day Map](https://www.solarsystemscope.com/textures/download/2k_earth_daymap.jpg)
+- [Mars](https://www.solarsystemscope.com/textures/download/2k_mars.jpg)
+- [Jupiter](https://www.solarsystemscope.com/textures/download/2k_jupiter.jpg)
+- [Saturn](https://www.solarsystemscope.com/textures/download/2k_saturn.jpg)
+- [Uranus](https://www.solarsystemscope.com/textures/download/2k_uranus.jpg)
+- [Neptune](https://www.solarsystemscope.com/textures/download/2k_neptune.jpg)
+
+The ice giant colors follow the [Oxford reconstruction of visible light
+images](https://www.ox.ac.uk/news/2024-01-05-new-images-reveal-what-neptune-and-uranus-really-look-0).
+The Earth map is a cloud-free composite with a separate simulated cloud layer.
+
+## Moon
+
+Ernie Wright (USRA) created the [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/)
+for NASA Goddard's Scientific Visualization Studio. Its
+[lunar color map](https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/lroc_color_2k.jpg)
+uses the Lunar Reconnaissance Orbiter Camera mosaic from NASA, GSFC and
+Arizona State University. NASA filled the polar regions with laser
+altimeter reflectance data and adjusted the color for visualization.
+
+See [NASA's image and media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/).
+Use of these images does not imply NASA endorsement.

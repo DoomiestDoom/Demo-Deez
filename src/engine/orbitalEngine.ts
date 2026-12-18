@@ -29,7 +29,7 @@ import {
 } from './physics';
 
 import { BASE_G, DAYS_PER_UNIT, solarRadius } from './solar';
-import { systemFraming } from './tnoView';
+import { systemFraming, systemViewport } from './tnoView';
 import { SolarCatalog } from './solarCatalog';
 import { PlanetCalendar, MIN_DAY, MAX_DAY, REAL_TIME, todayTDB } from './calendar';
 import { solarFrame } from './solarRotation';
@@ -2069,15 +2069,13 @@ export class OrbitalEngine {
       // Leave room for the inspector when following a planet on a phone.
       const width = this.container.clientWidth,
         height = this.container.clientHeight;
-      if (
-        this.catalogFocus?.system &&
-        this.container.parentElement?.querySelector('.hud:not([hidden],[inert]) .panel.catalog')
-      ) {
-        const phone = width <= 565;
+      const viewport = this.catalogFocus?.system && systemViewport(this.container);
+      if (viewport && viewport.panel) {
+        const { left, right, phone } = viewport;
         this.camera.setViewOffset(
           width,
           height,
-          phone ? 0 : Math.min(width * 0.19, 184),
+          (width - left - right) / 2,
           phone ? height * 0.18 : 0,
           width,
           height,

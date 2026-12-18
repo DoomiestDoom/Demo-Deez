@@ -9,8 +9,21 @@ import type { CelestialBody } from './orbitalEngine';
 const scale = 1 / KM_PER_UNIT;
 const plutoPole = catalogFrame('Pluto')!.axis;
 
+// A folding screen can have the aspect ratio of a phone with the controls
+// of a tablet. Measure the actual space between the toolbar and catalog.
+export function systemViewport(container: HTMLElement) {
+  const width = container.clientWidth;
+  const hud = container.parentElement?.querySelector('.hud:not([hidden],[inert])');
+  const panel = hud?.querySelector<HTMLElement>('.panel.catalog');
+  const tools = hud?.querySelector<HTMLElement>('.tools');
+  const phone = width <= 565;
+  const left = tools && !phone ? tools.offsetLeft + tools.offsetWidth : 0;
+  const right = panel && !phone ? panel.offsetLeft : width;
+  return { left, right, panel: !!panel, phone };
+}
+
 export function systemFraming(aspect: number) {
-  return aspect < 0.75 ? Math.max(1.85, 1.08 / aspect) : Math.max(1, 1.62 / aspect);
+  return aspect < 0.75 ? Math.max(1.85, 1.08 / aspect) : Math.max(1, 1.72 / aspect);
 }
 
 export function systemTarget(
@@ -167,6 +180,7 @@ export class TnoView {
     );
     this.center.hidden = !system.primary.id || !!focus.wide || !!focus.closeUp || !center.visible;
     if (!this.center.hidden) place(this.center, center.x, center.y);
+    const { left, right } = systemViewport(this.marks.parentElement!);
     const labels: { x: number; y: number }[] = [];
     const now = performance.now();
     const refresh = now - this.lastDraw > 300 || settings.paused;
@@ -206,14 +220,18 @@ export class TnoView {
         place(dot, x, y);
       }
       if (!settings.showLabels) continue;
+      const pad = Math.min(69, m.name.length * 4.2 + 10);
+      const labelX = THREE.MathUtils.clamp(x, left + pad, right - pad);
+      if (Math.abs(labelX - x) > pad) continue;
       const sign = y < center.y ? -1 : 1;
       let ly = y + sign * (r + 14);
-      const overlaps = (at: number) => labels.some((l) => Math.abs(l.x - x) < 70 && Math.abs(l.y - at) < 22);
+      const overlaps = (at: number) =>
+        labels.some((l) => Math.abs(l.x - labelX) < 70 && Math.abs(l.y - at) < 22);
       if (overlaps(ly)) ly = y - sign * (r + 14);
       if (overlaps(ly)) continue;
-      labels.push({ x, y: ly });
+      labels.push({ x: labelX, y: ly });
       button.hidden = false;
-      place(button, x, ly);
+      place(button, labelX, ly);
     }
     updateBodyArt([...bodies, ...this.members], day / DAYS_PER_UNIT);
   }

@@ -253,6 +253,31 @@ stay visible while you browse, search or edit settings.
 - **Orrery** keeps the original compressed layout and loads older Solar System
   saves. Use it to see the eight planets together at larger apparent sizes.
 
+## Browse Moon phases
+
+Select the **simulation date → Moon phases** to explore any month from
+1850 through 2149. Pick a day to see the Moon's sunlit fraction and its
+distance from Earth. Use the arrow keys to move by a day or a week, and
+Home or End to reach the first or last day of the month. Try January 2026
+and compare the 3rd, 11th, 19th and 26th.
+
+Browsing leaves the simulation alone. **Date entry** copies the selection
+back to the date field. **Go to date** jumps to midnight TDB and pauses.
+In an edited system, this restores the reference positions. Rewind returns
+to your edits. The Moon icon beside the clock, where space permits, tracks
+the current simulation time in the reference Solar System.
+
+The [calendar](src/engine/moonPhase.ts) samples the Sun, Earth and Moon
+at midnight TDB using a separate copy of the DE440s simulation. The angle
+at the Moon gives the illuminated fraction as seen from Earth's center.
+“Near” indicates a geocentric ecliptic longitude difference within 7° of a
+principal phase. See the [US Naval Observatory phase tables](https://aa.usno.navy.mil/data/MoonPhases)
+for exact event times in Universal Time.
+
+The [lunar map](docs/map-credits.md#moon) stays centered on the near side.
+Waxing lights the right side and waning lights the left. The illustration
+omits libration, local viewing orientation and eclipse shadows.
+
 ## Measure light travel time
 
 Open **View options → Light travel time** to compare the time a signal

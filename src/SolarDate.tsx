@@ -14,6 +14,7 @@ import {
 import { solarDate, DAYS_PER_UNIT } from './engine/solar';
 import { FUTURE_ANCHOR_END } from './engine/solarFuture';
 import { Panel } from './controls';
+import { MoonCalendar, MoonLink } from './MoonCalendar';
 import type { OrbitalEngine } from './engine/orbitalEngine';
 
 export function DateForm({
@@ -23,7 +24,7 @@ export function DateForm({
 }: {
   days: number;
   jump: (day: number, live?: boolean) => void;
-  children: (day: number) => ReactNode;
+  children: (day: number, yearOnly: boolean) => ReactNode;
 }) {
   const [value, setValue] = useState(() => isoDay(Math.max(MIN_DAY, days)));
   const [yearOnly, toggle] = useState(() => yearAt(days) > 9999);
@@ -80,7 +81,7 @@ export function DateForm({
       {yearOnly && !validDay(day) && (
         <p className="note">Choose a year from 1850 to {yearAt(LAST_DAY).toLocaleString('en-US')}.</p>
       )}
-      {children(day)}
+      {children(day, yearOnly)}
       <div className="row">
         <button className="primary" type="submit" disabled={!validDay(day)}>
           <CalendarDays /> Go to date
@@ -108,17 +109,36 @@ export function SolarDate({
   reference: boolean;
   close: () => void;
 }) {
+  const [phases, showPhases] = useState<number>();
+  const [draft, setDraft] = useState<number>();
+  const jump = (day: number, live?: boolean) => {
+    engine.goToDay(day, live);
+    close();
+  };
+  if (phases !== undefined) {
+    return (
+      <Panel key="moon" close={close} side="calendar moon-calendar" title="Moon phases">
+        <MoonCalendar
+          engine={engine}
+          day={phases}
+          reference={reference}
+          jump={jump}
+          back={(day) => {
+            setDraft(day);
+            showPhases(undefined);
+          }}
+        />
+      </Panel>
+    );
+  }
   return (
     <Panel close={close} side="calendar" title="Simulation date">
-      <DateForm
-        days={days}
-        jump={(day, live) => {
-          engine.goToDay(day, live);
-          close();
-        }}
-      >
-        {(day) => (
+      <DateForm days={draft ?? days} jump={jump}>
+        {(day, yearOnly) => (
           <>
+            {!yearOnly && day >= MIN_DAY && day <= MAX_DAY && (
+              <MoonLink engine={engine} day={day} open={showPhases} returning={day === draft} />
+            )}
             <p className="note">
               {day > FUTURE_ANCHOR_END
                 ? 'The Sun changes size and loses mass. Planetary orbits widen. Planets are removed when the Sun reaches their closest approach. Tides could change Earth’s fate.'

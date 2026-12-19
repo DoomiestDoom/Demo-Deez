@@ -46,6 +46,8 @@ import { scenes, tools, Panel, Library, Lab, ViewOptions, Help, Inspector, Build
 import { CatalogPanel } from './CatalogPanel';
 import { MilkyWay, GalaxyIcon } from './MilkyWay';
 import { SolarDate } from './SolarDate';
+import { MoonDisc } from './MoonPortrait';
+import { phaseLabel } from './MoonCalendar';
 import { LightTime, LightTimeLink } from './LightTime';
 import { SolarTimeline } from './SolarTimeline';
 import { ageDay, DAYS_PER_GYR, solarEnd } from './engine/liveSun';
@@ -815,12 +817,13 @@ export default function App() {
             {preset === 'solar' ? (
               <button
                 className="date-button"
-                data-guide="Choose a date to see where the planets were or will be. Choose Now to return to the present."
+                data-guide="Choose a date to move the planets, or open Moon phases to explore a month of lunar views from Earth. Choose Now to return to the present."
                 aria-label="Simulation date"
+                title={stats?.solarView?.moon && phaseLabel(stats.solarView.moon)}
                 aria-expanded={menu === 'date'}
                 onClick={() => toggle('date')}
               >
-                <Clock3 />
+                {stats?.solarView?.moon ? <MoonDisc phase={stats.solarView.moon} /> : <Clock3 />}
                 <span>{solarDate(simTime)}</span>
                 {settings.timeScale < 0.1 && days < 1e10 && <time>{solarClock(days)}</time>}
                 <ChevronDown />

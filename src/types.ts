@@ -71,6 +71,7 @@ export interface EngineStats {
     focus: CatalogFocus | null;
     center?: CenterStats;
     sun?: SunStats;
+    moon?: import('./engine/moonPhase').MoonPhase;
     bodies: SolarReading[];
   };
   preset: ScenePresetId;

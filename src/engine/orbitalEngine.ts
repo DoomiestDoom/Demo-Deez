@@ -42,6 +42,7 @@ import { systemFraming, systemViewport } from './tnoView';
 import { catalogFit, SolarCatalog } from './solarCatalog';
 import { alignSolarFrame, massCenter } from './solarCenter';
 import { solarReadings } from './lightTime';
+import { moonMonth, moonPhase } from './moonPhase';
 import { PlanetCalendar, PlaybackClock, validDay, LAST_DAY, MAX_DAY, REAL_TIME, todayTDB } from './calendar';
 import { setFuture } from './solarFuture';
 import { SOLAR_DATA } from './solarData';
@@ -700,6 +701,20 @@ export class OrbitalEngine {
     this.onSettingsSync?.(changes);
     this.seekReference(THREE.MathUtils.clamp(start, 0, solarEnd));
     if (reframe) this.solarRegion(true);
+  }
+
+  public moonMonth(day: number) {
+    return moonMonth(calendar, day);
+  }
+
+  private liveMoon() {
+    const day = this.simTime * DAYS_PER_UNIT;
+    if (!this.reference || !validDay(day) || day > MAX_DAY) return;
+    const position = (index: number) => this.bodies.find((b) => b.solarIndex === index)?.pos;
+    const sun = position(0);
+    const earth = position(3);
+    const moon = position(9);
+    if (sun && earth && moon) return moonPhase(sun, earth, moon);
   }
 
   public goToDay(day: number, live = false) {
@@ -2541,6 +2556,7 @@ export class OrbitalEngine {
                 inner: this.controls.getDistance() < framing('solar', this.camera.aspect).length() * 0.25,
                 closeUp: this.controls.getDistance() < 5,
                 bodies: solarReadings(this.bodies),
+                moon: this.liveMoon(),
               }
             : undefined,
         preset: this.currentPreset,

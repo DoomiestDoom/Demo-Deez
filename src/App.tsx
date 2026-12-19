@@ -12,12 +12,10 @@ import {
   Clock3,
   Copy,
   Download,
-  ExternalLink,
   FastForward,
   FlaskConical,
   Focus,
   Fullscreen,
-  Heart,
   History,
   Layers,
   Maximize,
@@ -59,6 +57,7 @@ import { GravityDrop } from './GravityDrop';
 import { SolarTimeline } from './SolarTimeline';
 import { ageDay, DAYS_PER_GYR, solarEnd } from './engine/liveSun';
 import { Guide, useGuide } from './Guide';
+import { SupportLink } from './SupportLink';
 import { useIdleControls } from './useIdleControls';
 import { useScreensaver } from './useScreensaver';
 import { ScreensaverControls } from './ScreensaverControls';
@@ -655,7 +654,7 @@ export default function App() {
               onClick={() => toggle('scenes')}
               aria-expanded={menu === 'scenes'}
             >
-              {scene.title}
+              <span>{scene.title}</span>
               <ChevronDown />
             </button>
           </div>
@@ -731,6 +730,7 @@ export default function App() {
               <Share2 />
               <span>Share</span>
             </button>
+            <SupportLink placement="header" />
           </nav>
         </header>
         {stats?.solarView && !menu && tool.id === 'focus' && (
@@ -1175,20 +1175,7 @@ export default function App() {
                 <span>What’s new</span>
               </button>
             )}
-            <a
-              className="choice"
-              href="https://ko-fi.com/doomiestdoom"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Opens Ko-fi in a new tab"
-            >
-              <Heart />
-              <span>
-                Support the developer
-                <small>DoomiestDoom on Ko-fi</small>
-              </span>
-              <ExternalLink />
-            </a>
+            <SupportLink placement="controls" />
             <Help />
           </Panel>
         )}

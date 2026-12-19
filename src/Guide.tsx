@@ -1,13 +1,14 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, List } from 'lucide-react';
 import { scenes } from './controls';
+import { SupportLink } from './SupportLink';
 import { readPreference, writePreference } from './engine/preferences';
 import { placeGuide } from './engine/guidePlacement';
 import './guide.css';
 
 type Mode = 'welcome' | 'tour' | 'changes' | null;
 type Stop = {
-  target: HTMLButtonElement;
+  target: HTMLElement;
   title: string;
   hint: string;
   group: string;
@@ -18,7 +19,7 @@ type Stop = {
 // can be explored without adding another step to the short first-run path.
 function readStops(hud: HTMLElement): Stop[] {
   const stops: Stop[] = [];
-  for (const target of hud.querySelectorAll<HTMLButtonElement>('button[data-guide]')) {
+  for (const target of hud.querySelectorAll<HTMLElement>('[data-guide]')) {
     if (!target.getClientRects().length) continue;
     const title = (target.getAttribute('aria-label') || target.textContent || '')
       .trim()
@@ -294,6 +295,7 @@ export const Guide = memo(function Guide({ guide }: { guide: ReturnType<typeof u
             {!welcome && !preview && last ? <Check /> : <ArrowRight />}
           </button>
         </div>
+        <SupportLink placement="tour" />
         {stop && (
           <div className="guide-track" aria-hidden="true">
             <i style={{ width: ((current + 1) * 100) / route.length + '%' }} />

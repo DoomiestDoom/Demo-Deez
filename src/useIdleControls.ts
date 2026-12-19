@@ -19,7 +19,7 @@ export function useIdleControls(keepVisible: boolean) {
       clearTimeout(timer);
       if (pointers.size) return;
       timer = window.setTimeout(() => {
-        if (!document.activeElement?.matches('button:focus-visible, input, textarea, select')) setIdle(true);
+        if (!document.activeElement?.matches(':is(button, a):focus-visible, input, textarea, select')) setIdle(true);
       }, idleDelay);
     };
     const down = (e: PointerEvent) => {

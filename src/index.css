@@ -147,6 +147,7 @@ button:disabled {
 }
 button:focus-visible,
 a.choice:focus-visible,
+.support-link:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--amber);
   outline-offset: 3px;
@@ -231,6 +232,9 @@ footer > *,
   background: rgba(207, 222, 255, 0.22);
   flex-shrink: 0;
 }
+.identity {
+  min-width: 0;
+}
 .identity .separator {
   margin: 0 15px 0 22px;
   height: 25px;
@@ -241,6 +245,12 @@ footer > *,
   font-weight: 600;
   border-radius: 9px;
   padding: 10px;
+  min-width: 0;
+}
+.scene-select span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .scene-select svg,
 .speed svg,
@@ -273,6 +283,27 @@ header nav .separator {
 .share svg {
   width: 16px;
   height: 16px;
+}
+.support-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 39px;
+  padding: 0 12px;
+  border-radius: 11px;
+  color: var(--amber);
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.support-link svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2;
+}
+.support-link:hover {
+  background: #ffbb7314;
 }
 .surface {
   background: var(--glass);
@@ -948,6 +979,14 @@ dd {
   header nav {
     gap: 1px;
   }
+  header .support-link {
+    width: 40px;
+    padding: 0;
+    flex-shrink: 0;
+  }
+  header .support-link span {
+    display: none;
+  }
   .help span,
   .help svg:first-child {
     display: none;
@@ -962,6 +1001,11 @@ dd {
     font-size: 11px;
   }
 }
+@media (min-width: 741px) and (max-width: 810px) {
+  header nav:has(.install-app) .share span {
+    display: none;
+  }
+}
 @media (max-width: 740px) {
   :root {
     --gutter: 13px;
@@ -973,11 +1017,6 @@ dd {
   .wordmark {
     font-size: 0;
     gap: 0;
-  }
-  .scene-select {
-    white-space: nowrap;
-    overflow: hidden;
-    max-width: calc(100vw - 240px);
   }
   .wordmark img {
     width: 33px;
@@ -1002,9 +1041,11 @@ dd {
     border: 0;
     background: none;
   }
-  header nav .icon {
+  header nav .icon,
+  header .support-link {
     width: 34px;
     height: 36px;
+    min-height: 36px;
   }
   header nav .icon svg,
   .share svg {
@@ -1200,10 +1241,7 @@ dd {
     font-size: 16px;
   }
 }
-@media (max-width: 380px) {
-  :root {
-    --gutter: 8px;
-  }
+@media (max-width: 415px) {
   .wordmark img {
     width: 26px;
     height: 26px;
@@ -1211,11 +1249,22 @@ dd {
   .scene-select {
     font-size: 12px;
     padding: 6px 3px;
-    max-width: calc(100vw - 200px);
   }
   header nav .icon,
+  header .support-link,
   .share {
     width: 30px;
+  }
+}
+@media (max-width: 380px) {
+  :root {
+    --gutter: 8px;
+  }
+  header nav {
+    gap: 0;
+  }
+  .scene-select {
+    padding-inline: 0;
   }
   .tools .icon {
     width: 33px;
@@ -1570,12 +1619,6 @@ summary {
   .hud {
     --dock-width: min(354px, calc(100vw - 2 * var(--edge)));
     --row-height: clamp(34px, 4.7dvh, 40px);
-  }
-  .identity {
-    min-width: 0;
-  }
-  .scene-select {
-    max-width: none;
   }
   .readings,
   .help {

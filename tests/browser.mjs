@@ -429,18 +429,27 @@ async function checkGravityDrop(page, button, activate) {
   assert.equal(await button('Simulation date').textContent(), date);
 }
 
+async function checkSupportLink(container) {
+  const support = container.getByRole('link', { name: /^Support / });
+  assert.ok(await support.isVisible());
+  assert.equal(await support.getAttribute('href'), 'https://ko-fi.com/doomiestdoom');
+  assert.equal(await support.getAttribute('target'), '_blank');
+  assert.match(await support.getAttribute('rel'), /\bnoreferrer\b/);
+}
+
 async function checkGuide(page, button, activate) {
   const guide = page.locator('dialog.guide');
   const title = guide.locator('h2');
   const picker = guide.getByRole('combobox', { name: 'Tour stop' });
   await guide.getByText('Welcome to Orbitona', { exact: true }).waitFor();
+  await checkSupportLink(guide);
   await button('Start tour').tap();
   await picker.waitFor();
   await page.evaluate(() => document.fonts.ready);
 
-  // Discover the actual controls independently of the tour. A new button
+  // Discover the actual controls independently of the tour. A new control
   // without a hint or a missing stop should fail the same build that adds it.
-  const controls = await page.locator('.hud > :is(header, nav, footer) button').evaluateAll((buttons) =>
+  const controls = await page.locator('.hud > :is(header, nav, footer) :is(button, a)').evaluateAll((buttons) =>
     buttons.map((el) => ({
       name: (el.getAttribute('aria-label') || el.textContent).trim().replace(/ \(\d+\)$/, ''),
       visible: !!el.getClientRects().length,
@@ -495,6 +504,7 @@ async function checkGuide(page, button, activate) {
   assert.ok(nova);
   await page.touchscreen.tap(nova.x + nova.width / 2, nova.y + nova.height / 2);
   assert.equal(await title.textContent(), 'Supernova');
+  await checkSupportLink(guide);
   assert.equal(await page.locator('.tools button[aria-pressed="true"]').getAttribute('data-step'), '1');
   await activate('Resume');
   await activate('Next');
@@ -502,19 +512,17 @@ async function checkGuide(page, button, activate) {
   await activate('Back');
   for (const [index, step] of steps.entries()) {
     assert.equal(await title.textContent(), step.name);
+    await checkSupportLink(guide);
     await activate(index === steps.length - 1 ? 'Finish' : 'Next');
   }
   await guide.waitFor({ state: 'hidden' });
   await page.reload();
   await page.getByText('10 bodies', { exact: true }).waitFor();
   assert.equal(await guide.isVisible(), false);
+  await checkSupportLink(page.getByRole('navigation', { name: 'Simulation options' }));
   await activate('Controls');
   assert.equal(await button('What’s new').count(), 0);
-  const support = page.getByRole('region', { name: 'Controls' }).getByRole('link', { name: /Support the developer/ });
-  assert.ok(await support.isVisible());
-  assert.equal(await support.getAttribute('href'), 'https://ko-fi.com/doomiestdoom');
-  assert.equal(await support.getAttribute('target'), '_blank');
-  assert.match(await support.getAttribute('rel'), /\bnoreferrer\b/);
+  await checkSupportLink(page.getByRole('region', { name: 'Controls' }));
   await activate('Replay tour');
   await picker.waitFor();
   assert.equal(await title.textContent(), 'Explore');
@@ -540,6 +548,10 @@ async function checkGuide(page, button, activate) {
   // The update marker must not push the discovery button into the calendar.
   for (const width of [320, 384, 390]) {
     await page.setViewportSize({ width, height: 844 });
+    const support = await page.locator('header a.support-link').boundingBox();
+    assert.ok(support.width >= 30 && support.x + support.width <= width, 'Support link at ' + width);
+    assert.ok(await page.locator('.scene-select span').evaluate((el) => el.scrollWidth <= el.clientWidth),
+      'Clipped scene name at ' + width);
     const date = await button('Simulation date').boundingBox();
     const discover = await button('Today’s discovery').boundingBox();
     assert.ok(date.x + date.width <= discover.x, 'Overlapping shortcuts at ' + width);
@@ -547,6 +559,7 @@ async function checkGuide(page, button, activate) {
   await activate('Controls');
   await activate('What’s new');
   await picker.waitFor();
+  await checkSupportLink(guide);
   const changes = [await title.textContent()];
   await activate('Next');
   changes.push(await title.textContent());

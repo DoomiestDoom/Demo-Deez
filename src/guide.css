@@ -158,6 +158,16 @@ dialog.guide {
   font: 500 12px var(--mono);
   color: #b7c6d9;
 }
+.guide-card .support-link {
+  margin: 12px 0 -8px;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 0;
+}
+.guide-card .support-link svg:last-child {
+  width: 14px;
+  height: 14px;
+}
 .guide-track {
   height: 3px;
   background: #99caff19;

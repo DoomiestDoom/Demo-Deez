@@ -41,6 +41,7 @@ import { BASE_G, DAYS_PER_UNIT, solarRadius, KM_PER_UNIT, SUN_MASS } from './sol
 import { systemFraming, systemViewport } from './tnoView';
 import { catalogFit, SolarCatalog } from './solarCatalog';
 import { alignSolarFrame, massCenter } from './solarCenter';
+import { solarReadings } from './lightTime';
 import { PlanetCalendar, PlaybackClock, validDay, LAST_DAY, MAX_DAY, REAL_TIME, todayTDB } from './calendar';
 import { setFuture } from './solarFuture';
 import { SOLAR_DATA } from './solarData';
@@ -2539,9 +2540,7 @@ export class OrbitalEngine {
                 sun: this.catalog.sunStats,
                 inner: this.controls.getDistance() < framing('solar', this.camera.aspect).length() * 0.25,
                 closeUp: this.controls.getDistance() < 5,
-                bodies: this.bodies
-                  .filter((b) => b.solarIndex !== undefined)
-                  .map(({ id, name, solarIndex }) => ({ id, name, index: solarIndex! })),
+                bodies: solarReadings(this.bodies),
               }
             : undefined,
         preset: this.currentPreset,

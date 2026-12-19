@@ -46,6 +46,7 @@ import { scenes, tools, Panel, Library, Lab, ViewOptions, Help, Inspector, Build
 import { CatalogPanel } from './CatalogPanel';
 import { MilkyWay, GalaxyIcon } from './MilkyWay';
 import { SolarDate } from './SolarDate';
+import { LightTime, LightTimeLink } from './LightTime';
 import { SolarTimeline } from './SolarTimeline';
 import { ageDay, DAYS_PER_GYR, solarEnd } from './engine/liveSun';
 import { Guide, useGuide } from './Guide';
@@ -101,6 +102,7 @@ type Menu =
   | 'builder'
   | 'lab'
   | 'view'
+  | 'light'
   | 'save'
   | 'share'
   | 'speed'
@@ -340,7 +342,7 @@ export default function App() {
   };
   const setSpeed = (timeScale: number) => {
     change({ timeScale, paused: false });
-    close();
+    if (menu !== 'light') close();
   };
   const restore = () => {
     simulation?.rewind();
@@ -467,6 +469,12 @@ export default function App() {
   const controls = simulation && { engine: simulation, close, notify };
   const elapsed = stats ? stats.simTime / pace(preset) : 0;
   const touring = tour.active || discovering;
+  const lightLink = stats?.solarView?.bodies.some((b) => b.earthKm !== undefined) && (
+    <LightTimeLink
+      km={menu === 'view' ? undefined : stats.solarView.bodies.find((b) => b.id === stats.selected?.id)?.earthKm}
+      open={() => setMenu('light')}
+    />
+  );
   return (
     <main
       className={
@@ -573,7 +581,7 @@ export default function App() {
             </IconButton>
             <IconButton
               label="View options"
-              guide="Change the sky, labels, trails and orbit lines. Set the idle delay for screensaver flybys here."
+              guide="Compare light travel times from Earth and send a simulated pulse. Change the sky, labels, trails, orbits and screensaver delay here."
               active={menu === 'view'}
               click={() => toggle('view')}
             >
@@ -1085,10 +1093,16 @@ export default function App() {
             <Builder {...shared} />
           </Panel>
         )}
+        {menu === 'light' && (
+          <Panel title="Light travel time" side="light-panel" close={close}>
+            <LightTime bodies={stats?.solarView?.bodies ?? []} initial={stats?.selected?.solar?.index} />
+          </Panel>
+        )}
         {menu === 'view' && simulation && (
           <Panel title="View options" close={close}>
             <ViewOptions
               engine={simulation}
+              lightLink={lightLink}
               screensaver={<ScreensaverControls tour={tour} onStart={close} />}
               solarView={stats?.solarView}
               openGalaxy={openGalaxy}
@@ -1164,6 +1178,7 @@ export default function App() {
         {!menu && stats?.selected && simulation && (
           <Inspector
             body={stats.selected}
+            lightLink={stats.selected.solar?.index !== undefined && lightLink}
             engine={simulation}
             close={() => simulation.clearSelection()}
             catalog={(group) => {

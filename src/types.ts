@@ -54,6 +54,13 @@ export interface SelectedBodyInfo {
   orbitState: 'Primary' | 'Circular' | 'Elliptical' | 'Hyperbolic' | 'Free';
 }
 
+export interface SolarReading {
+  id: number;
+  name: string;
+  index: number;
+  earthKm?: number;
+}
+
 export interface EngineStats {
   bodies: number;
   historyLength: number;
@@ -64,7 +71,7 @@ export interface EngineStats {
     focus: CatalogFocus | null;
     center?: CenterStats;
     sun?: SunStats;
-    bodies: { id: number; name: string; index: number }[];
+    bodies: SolarReading[];
   };
   preset: ScenePresetId;
   mission: { orbits: number; complete: boolean } | null;

@@ -478,6 +478,20 @@ test(
     assert.equal(await page.locator('.date-button span').textContent(), '01 Jan 2026');
     await activate('Inspect Saturn');
     await button('Focus camera').waitFor();
+    const delay = page.locator('.inspect .light-link');
+    await delay.filter({ hasText: '1 h 20 min 48 s' }).tap();
+    const signal = page.locator('.light-panel .signal');
+    const times = signal.locator('dd');
+    assert.deepEqual(await times.allTextContents(), ['1 h 20 min 48 s', '2 h 41 min 36 s']);
+    const pulse = signal.locator('button');
+    await pulse.press('Enter');
+    await signal.getByText('Outbound').waitFor();
+    await page.locator('.signal-targets button').filter({ hasText: 'Moon' }).tap();
+    assert.deepEqual(await times.allTextContents(), ['1.20 s', '2.41 s']);
+    await pulse.filter({ hasText: 'Real time' }).tap();
+    await signal.getByText('Echo received').waitFor();
+    await activate('Close panel');
+    await page.locator('.inspect h2').filter({ hasText: 'Saturn' }).waitFor();
     await activate('Close panel');
     await activate('Inner planets');
     await activate('Inspect Earth');
@@ -498,6 +512,7 @@ test(
     await activate('Orbits');
     await activate('Inspect Moon');
     await page.getByText('361,026 km', { exact: true }).waitFor();
+    assert.equal(await delay.locator('span').textContent(), '1.20 s');
     await activate('Focus camera');
     await activate('Close panel');
     await activate('Full system');

@@ -16,6 +16,7 @@ import charon from '../maps/charon.jpg';
 // North up, longitude zero at the center except on Pluto. Vite embeds the same JPEGs
 // in the offline build. Each body owns and disposes its own texture.
 const maps = [null, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, moon];
+export const solarMap = (index: number) => maps[index];
 
 export function loadSurfaceMap(solarIndex?: number, catalogName?: string): THREE.Texture | null {
   const url =

@@ -253,6 +253,25 @@ stay visible while you browse, search or edit settings.
 - **Orrery** keeps the original compressed layout and loads older Solar System
   saves. Use it to see the eight planets together at larger apparent sizes.
 
+## Measure light travel time
+
+Open **View options → Light travel time** to compare the time a signal
+would take to reach the Moon, Sun or another planet from Earth. Pick a
+destination and choose **Send pulse**. Try the Moon first to watch a
+round trip in real time. Longer trips play at the speed shown on the
+button. Selecting a different destination cancels the pulse.
+
+You can also choose **Light from Earth** in a body’s inspector.
+The list updates as the bodies move. Speed up playback to see how the
+delay to Mars changes. A pulse uses the distance when you send it,
+independently of the simulation clock.
+
+Orbitona divides the straight-line separation between the modeled centers
+by 299,792.458 km/s. The round trip assumes stationary endpoints and an
+instant reply. Mars and the giant planets use their system barycenters.
+The diagram illustrates the timing and omits the relative sizes and
+distances. These estimates leave the simulated positions unchanged.
+
 ## Choose the sky background
 
 Open **View options → Sky background**. **Steady** keeps a field of real stars

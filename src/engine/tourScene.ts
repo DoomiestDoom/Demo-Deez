@@ -240,7 +240,7 @@ class FlybyScene {
 export class DiscoveryScene extends FlybyScene {
   private subject?: TourDestination;
   paused = false;
-  editing = false;
+  covered = false;
 
   constructor(private renderer: WebGLRenderer) {
     super();
@@ -264,10 +264,9 @@ export class DiscoveryScene extends FlybyScene {
 
   render(renderer: WebGLRenderer, now: number) {
     if (document.hidden || !this.subject) return;
-    // The editor covers the moving scene. Keep the clock current without
-    // rendering a second full-screen view behind the postcard.
-    this.advance(now, this.paused || this.editing);
-    if (!this.editing) this.draw(renderer, this.phase);
+    // Keep time current while the gallery or postcard covers the flyby.
+    this.advance(now, this.paused || this.covered);
+    if (!this.covered) this.draw(renderer, this.phase);
   }
 
   // Reframe the paused 3D scene for the requested aspect without resizing

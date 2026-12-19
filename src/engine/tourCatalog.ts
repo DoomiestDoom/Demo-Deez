@@ -53,7 +53,9 @@ function period(days: number) {
 
 // Pair each nearby stop with a distant one. Keep the sequence independent
 // of how the much larger screensaver catalog is sorted or shuffled.
-const featured = [
+// This is also the tile order in maps/discoveries.webp. Regenerate the
+// previews with scripts/discovery-previews.mjs if this list changes.
+export const discoveryIds: readonly string[] = [
   'solar/Saturn', 'planet/TRAPPIST-1 e',
   'moon/Ganymede', 'component/Sirius A',
   'solar/Mars', 'planet/Kepler-47 d',
@@ -72,7 +74,7 @@ let cycle: TourDestination[] | undefined;
 export function discoveries(date: Date): TourDestination[] {
   cycle ??= getTourCatalog()
     .filter((d) => d.featured)
-    .sort((a, b) => featured.indexOf(a.id) - featured.indexOf(b.id));
+    .sort((a, b) => discoveryIds.indexOf(a.id) - discoveryIds.indexOf(b.id));
 
   // Count local calendar days from launch, even across 23- and 25-hour days.
   const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
@@ -331,7 +333,7 @@ export function getTourCatalog(): TourDestination[] {
   if (!catalog) {
     const entries: TourDestination[] = [];
     const add = (entry: TourDestination) => {
-      if (featured.includes(entry.id)) entry.featured = true;
+      if (discoveryIds.includes(entry.id)) entry.featured = true;
       entries.push(entry);
     };
     solarDestinations(add);

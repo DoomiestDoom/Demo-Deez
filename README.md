@@ -80,6 +80,17 @@ Swipe across the scene or use the left and right arrows to browse
 Pause a flyby to study it, or choose **Explore** to open the object
 in the simulator. **Back to today** returns to the daily pick.
 
+Choose **Gallery** between the arrows to see all 22 flybys. Filter by
+**Solar System** or **Beyond**, then tap a preview to jump there.
+Keyboard users can move between previews with the arrow keys, press
+Enter to open one or Tab to reach its heart. Escape returns to the
+flyby without changing its position or playback setting.
+
+Tap a heart in the gallery or beside a flyby title to add it to
+**Favorites**. Tap again to remove it. Favorites stay in this browser
+as the daily order changes. If storage is blocked they last until the
+page closes or reloads. The gallery works offline.
+
 Tap the **camera** to turn the current view into a postcard. Choose
 portrait, square or landscape, then keep the fact, write a message
 or clear the caption. **Download PNG** saves the image with its credits.

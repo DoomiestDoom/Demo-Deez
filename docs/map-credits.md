@@ -48,3 +48,12 @@ and [Charon](https://astrogeology.usgs.gov/search/map/charon_new_horizons_lorri_
 Orbitona uses the unmodified 1024-pixel grayscale previews. Pluto spans
 0° to 360° east and Charon spans −180° to 180° east. Color, shading
 and the fill over unobserved southern latitudes are illustrative.
+
+## Flyby gallery
+
+The [gallery previews](../src/maps/discoveries.webp) are cropped, reduced
+renders from Orbitona’s 3D flybys. They use the same maps credited above
+and the [NASA SVS sky background](sky.md). Distant stars, exoplanets and
+unmapped moons are artists’ impressions. After changing the featured
+destinations, run `node scripts/discovery-previews.mjs` from the project
+root with Chrome or Chromium installed to regenerate the previews.

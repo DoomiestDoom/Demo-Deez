@@ -179,6 +179,31 @@ async function checkDiscoveries(page, button) {
   await button('Play flyby').tap();
   await button('Pause flyby').tap();
 
+  await button('Flyby gallery').tap();
+  const gallery = page.getByRole('dialog', { name: 'Flyby gallery' });
+  const tiles = gallery.locator('.flyby-open');
+  assert.equal(await tiles.count(), 22);
+  assert.deepEqual(await tiles.first().locator('.flyby-art').evaluate(async (art) => {
+    const image = new Image();
+    image.src = getComputedStyle(art).backgroundImage.slice(5, -2);
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  }), [1280, 1200]);
+  await page.keyboard.press('ArrowRight');
+  await gallery.locator('.flyby-open:focus').filter({ hasText: 'TRAPPIST-1 e' }).waitFor();
+  await button('Beyond').press('Enter');
+  assert.equal(await tiles.count(), 11);
+  await button('Favorite TRAPPIST-1 e').tap();
+  await button('Favorites').press('Enter');
+  assert.equal(await tiles.count(), 1);
+  await button('View TRAPPIST-1 e flyby').tap();
+  assert.equal(await title.textContent(), 'TRAPPIST-1 e');
+  await button('Play flyby').waitFor();
+  await button('Flyby gallery').press('Enter');
+  assert.equal(await tiles.count(), 1);
+  await page.keyboard.press('Escape');
+  await viewer.locator('.gallery-trigger:focus').waitFor();
+  await button('Back to today').press('Enter');
   await button('Make a postcard').tap();
   const editor = page.getByRole('dialog', { name: 'Make a postcard' });
   const message = editor.getByRole('textbox', { name: 'Message' });
@@ -225,6 +250,12 @@ async function checkDiscoveries(page, button) {
   await launcher.press('Enter');
   await viewer.waitFor();
   assert.equal(await title.textContent(), first);
+  await button('Flyby gallery').press('Enter');
+  await button('Favorites').press('Enter');
+  assert.equal(await tiles.count(), 1);
+  await button('Favorite TRAPPIST-1 e').press('Enter');
+  await gallery.locator('.gallery-empty button:focus').waitFor();
+  await button('Back to flyby').press('Enter');
   await button('Explore ' + first).tap();
   await viewer.waitFor({ state: 'detached' });
   await page.getByRole('heading', { name: first, exact: true }).waitFor();

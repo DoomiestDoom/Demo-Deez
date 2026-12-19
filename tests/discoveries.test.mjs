@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { flyby } from '../src/engine/tourCamera.ts';
-import { discoveries, getTourCatalog } from '../src/engine/tourCatalog.ts';
+import { discoveries, discoveryIds, getTourCatalog } from '../src/engine/tourCatalog.ts';
+import { favoriteIds, galleryStops, previewPosition } from '../src/engine/discoveryGallery.ts';
 import { tourTarget } from '../src/engine/tourTarget.ts';
 
 test('the daily pick changes at local midnight, including across clock changes', () => {
@@ -35,6 +36,39 @@ test('one cycle visits every featured destination once, alternating near and far
     }
   }
   assert.equal(discoveries(new Date(2026, 11, 19 + cycle.length))[0], cycle[0]);
+});
+
+test('gallery tiles remain attached to their subjects through the daily rotation', () => {
+  const positions = discoveryIds.map(previewPosition);
+  assert.equal(new Set(positions).size, 22);
+  assert.equal(previewPosition('solar/Saturn'), '0% 0%');
+  assert.equal(previewPosition('component/Sirius A'), '100% 0%');
+  assert.equal(previewPosition('solar/Earth'), '0% 100%');
+  for (const [day, first] of discoveryIds.entries()) {
+    const stops = discoveries(new Date(2026, 11, 19 + day));
+    assert.equal(stops[0].id, first);
+    const near = galleryStops(stops, 'Solar System', new Set());
+    const far = galleryStops(stops, 'Beyond', new Set());
+    assert.equal(near.length, 11);
+    assert.equal(far.length, 11);
+    assert.ok(near.every((stop) => !stop.distanceLy));
+    assert.ok(far.every((stop) => stop.distanceLy > 0));
+    for (const [i, stop] of stops.entries()) {
+      assert.equal(previewPosition(stop.id), positions[(day + i) % stops.length]);
+    }
+  }
+});
+
+test('favorites are distinct known IDs and appear in daily order after reload', () => {
+  for (const value of [null, '', '{', 'null', 'false', '{}', '"solar/Earth"']) {
+    assert.equal(favoriteIds(value).size, 0);
+  }
+  const ids = ['solar/Saturn', 'planet/TRAPPIST-1 e'];
+  const saved = favoriteIds(JSON.stringify([...ids, null, 'solar/Saturn', 'solar/Unknown', {}]));
+  assert.deepEqual(saved, new Set(ids));
+  const trips = (day) => galleryStops(discoveries(new Date(2026, 11, day)), 'Favorites', saved).map((s) => s.id);
+  assert.deepEqual(trips(19), ids);
+  assert.deepEqual(trips(20), ids.toReversed());
 });
 
 test('discovery portraits frame complete disks and Saturn’s outer rings throughout the drift', () => {

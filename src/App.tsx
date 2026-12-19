@@ -62,6 +62,7 @@ import { useScreensaver } from './useScreensaver';
 import { ScreensaverControls } from './ScreensaverControls';
 import { Screensaver } from './Screensaver';
 import { Discoveries } from './Discoveries';
+import { useFavoriteFlybys } from './DiscoveryGallery';
 import { ObjectFinder } from './ObjectFinder';
 import type { TourDestination } from './engine/tourCatalog';
 import { tourTarget, type TourTarget } from './engine/tourTarget';
@@ -184,6 +185,7 @@ export default function App() {
   const [menu, setMenu] = useState<Menu>(null);
   const [finding, setFinding] = useState(false);
   const [discovering, setDiscovering] = useState(false);
+  const favoriteFlybys = useFavoriteFlybys();
   const [comparison, compare] = useState<{
     kind: 'size' | 'drop';
     initial: number;
@@ -947,7 +949,7 @@ export default function App() {
               aria-label="Today’s discovery"
               title="Today’s discovery"
               aria-haspopup="dialog"
-              data-guide="See a new world or star each day. Browse with swipes or arrows. Use the camera to make a postcard, or choose Explore to visit."
+              data-guide="See a new world or star each day. Open Gallery to pick a flyby or revisit your favorites. Tap the heart to save one, the camera to make a postcard or Explore to visit."
               onClick={() => {
                 if (!tour.pressed()) setDiscovering(true);
               }}
@@ -1271,6 +1273,7 @@ export default function App() {
       {discovering && simulation && (
         <Discoveries
           engine={simulation}
+          favorites={favoriteFlybys}
           close={() => {
             setDiscovering(false);
             requestAnimationFrame(() => discoveryButton.current?.focus({ preventScroll: true }));

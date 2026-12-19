@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { MAX_DAY, MIN_DAY, type PlanetCalendar } from './calendar.ts';
 import { gravity, integrateSolar, SOLAR_STEP } from './physics.ts';
+import type { PlanetPaths } from './planetPaths.ts';
 import { BASE_G, calendarParts, DAYS_PER_UNIT, KM_PER_UNIT, solarBodies, wholeDay } from './solar.ts';
 
 export interface MoonPhase {
@@ -23,12 +24,15 @@ function phaseName(degrees: number, waxing: boolean) {
   return (waxing ? 'Waxing' : 'Waning') + (degrees < 90 ? ' crescent' : ' gibbous');
 }
 
+// Geocentric longitude of the Moon minus the Sun, in the scene's Y-up
+// frame where ecliptic (x, y) maps to (x, -z).
+function longitudeDifference(s: Vector3, m: Vector3) {
+  return Math.atan2(s.z * m.x - s.x * m.z, s.x * m.x + s.z * m.z);
+}
+
 export function moonPhase(sun: Vector3, earth: Vector3, moon: Vector3): MoonPhase {
-  // Only the phase name and waxing direction use geocentric ecliptic
-  // longitudes. In the scene's Y-up frame, ecliptic (x, y) maps to (x, -z).
-  const s = sun.clone().sub(earth);
   const m = moon.clone().sub(earth);
-  const angle = Math.atan2(s.z * m.x - s.x * m.z, s.x * m.x + s.z * m.z);
+  const angle = longitudeDifference(sun.clone().sub(earth), m);
   const waxing = angle > 0;
 
   // Use the full 3D angle at the Moon for the visible sunlit fraction.
@@ -41,6 +45,42 @@ export function moonPhase(sun: Vector3, earth: Vector3, moon: Vector3): MoonPhas
     waxing,
     distanceKm: m.length() * KM_PER_UNIT,
   };
+}
+
+const phaseNames = ['New Moon', 'First quarter', 'Full Moon', 'Last quarter'];
+
+// Find geometric phase crossings on the same offline tracks as the approach
+// calendar. Almanacs use apparent longitudes, so these are model estimates.
+export function moonEvents(paths: PlanetPaths, day: number): MoonDay[] {
+  if (!(day >= MIN_DAY && day <= MAX_DAY)) return [];
+  const date = calendarParts(day);
+  const first = wholeDay(day) - date.day + 1;
+  const events: MoonDay[] = [];
+  const quadrant = (t: number) => {
+    const earth = paths.positionAt(3, t);
+    const angle = longitudeDifference(paths.positionAt(0, t).sub(earth), paths.positionAt(9, t).sub(earth));
+    return Math.floor((angle / (Math.PI / 2) + 4) % 4);
+  };
+
+  // A day contains at most one crossing. Start each search half a minute
+  // before midnight so even 00:00 belongs to its displayed day and month.
+  let before = quadrant(Math.max(MIN_DAY, first - 0.5 / 1440));
+  for (let d = first; d <= MAX_DAY && calendarParts(d).month === date.month; d++) {
+    const after = quadrant(d + 1 - 0.5 / 1440);
+    if (before !== after) {
+      let lo = 0, hi = 1439;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (quadrant(d + (mid + 0.5) / 1440) === before) lo = mid + 1;
+        else hi = mid;
+      }
+      const time = d + lo / 1440;
+      const phase = moonPhase(paths.positionAt(0, time), paths.positionAt(3, time), paths.positionAt(9, time));
+      events.push({ ...phase, day: time, name: phaseNames[after] });
+    }
+    before = after;
+  }
+  return events;
 }
 
 // Sample each midnight TDB on a private system. Step forward between

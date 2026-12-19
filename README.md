@@ -403,8 +403,12 @@ distance from Earth. Use the arrow keys to move by a day or a week, and
 Home or End to reach the first or last day of the month. Try January 2026
 and compare the 3rd, 11th, 19th and 26th.
 
-Browsing leaves the simulation alone. **Date entry** copies the selection
-back to the date field. **Go to date** jumps to midnight TDB and pauses.
+Choose a phase time to preview a new Moon, first quarter, full Moon or
+last quarter. Try **May 2026** to compare the full Moons on the 1st and
+31st. Picking a day in the grid returns the preview to midnight TDB.
+
+Browsing leaves the simulation alone. **Date entry** copies the selected
+day back to the date field. **Go to date** pauses at the time shown.
 In an edited system, this restores the reference positions. Rewind returns
 to your edits. The Moon icon beside the clock, where space permits, tracks
 the current simulation time in the reference Solar System.
@@ -413,8 +417,13 @@ The [calendar](src/engine/moonPhase.ts) samples the Sun, Earth and Moon
 at midnight TDB using a separate copy of the DE440s simulation. The angle
 at the Moon gives the illuminated fraction as seen from Earth's center.
 “Near” indicates a geocentric ecliptic longitude difference within 7° of a
-principal phase. See the [US Naval Observatory phase tables](https://aa.usno.navy.mil/data/MoonPhases)
-for exact event times in Universal Time.
+principal phase.
+
+The phase buttons use the [offline tracks](docs/planet-paths.md) to find
+when the Moon's geometric ecliptic longitude as seen from Earth's center
+passes 0°, 90°, 180° or 270° ahead of the Sun's. Times are estimates rounded
+to the nearest TDB minute. The [US Naval Observatory](https://aa.usno.navy.mil/faq/moon_phases)
+uses apparent longitudes and publishes [phase times in Universal Time](https://aa.usno.navy.mil/data/MoonPhases).
 
 The [lunar map](docs/map-credits.md#moon) stays centered on the near side.
 Waxing lights the right side and waning lights the left. The illustration

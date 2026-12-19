@@ -923,7 +923,7 @@ export default function App() {
             {preset === 'solar' ? (
               <button
                 className="date-button"
-                data-guide="Choose a date or browse Moon phases. Open Closest approaches to find each planet’s nearest passes to Earth. Choose Now to return to the present."
+                data-guide="Choose a date or open Moon phases to jump to a full Moon, new Moon or quarter. Closest approaches shows each planet’s nearest passes to Earth. Choose Now to return to the present."
                 aria-label="Simulation date"
                 title={stats?.solarView?.moon && phaseLabel(stats.solarView.moon)}
                 aria-expanded={menu === 'date'}

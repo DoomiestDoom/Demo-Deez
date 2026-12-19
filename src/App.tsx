@@ -473,7 +473,7 @@ export default function App() {
         else chooseTool('focus');
         return;
       }
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.target instanceof Element && e.target.matches('input,textarea,select,[contenteditable]')) return;
       if (hide && key !== 'h' && key !== ' ') return;
       const hotkey = tools.find((t) => t.shortcut === key);
       if (hotkey) chooseTool(hotkey.id, false);
@@ -575,7 +575,7 @@ export default function App() {
           <ChevronRight aria-hidden="true" />
         </button>
       )}
-      {stats?.solarView?.bodies.some((b) => b.earthKm !== undefined) && (
+      {stats?.solarView && stats.solarView.bodies.length >= 2 && (
         <LightTimeLink
           describe={experiments}
           km={experiments ? undefined : stats.solarView.bodies.find((b) => b.id === stats.selected?.id)?.earthKm}
@@ -680,7 +680,7 @@ export default function App() {
             <IconButton
               label="Experiments"
               step={9}
-              guide="Compare the sizes of planets, moons, asteroids and stars. Try Ganymede next to Mercury, watch planets spin, drop a ball or time a light pulse from Earth."
+              guide="Compare the sizes of planets, moons, asteroids and stars. Watch planets spin or drop a ball. In Light travel time, send a pulse from Jupiter to Saturn or try Earth to the Moon in real time."
               active={experiments}
               click={() => toggle('experiments')}
             >

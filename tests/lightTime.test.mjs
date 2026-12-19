@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { formatDelay, lightSeconds, pulseRate, solarReadings } from '../src/engine/lightTime.ts';
+import { formatDelay, lightSeconds, pulseRate, signalRoute, solarReadings } from '../src/engine/lightTime.ts';
 import { KM_PER_UNIT, solarBodies } from '../src/engine/solar.ts';
 
 test('the 1 January 2026 reference positions give geometric light times from Earth', () => {
@@ -47,6 +47,46 @@ test('moving, deleting and restoring Earth with a reused ID never leaves a stale
   assert.equal(solarReadings([mars])[0].earthKm, undefined);
   assert.equal(distance({ id: 17, name: 'Earth', pos: new Vector3(2, 0, 0) }), undefined);
   assert.equal(distance({ ...earth, pos: new Vector3(0, 0, 3) }), 3 * KM_PER_UNIT);
+});
+
+test('signals default to Earth and the Moon and can travel between Jupiter and Saturn', () => {
+  const rows = solarReadings(solarBodies().map((b, i) => ({ ...b, id: i + 1 })));
+  const initial = signalRoute(rows);
+  assert.deepEqual([initial.origin.index, initial.target.index], [3, 9]);
+  assert.equal(Math.round(initial.target.km), 361026);
+  const { origin, target, targets } = signalRoute(rows, 5, 6);
+  assert.deepEqual([origin.index, target.index], [5, 6]);
+  assert.equal(Math.round(target.km), 1816552100);
+  assert.equal(formatDelay(lightSeconds(target.km)), '1 h 40 min 59 s');
+  assert.equal(signalRoute(rows, 6, 5).target.km, target.km);
+  assert.equal(targets.length, 9);
+  assert.ok(targets.every((b) => b.index !== origin.index && b.km > 0 && Number.isFinite(b.km)));
+});
+
+test('routes without Earth use a snapshot of both 3D positions', () => {
+  const mars = { id: 12, solarIndex: 4, name: 'Mars', pos: new Vector3(1, 2, 3) };
+  const sun = { id: 17, solarIndex: 0, name: 'Sun', pos: new Vector3(3, 5, 9) };
+  const rows = solarReadings([mars, sun]);
+  mars.pos.set(0, 0, 0);
+  sun.pos.set(0, 0, 2);
+  const { origin, target } = signalRoute(rows);
+  assert.deepEqual([origin.index, target.index], [4, 0]);
+  assert.equal(target.km, 7 * KM_PER_UNIT);
+  assert.equal(signalRoute(solarReadings([mars, sun])).target.km, 2 * KM_PER_UNIT);
+});
+
+test('a route requires two distinct finite positions and skips unusable destinations', () => {
+  const earth = { id: 1, solarIndex: 3, name: 'Earth', pos: new Vector3() };
+  const mars = { id: 2, solarIndex: 4, name: 'Mars', pos: new Vector3(1, 0, 0) };
+  assert.equal(signalRoute([]), undefined);
+  assert.equal(signalRoute(solarReadings([earth])), undefined);
+  for (const x of [0, NaN, Infinity]) {
+    const moon = { id: 3, solarIndex: 9, name: 'Moon', pos: new Vector3(x, 0, 0) };
+    assert.equal(signalRoute(solarReadings([earth, moon])), undefined);
+    const route = signalRoute(solarReadings([earth, moon, mars]), 3, 9);
+    assert.equal(route.target.index, 4);
+    assert.deepEqual(route.targets.map((b) => b.index), [4]);
+  }
 });
 
 test('light delays round before splitting into hours, minutes and seconds', () => {

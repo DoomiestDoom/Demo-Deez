@@ -1,11 +1,10 @@
 import { memo, useEffect, useState } from 'react';
-import { ChevronRight, Radio, Send, X } from 'lucide-react';
-import { formatDelay, lightSeconds, pulseRate } from './engine/lightTime';
+import { ArrowLeftRight, ChevronRight, Radio, Send, X } from 'lucide-react';
+import { formatDelay, lightSeconds, pulseRate, signalRoute } from './engine/lightTime';
 import { solarMap } from './engine/surfaceMaps';
 import type { SolarReading } from './types';
 import './lightTime.css';
 
-type Target = SolarReading & { earthKm: number };
 const kmFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
 export function LightTimeLink({ km, open, describe }: { km?: number; open: () => void; describe?: boolean }) {
@@ -13,7 +12,7 @@ export function LightTimeLink({ km, open, describe }: { km?: number; open: () =>
     <button className="light-link" aria-label={describe ? 'Light travel time' : undefined} onClick={open}>
       <Radio aria-hidden="true" />
       {describe ? (
-        <span>Light travel time<small>Time a signal from Earth and back.</small></span>
+        <span>Light travel time<small>Send a pulse between two worlds.</small></span>
       ) : km === undefined ? 'Light travel time' : 'Light from Earth'}
       {km !== undefined && <span className="light-delay">{formatDelay(lightSeconds(km))}</span>}
       <ChevronRight aria-hidden="true" />
@@ -33,12 +32,12 @@ export const World = memo(function World({ index }: { index: number }) {
   );
 });
 
-function Pulse({ target }: { target: Target }) {
+function Pulse({ origin, target }: { origin: SolarReading; target: SolarReading & { km: number } }) {
   const [sent, setSent] = useState<{ km: number }>();
   const [phase, setPhase] = useState<'out' | 'back' | 'received'>('out');
   // Hold the geometric estimate for both legs of a pulse. Neither playback
   // speed nor the simulation's pause button controls the demonstration.
-  const km = sent?.km ?? target.earthKm;
+  const km = sent?.km ?? target.km;
   const seconds = lightSeconds(km);
   const rate = pulseRate(seconds);
   const duration = seconds / rate;
@@ -56,13 +55,13 @@ function Pulse({ target }: { target: Target }) {
 
   const running = sent !== undefined && phase !== 'received';
   const message = sent === undefined
-    ? 'Distance from Earth'
+    ? 'Distance'
     : { out: 'Outbound', back: 'Returning', received: 'Echo received' }[phase];
 
   return (
     <div className="signal">
       <div className="signal-route">
-        <World index={3} />
+        <World index={origin.index} />
         <div className="signal-path">
           <span role="status">{message}</span>
           <div className="signal-beam" aria-hidden="true">
@@ -71,10 +70,6 @@ function Pulse({ target }: { target: Target }) {
           <span>{kmFormat.format(km)} km</span>
         </div>
         <World index={target.index} />
-      </div>
-      <div className="signal-names">
-        <span>Earth</span>
-        <span>{target.name}</span>
       </div>
       <dl>
         <div><dt>One way</dt><dd>{formatDelay(seconds)}</dd></div>
@@ -86,7 +81,7 @@ function Pulse({ target }: { target: Target }) {
           if (running) setSent(undefined);
           else {
             setPhase('out');
-            setSent({ km: target.earthKm });
+            setSent({ km: target.km });
           }
         }}
       >
@@ -99,28 +94,50 @@ function Pulse({ target }: { target: Target }) {
 }
 
 export function LightTime({ bodies, initial }: { bodies: SolarReading[]; initial?: number }) {
-  const [index, select] = useState(initial);
-  const targets = bodies.filter((b): b is Target => b.earthKm !== undefined);
-  // Lead with the only real-time round trip in the reference system.
-  targets.sort((a, b) => Number(b.index === 9) - Number(a.index === 9));
-  const target = targets.find((b) => b.index === index) ?? targets[0];
-  if (!target) return <p className="note">This view needs Earth and another Solar System body.</p>;
+  const [pair, select] = useState({ from: 3, to: initial });
+  const route = signalRoute(bodies, pair.from, pair.to);
+  if (!route) return <p className="note">This view needs two Solar System bodies in different positions.</p>;
+  const { origins, origin, targets, target } = route;
+  const swap = () => select({ from: target.index, to: origin.index });
+  const sendTo = (to: number) => select({ from: origin.index, to });
 
   return (
     <>
-      <Pulse key={target.id} target={target} />
-      <p className="note">
-        The simulated pulse uses the distance at launch, fixed positions and an instant reply.
-      </p>
-      <h3>One way from Earth</h3>
+      <div className="signal-endpoints">
+        <label>
+          Send from
+          <select
+            value={origin.index}
+            onChange={(event) => {
+              const from = Number(event.target.value);
+              if (from === target.index) swap();
+              else select({ from, to: target.index });
+            }}
+          >
+            {origins.map((body) => <option key={body.id} value={body.index}>{body.name}</option>)}
+          </select>
+        </label>
+        <button aria-label="Swap signal endpoints" title="Swap signal endpoints" onClick={swap}>
+          <ArrowLeftRight aria-hidden="true" />
+        </button>
+        <label>
+          Send to
+          <select value={target.index} onChange={(event) => sendTo(Number(event.target.value))}>
+            {targets.map((body) => <option key={body.id} value={body.index}>{body.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <Pulse key={origin.id + ':' + target.id} origin={origin} target={target} />
+      <p className="note">Distance is fixed at launch. Replies are instant.</p>
+      <h3>One way from {origin.name === 'Sun' || origin.name === 'Moon' ? 'the ' : ''}{origin.name}</h3>
       <div className="signal-targets" role="group" aria-label="Signal destination">
         {targets.map((body) => (
           <button
             key={body.id}
             aria-pressed={body === target}
             onClick={(e) => {
-              select(body.index);
-              // On short landscape screens the whole panel scrolls together.
+              sendTo(body.index);
+              // On short screens the whole panel scrolls together.
               const panel = e.currentTarget.closest('.panel-content');
               if (panel?.scrollTop) {
                 panel.scrollTop = 0;
@@ -129,8 +146,8 @@ export function LightTime({ bodies, initial }: { bodies: SolarReading[]; initial
             }}
           >
             <World index={body.index} />
-            {body.name}
-            <span>{formatDelay(lightSeconds(body.earthKm))}</span>
+            <span className="signal-name">{body.name}</span>
+            <span>{formatDelay(lightSeconds(body.km))}</span>
           </button>
         ))}
       </div>

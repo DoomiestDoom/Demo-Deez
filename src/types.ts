@@ -58,6 +58,7 @@ export interface SolarReading {
   id: number;
   name: string;
   index: number;
+  position: [number, number, number];
   earthKm?: number;
 }
 

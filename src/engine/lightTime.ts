@@ -4,17 +4,40 @@ import type { SolarReading } from '../types.ts';
 
 type Body = { id: number; name: string; solarIndex?: number; pos: Vector3 };
 
-// Use the active geometric positions, including any edits. A display radius,
-// renamed sandbox body or a missing planet must not change the origin.
+function separationKm(a: SolarReading['position'], b: SolarReading['position']) {
+  const km = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * KM_PER_UNIT;
+  return km > 0 && Number.isFinite(km) ? km : undefined;
+}
+
+// Copy all positions from the same simulation frame, including any edits.
+// Keep the inspector's Earth distances independent of the experiment.
 export function solarReadings(bodies: readonly Body[]): SolarReading[] {
-  const earth = bodies.find((b) => b.solarIndex === 3);
+  const earth = bodies.find((b) => b.solarIndex === 3)?.pos.toArray();
   const readings: SolarReading[] = [];
   for (const { id, name, solarIndex: index, pos } of bodies) {
     if (index === undefined) continue;
-    const km = earth && index !== 3 ? pos.distanceTo(earth.pos) * KM_PER_UNIT : 0;
-    readings.push({ id, name, index, earthKm: km > 0 && Number.isFinite(km) ? km : undefined });
+    const position = pos.toArray();
+    const earthKm = earth && index !== 3 ? separationKm(position, earth) : undefined;
+    readings.push({ id, name, index, position, earthKm });
   }
   return readings;
+}
+
+export function signalRoute(bodies: readonly SolarReading[], fromIndex = 3, toIndex?: number) {
+  const origins = bodies.filter((body) => body.position.every(Number.isFinite));
+  const origin = origins.find((body) => body.index === fromIndex)
+    ?? origins.find((body) => body.index === 3)
+    ?? origins.find((body) => body.index !== toIndex);
+  if (!origin) return;
+  const targets = origins.flatMap((body) => {
+    const km = separationKm(origin.position, body.position);
+    return km === undefined ? [] : [{ ...body, km }];
+  });
+  if (!targets.length) return;
+  // Lead with the real-time round trip in the reference system.
+  targets.sort((a, b) => Number(b.index === 9) - Number(a.index === 9));
+  const target = targets.find((body) => body.index === toIndex) ?? targets[0];
+  return { origins, origin, targets, target };
 }
 
 export const lightSeconds = (km: number) => km / 299792.458;

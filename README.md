@@ -431,16 +431,20 @@ omits libration, local viewing orientation and eclipse shadows.
 
 ## Measure light travel time
 
-Open **Experiments → Light travel time** to compare the time a signal
-would take to reach the Moon, Sun or another planet from Earth. Pick a
-destination and choose **Send pulse**. Try the Moon first to watch a
-round trip in real time. Longer trips play at the speed shown on the
-button. Selecting a different destination cancels the pulse.
+Open **Experiments → Light travel time** and choose **Send pulse** to
+watch a round trip from Earth to the Moon in real time. Use **Send from**
+and **Send to** to pair any two of the Sun, eight planets and Moon.
+The double arrow swaps the endpoints. Changing either end cancels the
+pulse. Longer trips play at the speed shown on the button.
 
-You can also choose **Light from Earth** in a body’s inspector.
-The list updates as the bodies move. Speed up playback to see how the
-delay to Mars changes. A pulse uses the distance when you send it,
-independently of the simulation clock.
+Try **Sun** as the sender to compare how long sunlight takes to reach
+each planet. The list updates as the bodies move. Tap a row to change
+the destination. At the **Reset** date of 1 January 2026, a signal from
+Jupiter to Saturn takes about 1 h 41 min each way.
+
+**Light from Earth** in a body’s inspector still starts at Earth.
+A pulse uses the distance when you send it, independently of the
+simulation clock.
 
 Orbitona divides the straight-line separation between the modeled centers
 by 299,792.458 km/s. The round trip assumes stationary endpoints and an

@@ -1,7 +1,6 @@
 .light-link,
 .signal-targets button,
-.signal-route,
-.signal-names {
+.signal-route {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -63,8 +62,46 @@
   border-top-color: transparent;
   transform: rotate(-24deg);
 }
+.signal-endpoints {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 38px minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+  margin: 2px 0 12px;
+  flex: none;
+}
+.signal-endpoints label {
+  font-size: 12px;
+  color: var(--dim);
+}
+.signal-endpoints select,
+.signal-endpoints button {
+  width: 100%;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  background: #111a28;
+  color: var(--ink);
+  cursor: pointer;
+}
+.signal-endpoints select {
+  margin-top: 7px;
+  padding-inline: 6px;
+  font: 650 13px 'Plus Jakarta Sans Variable', sans-serif;
+  text-overflow: ellipsis;
+}
+.signal-endpoints select:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 3px;
+}
+.signal-endpoints button {
+  display: grid;
+  place-items: center;
+  color: #a2e3fb;
+  background: #82daff10;
+}
 .signal-route {
-  margin: 12px 0 5px;
+  margin: 0 5px;
 }
 .signal-route .signal-world {
   width: 42px;
@@ -100,15 +137,10 @@
   from { left: 0; }
   to { left: 100%; }
 }
-.signal-names {
-  justify-content: space-between;
-  font-size: 13px;
-  font-weight: 650;
-}
 .signal dl {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  margin: 13px 0;
+  margin: 10px 0;
 }
 .signal dl > div {
   display: grid;
@@ -136,7 +168,12 @@
   border-left: 1px solid #28190a44;
 }
 .light-panel h3 {
-  margin: 14px 0 4px;
+  margin: 10px 0 4px;
+  overflow-wrap: anywhere;
+}
+.light-panel .note {
+  line-height: 1.5;
+  margin: 6px 0 0;
 }
 .light-panel .panel-content {
   display: flex;
@@ -151,14 +188,20 @@
 .signal-targets button:focus-visible {
   outline-offset: -2px;
 }
-@media (max-height: 560px) {
+@media (max-height: 625px) {
   .light-panel .panel-content {
     display: block;
   }
 }
-.signal-targets button span {
+.signal-name {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.signal-targets button span:last-child {
   margin-left: auto;
   font: 500 12px var(--mono);
+  flex: none;
 }
 @media (min-width: 741px) and (min-height: 561px) and (max-height: 850px) {
   .signal-targets button {
@@ -172,6 +215,7 @@
 }
 @media (hover: hover) {
   .light-link:hover,
+  .signal-endpoints button:hover,
   .signal-targets button:hover {
     background: #e3eeff14;
     color: white;

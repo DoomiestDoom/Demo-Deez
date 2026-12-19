@@ -19,12 +19,18 @@ const distance: Record<ScenePresetId, number> = {
   challenge: 92,
 };
 
-export function vertical(id: ScenePresetId, aspect: number) {
-  return aspect < 0.8 && (id === 'solar' || id === 'orrery' || id === 'figure8' || id === 'galaxy');
+// Fit the orbital plane across the screen without rolling the camera. On
+// tall displays a higher vantage point separates the near and far arcs.
+function portraitWeight(aspect: number) {
+  return 1 - THREE.MathUtils.smoothstep(aspect, 0.5, 1);
+}
+
+function overviewFit(id: ScenePresetId, aspect: number) {
+  const width = id === 'solar' ? 1.59 - 0.14 * portraitWeight(aspect) : 1.59;
+  return Math.max(1, width / Math.max(0.32, aspect));
 }
 
 export function framing(id: ScenePresetId, aspect: number, view: CameraPreset | 'inner' = 'angled') {
-  const portrait = vertical(id, aspect);
   const pitch =
     view === 'top'
       ? 1.566
@@ -33,18 +39,30 @@ export function framing(id: ScenePresetId, aspect: number, view: CameraPreset | 
         : id === 'figure8'
           ? 1.12
           : id === 'solar' || id === 'orrery'
-            ? portrait
-              ? 0.5
-              : 0.42
+            ? 0.42 + 0.52 * portraitWeight(aspect)
             : 0.62;
-  const fit = Math.max(1, (portrait ? Math.max(0.98, aspect * 1.51) : 1.59) / Math.max(0.32, aspect));
+  const fit = overviewFit(id, aspect);
   const offset = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch));
   if (id === 'solar') {
     const span = view === 'top' ? 3000 : view === 'inner' ? 105 : distance.solar;
-    const yaw = view === 'inner' ? 1.1 : portrait ? -0.42 : -0.86;
+    const yaw = view === 'inner' ? 1.1 : -0.86;
     return offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiplyScalar(span * fit);
   }
   return offset.multiplyScalar(distance[id] * fit);
+}
+
+// Only an untouched preset follows the display's preferred viewing angle.
+// A drag selects a custom direction that should survive folding or turning.
+export function resizeOverview(offset: THREE.Vector3, id: ScenePresetId, from: number, to: number) {
+  const length = offset.length() * (overviewFit(id, to) / overviewFit(id, from));
+  if (id === 'solar' || id === 'orrery') {
+    for (const view of ['angled', 'inner'] as const) {
+      if (offset.angleTo(framing(id, from, view)) < 1e-6) {
+        return offset.copy(framing(id, to, view)).setLength(length);
+      }
+    }
+  }
+  return offset.setLength(length);
 }
 
 // Distances, masses and radii are compressed independently for a readable toy system.

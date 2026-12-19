@@ -94,6 +94,10 @@ function hostOf(group: CatalogGroup, bodies: CelestialBody[]) {
   return bodies.find((b) => b.solarIndex === hostIndex(group));
 }
 
+export function catalogFit(aspect: number, close: boolean) {
+  return Math.max(1, (close ? 0.9 : 1.18) / aspect);
+}
+
 // Catalog bodies are evaluated around the independently integrated host.
 // Only the inspected object needs a textured mesh. The other thousands share
 // seven point buffers, with positions local to each planetary system.
@@ -219,7 +223,7 @@ export class SolarCatalog {
     }
     return {
       look: center,
-      offset: view.multiplyScalar(span * Math.max(1, (close ? 0.9 : 1.18) / aspect)),
+      offset: view.multiplyScalar(span * catalogFit(aspect, close)),
       min: close ? span / 6 : host.radius * 1.25,
     };
   }

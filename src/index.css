@@ -1560,3 +1560,111 @@ summary {
     font-size: 10px;
   }
 }
+
+/* Phone portrait keeps both sides clear for dragging and orbit labels. */
+@media (orientation: portrait) and (max-width: 565px) {
+  .hud {
+    --dock-width: min(354px, calc(100vw - 2 * var(--edge)));
+    --row-height: clamp(34px, 4.7dvh, 40px);
+  }
+  .identity {
+    min-width: 0;
+  }
+  .scene-select {
+    max-width: none;
+  }
+  .readings,
+  .help {
+    top: calc(var(--top) + 37px);
+    height: 38px;
+    padding-block: 0;
+  }
+  .date-button {
+    height: 100%;
+  }
+  .app .hud .solar-scale {
+    flex-wrap: wrap;
+    width: min(510px, calc(100% - 2 * var(--edge)));
+    padding: 4px;
+    row-gap: 2px;
+  }
+  .app .hud .solar-scale button {
+    flex: 1 0 auto;
+    padding-inline: 2px;
+    font-size: clamp(10px, 3.1vw, 12px);
+    height: var(--row-height);
+    gap: 5px;
+  }
+  .app .hud .solar-scale .galaxy-link {
+    flex-basis: 33%;
+  }
+  .app .hud .solar-scale .galaxy-link span {
+    display: inline;
+  }
+  .app .hud .solar-scale :is(.solar-center, [aria-label='True sizes']) {
+    min-width: 34px;
+  }
+  .solar-scale .separator {
+    display: none;
+  }
+  .solar-scale ~ .toast {
+    top: calc(var(--top) + 96px + 2 * var(--row-height));
+  }
+
+  .tools,
+  .playback {
+    width: var(--dock-width);
+    justify-content: space-between;
+    gap: 0;
+  }
+  .tools .icon {
+    flex: 1;
+    height: 39px;
+  }
+  .playback .icon:not(.play) {
+    flex: 1;
+  }
+  .playback .speed {
+    font-size: clamp(10px, 3.1vw, 12px);
+  }
+  .playback .separator {
+    margin-inline: 4px;
+  }
+  /* Tool hints and the evolution timeline have their own space above playback. */
+  [data-tool='focus'] ~ .hud:not(.sun-time + .hud) .zoom {
+    flex-direction: row;
+    bottom: calc(var(--bottom) + 119px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    gap: 3px;
+    .icon {
+      width: 41px;
+      height: var(--row-height);
+    }
+    .separator {
+      width: 1px;
+      height: 19px;
+      margin: 0 3px;
+    }
+  }
+}
+/* Leave room above a close-up while the inspector covers the lower screen. */
+@media (orientation: portrait) and (max-width: 565px) and (max-height: 740px) {
+  .hud:has(.inspect) .solar-scale .galaxy-link {
+    display: none;
+  }
+}
+@media (orientation: portrait) and (max-width: 565px) and (max-height: 650px) {
+  .tools {
+    bottom: calc(var(--bottom) + 56px);
+    padding-block: 2px;
+  }
+  .tools .icon {
+    height: 35px;
+  }
+  [data-tool='focus'] ~ .hud:not(.sun-time + .hud) .zoom {
+    bottom: calc(var(--bottom) + 101px);
+    padding-block: 2px;
+  }
+}

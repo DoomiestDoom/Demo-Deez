@@ -115,6 +115,52 @@ test(
   },
 );
 
+async function checkPortrait(page, button) {
+  // At this fixed date Uranus and Neptune straddle the Sun in the upright view.
+  const neptune = button('Inspect Neptune');
+  const uranus = button('Inspect Uranus');
+  await neptune.waitFor();
+  await uranus.waitFor();
+  const outer = await neptune.boundingBox();
+  const other = await uranus.boundingBox();
+  assert.ok(outer.x - other.x > 90 && Math.abs(outer.y - other.y) < 70);
+  const controls = await page.locator('.solar-scale button').evaluateAll((buttons) =>
+    buttons.map((el) => {
+      const { left, top, right, height } = el.getBoundingClientRect();
+      return { left, top, right, height, label: el.innerText };
+    }),
+  );
+  assert.equal(new Set(controls.map((r) => r.top)).size, 2);
+  assert.deepEqual(
+    controls.slice(0, 3).map((r) => r.label.trim()),
+    ['Milky Way', 'Exoplanets', 'Evolution'],
+  );
+  assert.ok(controls.every((r) => r.left >= 0 && r.right <= 390 && r.height >= 34));
+  const zoom = await button('Zoom in').boundingBox();
+  assert.ok(zoom.y > 844 / 2 && zoom.y === (await button('Fullscreen').boundingBox()).y);
+
+  // A manual drag and zoom should survive a round trip across the fold breakpoint.
+  await button('Zoom in').tap();
+  await page.mouse.move(65, 584);
+  await page.mouse.down();
+  await page.mouse.move(140, 543);
+  await page.mouse.up();
+  const frame = () =>
+    page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+    );
+  await frame();
+  const moved = await neptune.boundingBox();
+  assert.ok(Math.abs(moved.x - outer.x) > 20);
+  await page.setViewportSize({ width: 818, height: 880 });
+  await frame();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await frame();
+  const returned = await neptune.boundingBox();
+  assert.ok(Math.hypot(moved.x - returned.x, moved.y - returned.y) <= 2);
+  await button('Reset view').tap();
+}
+
 async function checkGuide(page, button, activate) {
   const guide = page.locator('dialog.guide');
   const title = guide.locator('h2');
@@ -302,6 +348,7 @@ test(
     assert.equal(await page.locator('.date-button time').textContent(), '00:00:39');
     assert.equal(await button('Playback speed').textContent(), 'Real time');
     assert.ok(await button('Rewind one checkpoint').isDisabled());
+    await checkPortrait(page, button);
     await button('Fullscreen').tap();
     await button('Exit fullscreen').waitFor();
     assert.ok(await page.evaluate(() => document.fullscreenElement === document.documentElement));

@@ -11,7 +11,7 @@ import type {
 } from '../types';
 import { createBodyArt, updateBodyArt, updateSunArt, disposeBodyArt, solarSpin } from './bodyArt';
 import { defaults } from '../types';
-import { populate, framing, pace, vertical } from './presets';
+import { populate, framing, pace, resizeOverview } from './presets';
 import { captureSnapshot, RewindBuffer, type Snapshot } from './snapshots';
 import { Sky, OrbitOverlay, type SkyMode } from './sky';
 import { ExoScene, type VisitOptions } from './exoScene';
@@ -37,7 +37,7 @@ import {
 
 import { BASE_G, DAYS_PER_UNIT, solarRadius, KM_PER_UNIT, SUN_MASS } from './solar';
 import { systemFraming, systemViewport } from './tnoView';
-import { SolarCatalog } from './solarCatalog';
+import { catalogFit, SolarCatalog } from './solarCatalog';
 import { alignSolarFrame, massCenter } from './solarCenter';
 import { PlanetCalendar, PlaybackClock, validDay, LAST_DAY, MAX_DAY, REAL_TIME, todayTDB } from './calendar';
 import { setFuture } from './solarFuture';
@@ -141,6 +141,10 @@ const PLANET_NAMES = [
   'Enceladus',
 ];
 
+function bodyFit(aspect: number) {
+  return Math.max(1, 0.85 / aspect);
+}
+
 export class OrbitalEngine {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -215,6 +219,8 @@ export class OrbitalEngine {
 
   // Camera follow & transitions
   private selectedBodyId: number | null = null;
+  // Keep the framing mode stable even if a resize crosses the close-up distance.
+  private bodyView = false;
   private lastTrackedPos = new THREE.Vector3();
   private camLerpTarget: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
   private shakeIntensity = 0;
@@ -591,6 +597,7 @@ export class OrbitalEngine {
     if (this.catalogFocus) this.controls.minDistance = 1e-10;
     this.camera.position.fromArray(state.position);
     this.controls.target.fromArray(state.target);
+    this.bodyView = this.currentPreset === 'solar' && this.controls.getDistance() < 5;
     this.controls.update();
   }
 
@@ -819,7 +826,7 @@ export class OrbitalEngine {
     if (this.settings.watchSun) {
       // Both inner planets reach perihelion near -Z. A side-on view
       // keeps them visible against the stellar limb just before contact.
-      const length = offset.length() * (this.camera.aspect < 0.8 ? 1.2 : 1.48);
+      const length = offset.length() * 1.48;
       return offset.set(1, 0.8, -0.3).setLength(length);
     }
     return offset.multiplyScalar(Math.sqrt(SUN_MASS / this.bodies[0].mass));
@@ -964,6 +971,7 @@ export class OrbitalEngine {
     if (!body) return;
     this.catalogFocus = null;
     this.selectedBodyId = id;
+    this.bodyView = this.currentPreset === 'solar' && this.controls.getDistance() < 5;
     this.lastTrackedPos.copy(body.pos);
     const offset = this.camera.position.clone().sub(this.controls.target);
     this.camLerpTarget = { pos: body.pos.clone().add(offset), look: body.pos.clone() };
@@ -988,7 +996,8 @@ export class OrbitalEngine {
         if (Math.abs(elevation) < 0.4)
           offset.addScaledVector(pole, (elevation < 0 ? -0.52 : 0.52) - elevation);
       }
-      offset.setLength(body.radius * (body.hasRings ? 16 : 10) * Math.max(1, 0.85 / this.camera.aspect));
+      this.bodyView = true;
+      offset.setLength(body.radius * (body.hasRings ? 16 : 10) * bodyFit(this.camera.aspect));
     } else offset.setLength(Math.max(7, body.radius * 10));
     this.camLerpTarget = { pos: body.pos.clone().add(offset), look: body.pos.clone() };
   }
@@ -1074,6 +1083,7 @@ export class OrbitalEngine {
   }
 
   public clearSelection() {
+    this.bodyView = false;
     this.catalogFocus = null;
     this.selectedBodyId = null;
     this.camLerpTarget = null;
@@ -2082,37 +2092,38 @@ export class OrbitalEngine {
     const solar = this.currentPreset === 'solar';
     this.controls.minDistance = solar ? 0.0005 : 6;
     // Allow the full orbit of a distant object such as Sedna to fit in portrait.
-    this.controls.maxDistance = solar ? 250000 : 600;
+    this.controls.maxDistance = solar ? 250000 : 700;
     this.camera.far = solar ? 320000 : 1800;
     this.camera.clearViewOffset();
     this.camera.near = 0.1;
     this.camera.updateProjectionMatrix();
-    // Fit elongated scenes along a portrait screen.
-    if (vertical(this.currentPreset, this.camera.aspect)) this.camera.up.set(0.96, 0.28, 0);
-    else this.camera.up.set(0, 1, 0);
   }
 
   private onResize = () => {
     const w = this.container.clientWidth;
-    const h = Math.max(1, this.container.clientHeight);
-    const aspect = w / h;
-    const fit = (ratio: number) =>
-      this.catalogFocus?.system || this.catalogFocus?.center
-        ? systemFraming(ratio)
-        : framing(this.currentPreset, ratio).length();
-    const ratio = fit(aspect) / fit(this.camera.aspect);
-    const look = this.controls.target;
-    this.camera.position.sub(look).multiplyScalar(ratio).add(look);
-    const reset = vertical(this.currentPreset, this.camera.aspect) !== vertical(this.currentPreset, aspect);
-    this.camera.aspect = aspect;
-    this.aimCamera();
-    if (reset && !this.selectedBodyId && !this.catalogFocus) {
-      const inner = this.currentPreset === 'solar' && this.controls.getDistance() < fit(aspect) * 0.25;
-      this.camera.position
-        .copy(this.currentPreset === 'solar' ? this.solarOffset(inner) : framing(this.currentPreset, aspect))
-        .add(look);
-    }
-    this.camera.updateProjectionMatrix();
+    const h = this.container.clientHeight;
+    if (!w || !h) return;
+    const from = this.camera.aspect;
+    const to = w / h;
+    const focus = this.catalogFocus;
+    // Resize about each point of interest, including the destination of an
+    // unfinished camera move. Use the same fit as when the view was opened.
+    const resize = (pos: THREE.Vector3, look: THREE.Vector3) => {
+      const offset = pos.sub(look);
+      if (focus?.system || focus?.center || focus?.group === 0) {
+        offset.multiplyScalar(systemFraming(to) / systemFraming(from));
+      } else if (focus) {
+        const close = !!focus.closeUp;
+        offset.multiplyScalar(catalogFit(to, close) / catalogFit(from, close));
+      } else if (this.bodyView) {
+        offset.multiplyScalar(bodyFit(to) / bodyFit(from));
+      } else resizeOverview(offset, this.currentPreset, from, to);
+      pos.add(look);
+    };
+    resize(this.camera.position, this.controls.target);
+    if (this.camLerpTarget) resize(this.camLerpTarget.pos, this.camLerpTarget.look);
+    this.camera.aspect = to;
+    this.camera.clearViewOffset();
     this.renderer.setSize(w, h);
   };
 
@@ -2408,7 +2419,7 @@ export class OrbitalEngine {
         b.displayRadius =
           this.settings.trueSize || this.catalogFocus?.group === 0
             ? b.radius
-            : solarRadius(b.solarIndex, b.radius, this.camera.position.distanceTo(b.pos));
+            : solarRadius(b.solarIndex, b.radius, this.camera.position.distanceTo(b.pos), this.camera.aspect);
         const sun = this.bodies[0];
         if (this.reference && b === sun && (this.settings.watchSun || sun.radius < sunRadius)) {
           // Keep even a white dwarf visible when enlarged. Ease the disk

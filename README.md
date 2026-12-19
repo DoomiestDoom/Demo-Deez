@@ -19,9 +19,14 @@ going offline. Close older Orbitona tabs and windows to finish installing an upd
 
 On Android, launch from the installed icon for [fullscreen mode](https://web.dev/learn/pwa/app-design#fullscreen_experience).
 Chrome may take time to [update existing installations](https://web.dev/articles/manifest-updates).
-In a browser tab, tap **Fullscreen** below the zoom controls where supported.
+In a browser tab, tap **Fullscreen** in the camera controls where supported.
 Browsers require a user action to enter fullscreen and can restore system
 controls. On iPhone the scene extends behind the status bar, which iOS controls.
+
+In portrait, the Solar System opens upright with a higher view over the orbits.
+On phones, the camera controls sit above the interaction tools. Drag to
+rotate and pinch to zoom. Turning or unfolding the phone keeps your custom
+view. Tap **Reset view** to restore the default angle for the current screen.
 
 The standalone edition also works offline. Save `Orbitona.html` and open it
 in a WebGL 2 browser. It contains the maps, orbit data, renderer and fonts.

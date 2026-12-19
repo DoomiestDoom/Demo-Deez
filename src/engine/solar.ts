@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { MathUtils, Vector3 } from 'three';
 import { AU_KM, SOLAR_DATA, SOLAR_EPOCH } from './solarData.ts';
 
 export const BASE_G = 28;
@@ -63,9 +63,14 @@ export function solarBodies() {
 // Only the drawn disks grow with distance. Positions and collision radii
 // always stay in the same units. Cap the inner disks to avoid hiding orbits.
 const enlarged = [3.1, 0.58, 1.05, 1.12, 0.78, 19, 16, 12, 11, 0.002];
-export function solarRadius(index: number, radius: number, distance: number) {
-  const cap = index === 0 && distance > 200 ? Math.min(7, 3.1 * Math.sqrt(distance / 200)) : enlarged[index];
+export function solarRadius(index: number, radius: number, distance: number, aspect = 1) {
+  let cap = index === 0 && distance > 200 ? Math.min(7, 3.1 * Math.sqrt(distance / 200)) : enlarged[index];
   if (index === 9) return Math.max(radius, Math.min(cap, distance * 0.008));
+  // The upright overview needs more camera distance on a phone. Keep the
+  // enlarged Sun and outer planets legible there without affecting close-ups.
+  if (aspect < 1 && (index === 0 || index >= 5)) {
+    cap *= 1 + 0.5 * (1 - MathUtils.smoothstep(aspect, 0.5, 1)) * MathUtils.smoothstep(distance, 1500, 4000);
+  }
   const factor = index < 5 ? 120 : 1400;
   const magnified = Math.min(cap, cap * (distance / factor) ** 0.78, distance * 0.055);
   // Ease into physical size at close range, including when looking at the rings.

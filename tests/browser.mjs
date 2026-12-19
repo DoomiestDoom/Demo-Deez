@@ -352,10 +352,10 @@ async function checkGuide(page, button, activate) {
   await guide.waitFor({ state: 'hidden' });
 }
 
-test(
-  'offline first-use tour, keyboard and touch controls, solar calendar, Milky Way, moon catalog, orbit challenge and persistence',
-  { timeout: 900000 },
-  async (t) => {
+// Software WebGL on CI can exhaust a single timeout across unrelated journeys.
+// Give each one fresh storage, a separate result and the same per-action limits.
+function offlineTest(title, run) {
+  test(title, { timeout: 900000 }, async (t) => {
     const browser = await chromium.launch({
       ...(chrome ? { executablePath: chrome } : { channel: 'chrome' }),
       args: ['--enable-unsafe-swiftshader'],
@@ -381,7 +381,6 @@ test(
     });
     page.setDefaultTimeout(180000);
     const button = (name) => page.getByRole('button', { name, exact: true });
-    const wake = page.locator('.wake-controls');
     const activate = (name) => button(name).press('Enter');
     const count = (n) => page.getByText(n === 1 ? '1 body' : n + ' bodies', { exact: true }).waitFor();
     // A WebGL frame on a software renderer can take longer than the idle
@@ -408,12 +407,29 @@ test(
     // Present-day TDB falls on the next day for this UTC instant.
     await page.clock.setFixedTime(new Date('2028-02-28T23:59:30Z'));
     await page.goto(new URL('../dist/Orbitona.html', import.meta.url).href);
+    await run({ page, button, activate, count });
+    assert.deepEqual(errors, []);
+  });
+}
+
+offlineTest(
+  'offline first-use tour, discovery flybys and postcard downloads',
+  async ({ page, button, activate, count }) => {
     await checkGuide(page, button, activate);
     // Browse a known local discovery independently of the simulation date.
     await page.clock.setFixedTime(new Date(2026, 11, 19, 12));
     await checkDiscoveries(page, button);
     await page.clock.setFixedTime(new Date('2028-02-28T23:59:30Z'));
     await page.reload();
+    await count(10);
+    await button('Play').waitFor();
+  },
+);
+
+offlineTest(
+  'offline camera, Milky Way, planetary comparisons and moon catalog',
+  async ({ page, button, activate, count }) => {
+    await button('Skip tour').tap();
     await count(10);
     assert.match(await page.title(), /^Orbitona ·/);
     assert.equal((await page.locator('.wordmark').textContent()).trim(), 'ORBITONA');
@@ -603,6 +619,16 @@ test(
     await button('Focus camera').waitFor();
     await activate('Close panel');
     await activate('Full system');
+    await button('Inspect Saturn').waitFor();
+  },
+);
+
+offlineTest(
+  'offline solar and lunar calendars, orbit challenge, screensaver and persistence',
+  async ({ page, button, activate, count }) => {
+    await button('Skip tour').tap();
+    await activate('Reset system');
+    await page.getByText('01 Jan 2026', { exact: true }).waitFor();
     await activate('Simulation date');
     const moonLink = page.locator('.moon-link');
     await moonLink.filter({ hasText: 'Waxing gibbous · 91.4% lit' }).tap();
@@ -713,6 +739,7 @@ test(
     await page.locator('.scenes .choice').filter({ hasText: 'Orbit Challenge' }).press('Enter');
     await count(1);
     // Chrome can synthesize a click over a button revealed by the wake tap.
+    const wake = page.locator('.wake-controls');
     const play = await button('Play').boundingBox();
     await page.evaluate(() => {
       window.testingIdle = true;
@@ -824,6 +851,5 @@ test(
     await name.tap();
     await info.waitFor({ state: 'detached' });
     await page.getByRole('heading', { name: subject, exact: true }).waitFor();
-    assert.deepEqual(errors, []);
   },
 );

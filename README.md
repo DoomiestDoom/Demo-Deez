@@ -277,6 +277,23 @@ ratio is the cube of the unrounded diameter ratio. Rings, polar flattening
 and atmospheric glow are omitted. The spacing and rotation illustrate the
 comparison and do not represent orbital positions or spin rates.
 
+## Try a gravity drop
+
+Choose **View options → Gravity drop** in the Solar System. Pick two
+of 14 solid worlds, set a height from 1 to 100 m and press **Drop both**.
+You can also start from the inspector for a rocky planet or the Moon.
+
+Try **First landing** with Earth and the Moon at 10 m. When the ball on
+Earth lands after 1.43 s, the other ball still has 8.35 m to fall. Drag
+the time slider, use its arrow keys or play at quarter speed to follow
+both balls. Each side records the landing time and speed at impact.
+
+The model starts both balls from rest in a vacuum. It uses each world's
+own gravitational parameter divided by its mean radius squared, holding
+gravity constant over the drop. It ignores rotation and local terrain.
+The landscapes and ball sizes are illustrative. Closing the experiment
+returns to your previous simulation time and playback setting.
+
 ## Browse Moon phases
 
 Select the **simulation date → Moon phases** to explore any month from

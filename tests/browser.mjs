@@ -231,6 +231,38 @@ async function checkDiscoveries(page, button) {
   assert.equal(await progress(), before);
 }
 
+async function checkGravityDrop(page, button, activate) {
+  const date = await button('Simulation date').textContent();
+  const drop = page.getByRole('dialog', { name: 'Gravity drop' });
+  const world = (side) => drop.getByRole('combobox', { name: side + ' world' });
+  const readings = drop.locator('dd');
+  await activate('Gravity drop');
+  await drop.waitFor();
+  assert.equal(await world('Left').inputValue(), 'Earth');
+  assert.equal(await world('Right').inputValue(), 'Moon');
+  assert.equal(await world('Right').locator('option').count(), 14);
+  await button('First landing').tap();
+  assert.deepEqual(await readings.allTextContents(), ['1.43 s', '14.01 m/s', '8.35 m', '2.32 m/s']);
+  const heights = await drop.locator('.drop-scale').evaluateAll((scales) => scales.map((scale) => {
+    const ball = scale.querySelector('.drop-ball').getBoundingClientRect();
+    return (scale.getBoundingClientRect().bottom - ball.bottom - 1) / scale.clientHeight;
+  }));
+  assert.ok(Math.abs(heights[0]) < 0.01 && Math.abs(heights[1] - 0.835) < 0.01);
+  const clock = drop.getByRole('slider', { name: 'Elapsed time' });
+  await clock.press('End');
+  assert.match(await drop.getByRole('status').textContent(), /2\.08 s before/);
+  await clock.press('Home');
+  assert.equal(await readings.first().textContent(), '10.00 m');
+  await world('Right').selectOption('Mars');
+  await drop.getByRole('combobox', { name: 'Release height' }).selectOption('1');
+  await activate('Drop both');
+  await button('Replay').waitFor();
+  assert.equal(await readings.nth(2).textContent(), '0.73 s');
+  await page.keyboard.press('Escape');
+  await page.locator('.inspect .drop-link:focus').waitFor();
+  assert.equal(await button('Simulation date').textContent(), date);
+}
+
 async function checkGuide(page, button, activate) {
   const guide = page.locator('dialog.guide');
   const title = guide.locator('h2');
@@ -566,9 +598,11 @@ offlineTest(
     await activate('Inspect Earth');
     await page.getByText('6,371 km', { exact: true }).waitFor();
     await page.getByText('0.98333 AU', { exact: true }).waitFor();
+    await checkGravityDrop(page, button, activate);
     await activate('Close panel');
     await activate('True sizes');
     await activate('View options');
+    await button('Gravity drop').waitFor();
     assert.equal(await button('Steady').getAttribute('aria-pressed'), 'true');
     await activate('Rotating');
     assert.equal(await button('Rotating').getAttribute('aria-pressed'), 'true');

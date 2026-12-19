@@ -4,6 +4,7 @@ import { StellarEvolution } from './StellarEvolution';
 import type { EvolutionTarget } from './engine/stellarEvolution';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  ArrowDownToLine,
   ChevronDown,
   ChevronRight,
   Check,
@@ -52,6 +53,7 @@ import { MoonDisc } from './MoonPortrait';
 import { phaseLabel } from './MoonCalendar';
 import { LightTime, LightTimeLink } from './LightTime';
 import { SizeComparison } from './SizeComparison';
+import { GravityDrop } from './GravityDrop';
 import { SolarTimeline } from './SolarTimeline';
 import { ageDay, DAYS_PER_GYR, solarEnd } from './engine/liveSun';
 import { Guide, useGuide } from './Guide';
@@ -182,7 +184,11 @@ export default function App() {
   const [menu, setMenu] = useState<Menu>(null);
   const [finding, setFinding] = useState(false);
   const [discovering, setDiscovering] = useState(false);
-  const [comparison, compare] = useState<{ initial: number; from: HTMLButtonElement }>();
+  const [comparison, compare] = useState<{
+    kind: 'size' | 'drop';
+    initial: number;
+    from: HTMLButtonElement;
+  }>();
   const discoveryButton = useRef<HTMLButtonElement>(null);
   const [evolution, setEvolution] = useState<EvolutionTarget | null>(null);
   const openFinder = () => setFinding(true);
@@ -478,18 +484,32 @@ export default function App() {
   const controls = simulation && { engine: simulation, close, notify };
   const elapsed = stats ? stats.simTime / pace(preset) : 0;
   const touring = tour.active || discovering || !!comparison;
+  const Comparison = comparison?.kind === 'drop' ? GravityDrop : SizeComparison;
+  const selectedWorld = stats?.selected?.solar?.index;
   const worldTools = stats?.solarView && (
     <>
       <button
         className="light-link size-link"
         onClick={(event) => {
           if (!tour.pressed()) {
-            compare({ initial: stats.selected?.solar?.index ?? 3, from: event.currentTarget });
+            compare({ kind: 'size', initial: selectedWorld ?? 3, from: event.currentTarget });
           }
         }}
       >
         <Ruler aria-hidden="true" /> Compare sizes <ChevronRight aria-hidden="true" />
       </button>
+      {(menu === 'view' || [1, 2, 3, 4, 9].includes(selectedWorld ?? -1)) && (
+        <button
+          className="light-link drop-link"
+          onClick={(event) => {
+            if (!tour.pressed()) {
+              compare({ kind: 'drop', initial: selectedWorld ?? 3, from: event.currentTarget });
+            }
+          }}
+        >
+          <ArrowDownToLine aria-hidden="true" /> Gravity drop <ChevronRight aria-hidden="true" />
+        </button>
+      )}
       {stats.solarView.bodies.some((b) => b.earthKm !== undefined) && (
         <LightTimeLink
           km={menu === 'view' ? undefined : stats.solarView.bodies.find((b) => b.id === stats.selected?.id)?.earthKm}
@@ -604,7 +624,7 @@ export default function App() {
             </IconButton>
             <IconButton
               label="View options"
-              guide="Compare sizes side by side or overlay two worlds. Send a light pulse from Earth. Adjust the sky, labels, trails, orbits and screensaver delay."
+              guide="Try Gravity drop to release a ball on two worlds at once. Compare sizes or send a light pulse. Adjust the sky, labels, trails, orbits and screensaver."
               active={menu === 'view'}
               click={() => toggle('view')}
             >
@@ -1219,7 +1239,7 @@ export default function App() {
       </div>
       {guiding && stats && !error && <Guide guide={guide} />}
       {comparison && simulation && (
-        <SizeComparison
+        <Comparison
           engine={simulation}
           initial={comparison.initial}
           close={() => {

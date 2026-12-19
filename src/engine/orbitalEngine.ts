@@ -241,6 +241,7 @@ export class OrbitalEngine {
   // Loop & stats
   private rafId = 0;
   private lastFrameTime = performance.now();
+  private dropping = false;
   private fpsAccum = 0;
   private fpsFrames = 0;
   private currentFps = 60;
@@ -882,6 +883,13 @@ export class OrbitalEngine {
     const scene = new SizeScene();
     this.showPreview(scene);
     return scene;
+  }
+
+  // The drop experiment has its own clock and covers the orbital scene.
+  // Preserve the simulation's play state, date and rewind history.
+  public setGravityDrop(active: boolean) {
+    this.dropping = active;
+    this.lastFrameTime = performance.now();
   }
 
   private showPreview(scene: TourScene | DiscoveryScene | SizeScene) {
@@ -2281,6 +2289,7 @@ export class OrbitalEngine {
     const elapsed = (now - this.lastFrameTime) / 1000;
     const rawDt = Math.min(0.05, Math.max(0.001, elapsed));
     this.lastFrameTime = now;
+    if (this.dropping) return;
     // The Galactic map has its own million-year clock. Leave the calendar
     // and the WebGL scene untouched until the user returns to them.
     const map = this.flight?.options.tab === 'orbit' || this.flight?.options.tab === 'nearby';

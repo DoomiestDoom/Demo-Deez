@@ -38,7 +38,8 @@ import {
   Zap,
   Keyboard,
 } from 'lucide-react';
-import { OrbitalEngine, BODY_SPECS } from './engine/orbitalEngine';
+import { OrbitalEngine, BODY_SPECS, calendar } from './engine/orbitalEngine';
+import { appLink, readPostcard, type SharedPostcard } from './engine/postcardShare';
 import { pace } from './engine/presets';
 import { DAYS_PER_SECOND, DAYS_PER_UNIT, solarDate, SPEED_KMS } from './engine/solar';
 import { readSharedSnapshot, shareUrl } from './engine/snapshots';
@@ -184,7 +185,8 @@ export default function App() {
   }, []);
   const [menu, setMenu] = useState<Menu>(null);
   const [finding, setFinding] = useState(false);
-  const [discovering, setDiscovering] = useState(false);
+  const [discovery, setDiscovery] = useState<{ card?: SharedPostcard; hash?: string }>();
+  const discovering = !!discovery;
   const favoriteFlybys = useFavoriteFlybys();
   const [comparison, compare] = useState<{
     kind: 'size' | 'drop';
@@ -199,6 +201,9 @@ export default function App() {
   const visit = typeof galaxy === 'object' ? galaxy : null;
   const [toast, setToast] = useState('');
   const [link, setLink] = useState('');
+  const [showAppLink, setShowAppLink] = useState(false);
+  const [shareError, setShareError] = useState('');
+  const shareRequest = useRef(0);
   const [hide, setHide] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState(false);
@@ -264,18 +269,32 @@ export default function App() {
     }
     engine.current = app;
     const restoreLink = async () => {
+      const hash = location.hash;
+      const current = () => engine.current === app && hash === location.hash;
       try {
-        const state = await readSharedSnapshot();
-        if (state && engine.current === app) {
-          setGalaxy(null);
-          setEvolution(null);
-          setDiscovering(false);
-          compare(undefined);
-          guide.interrupt();
+        const card = readPostcard(hash);
+        const state = card ? null : await readSharedSnapshot(hash, calendar);
+        if (!current()) return;
+        if (!card && !state) {
+          setDiscovery((viewer) => viewer?.card ? undefined : viewer);
+          return;
+        }
+        tour.stop();
+        guide.interrupt();
+        setFinding(false);
+        setHide(false);
+        setMenu(null);
+        setGalaxy(null);
+        setEvolution(null);
+        compare(undefined);
+        setDiscovery(card ? { card, hash } : undefined);
+        if (state) {
           app.restore(state);
           notify('Shared simulation loaded and paused');
         }
       } catch (e) {
+        if (!current()) return;
+        setDiscovery((viewer) => viewer?.card ? undefined : viewer);
         notify((e as Error).message);
       }
     };
@@ -290,7 +309,7 @@ export default function App() {
       app.dispose();
       engine.current = null;
     };
-  }, [sync, notify, guide.interrupt]);
+  }, [sync, notify, guide.interrupt, tour.stop]);
 
   const preset = stats?.preset ?? 'solar';
   const scene = scenes.find((p) => p.id === preset)!;
@@ -302,10 +321,16 @@ export default function App() {
     setEvolution({ focus: stats?.selected?.name, days: day });
   };
   const rewindNotice = () => notify('Rewind to return to your previous simulation.');
+  const closeDiscovery = () => {
+    if (discovery?.hash && discovery.hash === location.hash) {
+      history.replaceState(history.state, '', location.href.split('#')[0]);
+    }
+    setDiscovery(undefined);
+  };
   const explore = (target: TourTarget) => {
     if (!simulation) return;
     setFinding(false);
-    setDiscovering(false);
+    closeDiscovery();
     // Sandboxes keep moving during a search. Never follow a removed object
     // or a different object that reused its ID after loading a snapshot.
     if (target.kind === 'scene' && !simulation.searchBodies?.includes(target.body))
@@ -365,25 +390,32 @@ export default function App() {
     close();
   };
   async function copy(value: string) {
+    // An explicit choice takes priority over pending snapshot compression.
+    const request = ++shareRequest.current;
     try {
       await navigator.clipboard.writeText(value);
-      notify(offline ? 'Snapshot code copied' : 'Link copied');
+      if (request !== shareRequest.current) return;
+      notify(value === appLink ? 'App link copied' : offline ? 'Snapshot code copied' : 'Simulation link copied');
     } catch {
+      if (request !== shareRequest.current) return;
+      setShowAppLink(value === appLink);
       notify('Select and copy the text below');
     }
   }
   async function share() {
+    const request = ++shareRequest.current;
     if (menu === 'share') return close();
     if (!simulation) return;
+    setShowAppLink(false);
+    setShareError('');
     setLink('');
     setMenu('share');
     try {
-      const value = await shareUrl(simulation.snapshot());
+      const value = await shareUrl(simulation.snapshot(), calendar);
       setLink(value);
-      await copy(value);
+      if (shareRequest.current === request) await copy(value);
     } catch (e) {
-      notify((e as Error).message);
-      close();
+      setShareError((e as Error).message);
     }
   }
   useEffect(() => {
@@ -669,7 +701,7 @@ export default function App() {
               data-guide={
                 offline
                   ? 'Copy a simulation code to paste into Save and load.'
-                  : 'Copy a link to your current view. It opens paused, ready to explore.'
+                  : 'Share copies a link to this moment, paused in the same view. Choose Copy app link to send just orbitona.com.'
               }
               aria-label="Share"
               aria-expanded={menu === 'share'}
@@ -959,9 +991,9 @@ export default function App() {
               aria-label="Today’s discovery"
               title="Today’s discovery"
               aria-haspopup="dialog"
-              data-guide="Pick a flyby in Gallery or save a favorite with the heart. Use the camera to make, share or download a postcard. Explore takes you to the object."
+              data-guide="Pick a flyby in Gallery or save a favorite with the heart. Use the camera to make a postcard. Share copies its link. Explore takes you to the object."
               onClick={() => {
-                if (!tour.pressed()) setDiscovering(true);
+                if (!tour.pressed()) setDiscovery({});
               }}
             >
               <Sparkles />
@@ -1195,13 +1227,25 @@ export default function App() {
             <p className="note">
               {offline
                 ? 'Send this code to someone with Orbitona. They can paste it into Save and load.'
-                : 'This link opens the current moment, paused with the same camera view. No upload is needed.'}
+                : 'This link opens your simulation paused at this moment, with the same camera view.'}
             </p>
-            <input aria-label="Simulation link" value={link} readOnly onFocus={(e) => e.target.select()} />
-            <button className="primary" disabled={!link} onClick={() => copy(link)}>
-              <Copy />
-              {offline ? 'Copy snapshot code' : 'Copy link'}
-            </button>
+            {shareError ? <p role="alert">{shareError}</p> : (
+              <>
+                <input aria-label="Simulation link" value={link} readOnly onFocus={(e) => e.target.select()} />
+                <button className="primary" disabled={!link} onClick={() => copy(link)}>
+                  <Copy />
+                  {offline ? 'Copy snapshot code' : 'Copy simulation link'}
+                </button>
+              </>
+            )}
+            {!offline && (
+              <button className="secondary" onClick={() => copy(appLink)}>
+                <Orbit />Copy app link
+              </button>
+            )}
+            {showAppLink && (
+              <input aria-label="App link" value={appLink} readOnly autoFocus onFocus={(e) => e.target.select()} />
+            )}
           </Panel>
         )}
         {menu === 'events' && (
@@ -1283,10 +1327,12 @@ export default function App() {
       )}
       {discovering && simulation && (
         <Discoveries
+          key={discovery.hash}
+          card={discovery.card}
           engine={simulation}
           favorites={favoriteFlybys}
           close={() => {
-            setDiscovering(false);
+            closeDiscovery();
             requestAnimationFrame(() => discoveryButton.current?.focus({ preventScroll: true }));
           }}
           explore={(subject) => explore(tourTarget(subject))}

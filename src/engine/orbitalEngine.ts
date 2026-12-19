@@ -52,7 +52,7 @@ import { advanceSun, solarEnd, solarSample, FUTURE_ANCHOR_END, isEngulfed } from
 import { solarFrame } from './solarRotation';
 import epochFile from './planetEpochs.bin?url&inline';
 const sunRadius = SOLAR_DATA[0].radiusKm / KM_PER_UNIT;
-const calendar = new PlanetCalendar(
+export const calendar = new PlanetCalendar(
   Uint8Array.from(atob(epochFile.slice(epochFile.indexOf(',') + 1)), (c) => c.charCodeAt(0)),
 );
 const MAX_BODIES = 185;

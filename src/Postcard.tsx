@@ -1,61 +1,45 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Copy, Download, RotateCcw, Share2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Download, Link2, RotateCcw, X } from 'lucide-react';
 import { destinationLabel, type TourDestination } from './engine/tourCatalog';
 import type { DiscoveryScene } from './engine/tourScene';
 import {
   drawPostcard, formats, messageLimit, postcardBlob, postcardName, type Format,
 } from './engine/postcard';
-import { sharePostcard } from './engine/postcardShare';
+import { postcardUrl, type SharedPostcard } from './engine/postcardShare';
 import './postcard.css';
 
 type Plate = { frame: ImageData; logo: HTMLImageElement };
-type PostcardFile = { png: File; url: string };
-type ShareState = 'idle' | 'sharing' | 'unsupported' | 'failed' | 'copying' | 'copied' | 'denied';
-
-function PostcardActions({ file }: { file?: PostcardFile }) {
-  const [state, setState] = useState<ShareState>('idle');
-  const busy = state === 'sharing' || state === 'copying';
-  const canCopy = typeof ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function';
-  const fallback = state !== 'idle' && state !== 'sharing';
+function PostcardActions({ download, card }: { download: React.ReactNode; card: SharedPostcard }) {
+  const [state, setState] = useState<'idle' | 'copying' | 'copied' | 'manual'>('idle');
+  const link = postcardUrl(card);
   const share = async () => {
-    if (!file || busy) return;
-    setState('sharing');
-    const result = await sharePostcard(file.png);
-    setState(result === 'opened' || result === 'cancelled' ? 'idle' : result);
-  };
-  const copy = async () => {
-    if (!file || busy) return;
+    if (state === 'copying') return;
     setState('copying');
     try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': file.png })]);
+      await navigator.clipboard.writeText(link);
       setState('copied');
     } catch {
-      setState('denied');
+      setState('manual');
     }
   };
   const hint = {
-    idle: file ? 'Created on this device.' : 'Preparing image…',
-    sharing: 'Opening share menu…',
-    unsupported: canCopy ? 'Copy the image to paste in a message.' : 'Download the PNG and attach it to a message.',
-    failed: canCopy ? 'Sharing failed. Copy or attach the PNG.' : 'Sharing failed. Download and attach the PNG.',
-    copying: 'Copying image…',
-    copied: 'Image copied. Paste it into a message.',
-    denied: 'Couldn’t copy. Download and attach the PNG.',
+    idle: 'Share copies a link that includes your message.',
+    copying: 'Copying link…',
+    copied: 'Postcard link copied. Paste it into a message.',
+    manual: 'Copy this link',
   };
   return (
     <>
       <div className="card-actions">
-        <a className="card-save" aria-disabled={!file} href={file?.url} download={file?.png.name}>
-          <Download aria-hidden="true" />Download PNG
-        </a>
-        <button className="card-share" disabled={!file} aria-disabled={busy} onClick={share}>
-          <Share2 aria-hidden="true" />Share
+        {download}
+        <button className="card-share" title="Copy postcard link" aria-disabled={state === 'copying'} onClick={share}>
+          <Link2 aria-hidden="true" />Share
         </button>
       </div>
       <div className="card-handoff">
         <p role="status">{hint[state]}</p>
-        {fallback && canCopy && (
-          <button onClick={copy} aria-disabled={busy}><Copy aria-hidden="true" />Copy image</button>
+        {state === 'manual' && (
+          <input aria-label="Postcard link" value={link} readOnly autoFocus onFocus={(e) => e.target.select()} />
         )}
       </div>
     </>
@@ -63,17 +47,19 @@ function PostcardActions({ file }: { file?: PostcardFile }) {
 }
 
 export function Postcard({
-  subject, scene, back,
+  subject, scene, back, close, received,
 }: {
   subject: TourDestination;
   scene: DiscoveryScene;
   back: () => void;
+  close: () => void;
+  received?: SharedPostcard;
 }) {
-  const [format, select] = useState<Format>('Portrait');
-  const [message, write] = useState(subject.fact);
+  const [format, select] = useState<Format>(received?.format ?? 'Portrait');
+  const [message, write] = useState(received?.message ?? subject.fact);
   const [width, height] = formats[format];
   const [plate, setPlate] = useState<Plate>();
-  const [file, setFile] = useState<PostcardFile>();
+  const [file, setFile] = useState<string>();
   const [failed, fail] = useState(false);
   const [attempt, retry] = useState(0);
   const preview = useRef<HTMLCanvasElement>(null);
@@ -87,7 +73,7 @@ export function Postcard({
     const capture = () => {
       if (cancelled) return;
       try {
-        const frame = scene.capture(width, height);
+        const frame = scene.capture(width, height, received?.sky);
         if (frame) setPlate({ frame, logo });
         else if (performance.now() - start < 10000) raf = requestAnimationFrame(capture);
         else fail(true);
@@ -96,14 +82,21 @@ export function Postcard({
       }
     };
     fail(false);
-    Promise.all([document.fonts.ready, logo.decode()]).then(capture, () => {
+    // A link can open before the regular HUD has requested these fonts.
+    Promise.all([
+      logo.decode(),
+      document.fonts.load('550 90px "Space Grotesk Variable"', subject.title),
+      document.fonts.load('500 30px "Plus Jakarta Sans Variable"', subject.fact + (received?.message ?? '')),
+      document.fonts.load('500 17px "JetBrains Mono Variable"', 'orbitona.com'),
+      document.fonts.ready,
+    ]).then(capture, () => {
       if (!cancelled) fail(true);
     });
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
     };
-  }, [scene, width, height, attempt]);
+  }, [scene, width, height, attempt, received, subject]);
 
   // Never leave the previous PNG available while a newer preview is being
   // encoded. Debounce rapid typing and release every superseded blob URL.
@@ -123,9 +116,8 @@ export function Postcard({
       try {
         const blob = await postcardBlob(canvas, subject, message);
         if (!cancelled) {
-          const png = new File([blob], postcardName(subject.title, format), { type: blob.type });
-          url = URL.createObjectURL(png);
-          setFile({ url, png });
+          url = URL.createObjectURL(blob);
+          setFile(url);
         }
       } catch {
         if (!cancelled) fail(true);
@@ -138,18 +130,49 @@ export function Postcard({
     };
   }, [subject, plate, width, format, message]);
 
+  const previewFrame = (
+    <div className="card-preview">
+      <canvas
+        ref={preview}
+        width={width}
+        height={height}
+        role="img"
+        aria-label={subject.title + ' · ' + destinationLabel(subject) + ' · ' + message}
+      />
+    </div>
+  );
+  const download = (
+    <a className="card-save" aria-disabled={!file} href={file} download={postcardName(subject.title, format)}>
+      <Download aria-hidden="true" />Download PNG
+    </a>
+  );
+  const error = (
+    <div role="alert" className="card-error">
+      Couldn’t prepare the image.
+      <button onClick={() => retry((n) => n + 1)}>Try again</button>
+    </div>
+  );
+
+  if (received) return (
+    <section className="received-card">
+      <div className="received-heading">
+        <h2>Postcard from {subject.title}</h2>
+        <button className="icon" aria-label="Close postcard" onClick={close} autoFocus><X /></button>
+      </div>
+      {previewFrame}
+      {failed ? error : (
+        <div className="card-actions">
+          {download}
+          <button className="card-share" onClick={back}>View flyby <ArrowRight /></button>
+        </div>
+      )}
+    </section>
+  );
+
   return (
     <section className="postcard">
       <button className="card-back" onClick={back} autoFocus><ArrowLeft />Back to flyby</button>
-      <div className="card-preview">
-        <canvas
-          ref={preview}
-          width={width}
-          height={height}
-          role="img"
-          aria-label={subject.title + ' · ' + destinationLabel(subject) + ' · ' + message}
-        />
-      </div>
+      {previewFrame}
       <div className="card-tools">
         <h2>Make a postcard</h2>
         <div className="card-format">
@@ -180,13 +203,12 @@ export function Postcard({
           <button onClick={() => write('')} disabled={!message}>Clear</button>
           <span id="card-count">{message.length} / {messageLimit}</span>
         </div>
-        {failed ? (
-          <div role="alert" className="card-error">
-            Couldn’t prepare the image.
-            <button onClick={() => retry((n) => n + 1)}>Try again</button>
-          </div>
-        ) : (
-          <PostcardActions key={file?.url} file={file} />
+        {failed ? error : (
+          <PostcardActions
+            key={format + message}
+            download={download}
+            card={{ id: subject.id, format, message, seconds: scene.seconds, sky: scene.skyMode }}
+          />
         )}
       </div>
     </section>

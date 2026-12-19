@@ -33,7 +33,7 @@ import type {
 } from './types';
 import { KM_PER_UNIT, MASS_KG, SPEED_KMS, UNITS_PER_AU } from './engine/solar';
 import { formatSpinTime, solarRotationInfo } from './engine/solarRotation';
-import { BODY_SPECS, type OrbitalEngine } from './engine/orbitalEngine';
+import { BODY_SPECS, calendar, type OrbitalEngine } from './engine/orbitalEngine';
 import {
   readSharedSnapshot,
   deleteSnapshot,
@@ -585,7 +585,7 @@ export function Library({ engine, close, notify, title }: ActionProps & { title:
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              const state = await readSharedSnapshot(code);
+              const state = await readSharedSnapshot(code, calendar);
               if (!state) throw new Error('Paste an Orbitona link or snapshot code.');
               engine.restore(state);
               close();

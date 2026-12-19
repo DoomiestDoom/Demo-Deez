@@ -29,7 +29,8 @@
     font-size: 14px;
   }
 }
-.discoveries.editing {
+.discoveries.editing,
+.discoveries.received {
   background: radial-gradient(ellipse at 28% 42%, #142334, transparent 66%), #060a11;
   padding: max(2.8dvh, env(safe-area-inset-top)) max(4vw, var(--edge)) max(4dvh, env(safe-area-inset-bottom));
 }
@@ -51,7 +52,7 @@
 .card-actions,
 .card-actions > *,
 .card-handoff,
-.card-handoff button {
+.received-heading {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -186,19 +187,12 @@
   min-height: 38px;
   margin-top: 5px;
 }
-.card-handoff button {
-  color: var(--amber);
-  white-space: nowrap;
-  font-size: 12px;
-  min-height: 36px;
-  gap: 5px;
-}
-.card-handoff button:hover {
-  text-decoration: underline;
-}
-.card-handoff svg {
-  width: 15px;
-  height: 15px;
+.card-handoff input {
+  width: 0;
+  flex: 1;
+  margin: 0;
+  padding-block: 6px;
+  font-size: 16px;
 }
 .card-handoff p {
   text-align: center;
@@ -206,6 +200,32 @@
   font-size: 12px;
   font-weight: 500;
   text-wrap: balance;
+}
+.received-card {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  width: min(100%, 1280px);
+  min-height: 0;
+  flex: 0 1 auto;
+  margin: auto;
+  gap: clamp(6px, 2dvh, 24px);
+}
+.received-heading {
+  justify-content: space-between;
+}
+.received-heading h2 {
+  font: 550 clamp(16px, 2.4vw, 26px) var(--display);
+}
+.received-card .card-actions {
+  width: min(100%, 400px);
+  margin: 0 auto;
+  font-size: clamp(12px, 3.6vw, 15px);
+}
+.received-card .card-preview {
+  min-height: 0;
+}
+.received-card .card-actions > * {
+  gap: 5px;
 }
 @media (max-width: 740px) and (orientation: portrait) {
   .discoveries.editing {
@@ -283,8 +303,7 @@
     min-height: 38px;
     gap: 5px;
   }
-  .card-handoff p,
-  .card-handoff button {
+  .card-handoff p {
     font-size: 11px;
   }
 }

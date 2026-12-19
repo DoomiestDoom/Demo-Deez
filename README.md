@@ -103,10 +103,12 @@ page closes or reloads. The gallery works offline.
 
 Tap the **camera** to turn the current view into a postcard. Choose
 portrait, square or landscape, then keep the fact, write a message
-or clear the caption. Tap **Share** to choose an app on your device and
-send the finished PNG with its credits. If your browser can't share files,
-choose **Copy image** when available and paste it into a message, or use
-**Download PNG** and attach the file. Editing and saving work offline.
+or clear the caption. Tap **Share** to copy a link to the finished postcard.
+If the browser blocks clipboard access, copy the selected link manually.
+Anyone with the link can read your message and open that moment in the
+flyby. The link includes the message, format, destination, sky and timing.
+No image is uploaded. **Download PNG** saves the credited image on your
+device. Editing, saving and creating links also work offline.
 **Back to flyby** or Escape returns to the same spot in the flyby.
 
 Close the viewer with **×** or Escape to resume your previous scene.
@@ -583,9 +585,16 @@ well direction. On touch screens use the direction controls instead.
 - **Rewind** keeps up to 60 checkpoints in memory. It records about once per
   second during playback and before actions such as launching or clearing bodies.
   Continuing from a checkpoint starts a new timeline.
-- **Share** encodes a snapshot in a URL fragment when served over HTTP. The
-  recipient needs access to the same site. Links to localhost only work with
-  a matching local server. Large systems can produce long links.
+- **Share** copies a link to the paused simulation and its camera view.
+  Standard Solar System views can reuse built-in data. Custom systems and
+  running simulations can need longer links to preserve their exact state.
+  The snapshot is in the URL fragment. Links to localhost only work with
+  a matching local server.
+- **Copy app link** copies just [orbitona.com](https://orbitona.com/).
+  Chat apps that support link previews can show Orbitona’s [Saturn banner](public/orbitona-saturn.jpg)
+  for the app, simulations and postcards. The banner uses the flyby renderer
+  with the [Solar System Scope Saturn map](docs/map-credits.md) and
+  [NASA SVS star field](docs/sky.md). Personal messages stay out of the banner.
 - The standalone file shares a snapshot code instead. Paste a code or a link
   into **Save and load → Open a link or snapshot code**. No account or upload
   is required.

@@ -2,7 +2,7 @@ import type { BodyClass } from '../types';
 import { Group, MathUtils, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderTarget, type WebGLRenderer } from 'three';
 import { bodyArtReady, createBodyArt, disposeBodyArt, solarSpin, updateBodyArt } from './bodyArt';
 import { componentStyle, makePlanet, makeStar, type ExoArt, type StarLight } from './exoArt';
-import { Sky } from './sky';
+import { Sky, type SkyMode } from './sky';
 import { skyDirection } from './skyCoordinates';
 import { DAYS_PER_UNIT, KM_PER_UNIT } from './solar';
 import { SOLAR_DATA } from './solarData';
@@ -190,7 +190,7 @@ function shot(scene: Scene, target: TourDestination, seed: number, path: number,
 class FlybyScene {
   private scene = new Scene();
   private camera = new PerspectiveCamera();
-  private sky = new Sky(this.scene);
+  protected sky = new Sky(this.scene);
   private shot?: ReturnType<typeof shot>;
   protected elapsed = 0;
   private last = 0;
@@ -246,13 +246,28 @@ export class DiscoveryScene extends FlybyScene {
     super();
   }
 
-  show(target: TourDestination) {
-    if (target === this.subject) return;
-    this.subject = target;
-    // Returning to a subject restores its composition, even on another day.
-    let seed = 0;
-    for (const c of target.id) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) >>> 0;
-    this.load(target, seed, 0, true);
+  get seconds() {
+    return this.elapsed;
+  }
+
+  get skyMode() {
+    return this.sky.mode;
+  }
+
+  show(target: TourDestination, seconds?: number) {
+    if (target !== this.subject) {
+      this.subject = target;
+      // Returning to a subject restores its composition, even on another day.
+      let seed = 0;
+      for (const c of target.id) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) >>> 0;
+      this.load(target, seed, 0, true);
+    }
+    // An explicit time freezes a shared frame, including at zero. Normal
+    // editor and gallery transitions leave the current flyby untouched.
+    if (seconds !== undefined) {
+      this.elapsed = seconds;
+      this.paused = true;
+    }
   }
 
   private get phase() {
@@ -271,7 +286,11 @@ export class DiscoveryScene extends FlybyScene {
 
   // Reframe the paused 3D scene for the requested aspect without resizing
   // the live canvas or including the viewer controls or HDR presentation.
-  capture(width: number, height: number) {
+  capture(width: number, height: number, sky: SkyMode = this.skyMode) {
+    return this.sky.forPostcard(sky, () => this.captureFrame(width, height));
+  }
+
+  private captureFrame(width: number, height: number) {
     if (!this.ready) return;
     const renderer = this.renderer;
     const previous = renderer.getRenderTarget();

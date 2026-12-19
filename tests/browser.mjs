@@ -16,6 +16,15 @@ test('Orbitona keeps the install scope, fullscreen setting, icons and old downlo
   const dist = new URL('../dist/', import.meta.url);
   const html = readFileSync(new URL('index.html', dist), 'utf8');
   assert.match(html, /<title>Orbitona · Interactive Gravity Simulator<\/title>/);
+  // Preview crawlers read the initial HTML without running the simulator.
+  assert.match(html, /property="og:url" content="https:\/\/orbitona\.com\/"/);
+  assert.match(html, /name="twitter:card" content="summary_large_image"/);
+  for (const tag of ['og:image', 'twitter:image']) {
+    assert.ok(html.includes(tag + '" content="https://orbitona.com/orbitona-saturn.jpg"'));
+  }
+  assert.match(html, /property="og:image:width" content="1200"/);
+  assert.match(html, /property="og:image:height" content="630"/);
+  assert.ok(existsSync(new URL('orbitona-saturn.jpg', dist)));
   assert.match(html, /name="apple-mobile-web-app-title" content="Orbitona"/);
   assert.match(html, /href="\.\/orbitona\.svg"/);
   assert.ok(existsSync(new URL('orbitona.svg', dist)));
@@ -220,22 +229,28 @@ async function checkDiscoveries(page, button) {
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 1200]);
   assert.ok(png.includes(greeting) && !png.includes('Cassini Division'));
   assert.ok(png.includes('https://creativecommons.org/licenses/by/4.0/'));
-  // Intercept only the final handoff. The app must send the exact named,
-  // credited image, even after changing both the message and aspect ratio.
+  // Intercept only the clipboard. Even the standalone app must give a
+  // recipient a public URL without disclosing a local filesystem path.
   await page.evaluate(() => {
-    Object.defineProperties(navigator, {
-      canShare: { configurable: true, value: ({ files }) => files.length === 1 && files[0] instanceof File },
-      share: { configurable: true, value: async ({ files: [file] }) => { window.sharedCard = file; } },
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (value) => { window.postcardLink = value; } },
     });
   });
-  await editor.getByRole('button', { name: 'Share', exact: true }).tap();
-  assert.ok(await link.evaluate(async (anchor) => {
-    const file = window.sharedCard;
-    if (!file || file.name !== anchor.download || file.type !== 'image/png') return false;
-    const sent = new Uint8Array(await file.arrayBuffer());
-    const saved = new Uint8Array(await (await fetch(anchor.href)).arrayBuffer());
-    return saved.length === sent.length && saved.every((value, i) => value === sent[i]);
-  }));
+  const share = editor.getByRole('button', { name: 'Share', exact: true });
+  await share.tap();
+  await editor.getByText(/Postcard link copied/).waitFor();
+  const shared = await page.evaluate(() => {
+    delete navigator.clipboard;
+    return window.postcardLink;
+  });
+  assert.match(shared, /^https:\/\/orbitona\.com\/#postcard=1\.[\w-]+$/);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
+  await share.tap();
+  const manual = editor.getByRole('textbox', { name: 'Postcard link' });
+  assert.equal(await manual.inputValue(), shared);
+  assert.ok(await manual.evaluate((el) => el.selectionStart === 0 && el.selectionEnd === el.value.length));
+  await page.evaluate(() => { delete navigator.clipboard; });
   // A successful encoding must include the rings and planet above the text.
   assert.ok(await editor.locator('canvas').evaluate((canvas) => {
     const pixels = canvas.getContext('2d').getImageData(200, 210, 800, 490).data;
@@ -275,6 +290,26 @@ async function checkDiscoveries(page, button) {
   await button('Explore ' + first).tap();
   await viewer.waitFor({ state: 'detached' });
   await page.getByRole('heading', { name: first, exact: true }).waitFor();
+  assert.equal(await progress(), before);
+
+  // Reopen tomorrow, still offline. The shared card must be the same PNG
+  // despite the daily shuffle, with a direct route into yesterday’s flyby.
+  await page.clock.setFixedTime(new Date(2026, 11, 20, 12));
+  await page.evaluate((hash) => { location.hash = hash; }, new URL(shared).hash);
+  const received = page.getByRole('dialog', { name: 'Shared postcard' });
+  await received.getByRole('heading', { name: 'Postcard from Saturn' }).waitFor();
+  assert.ok((await received.getByRole('img').getAttribute('aria-label')).includes(greeting));
+  const [copy] = await Promise.all([
+    page.waitForEvent('download'),
+    received.getByRole('link', { name: 'Download PNG' }).tap(),
+  ]);
+  assert.ok(png.equals(readFileSync(await copy.path())), 'The recipient gets the same credited PNG');
+  await button('View flyby').tap();
+  assert.equal(await title.textContent(), first);
+  await button('Play flyby').waitFor();
+  await page.keyboard.press('Escape');
+  await viewer.waitFor({ state: 'detached' });
+  assert.equal(new URL(page.url()).hash, '');
   assert.equal(await progress(), before);
 }
 

@@ -4,6 +4,7 @@ import { discoveries, type TourDestination } from './engine/tourCatalog';
 import { galleryStops, type GalleryFilter } from './engine/discoveryGallery';
 import type { OrbitalEngine } from './engine/orbitalEngine';
 import type { DiscoveryScene } from './engine/tourScene';
+import type { SharedPostcard } from './engine/postcardShare';
 import { DestinationInfo } from './Screensaver';
 import './discoveries.css';
 import { Postcard } from './Postcard';
@@ -11,36 +12,38 @@ import { DiscoveryGallery, FavoriteButton, type Favorites } from './DiscoveryGal
 
 export function Discoveries({
   engine,
+  card,
   favorites,
   close,
   explore,
 }: {
   engine: OrbitalEngine;
+  card?: SharedPostcard;
   favorites: Favorites;
   close: () => void;
   explore: (subject: TourDestination) => void;
 }) {
   // Keep the current selection if midnight passes while someone is reading.
   const [stops] = useState(() => discoveries(new Date()));
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [view, setView] = useState<'flyby' | 'gallery' | 'postcard'>('flyby');
+  const [index, setIndex] = useState(() => card ? stops.findIndex((s) => s.id === card.id) : 0);
+  const [paused, setPaused] = useState(() => !!card || matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [view, setView] = useState<'flyby' | 'gallery' | 'postcard' | 'received'>(card ? 'received' : 'flyby');
   const [filter, setFilter] = useState<GalleryFilter>('All');
   const returnTo = useRef('.discovery-explore');
   const back = () => {
-    returnTo.current = view === 'postcard' ? '.discovery-camera' : '.gallery-trigger';
+    returnTo.current = view === 'gallery' ? '.gallery-trigger' : '.discovery-camera';
     setView('flyby');
   };
   const subject = stops[index];
   const dialog = useRef<HTMLDialogElement>(null);
-  const scene = useRef<DiscoveryScene | null>(null);
+  const [scene, setScene] = useState<DiscoveryScene>();
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const step = (delta: number) => setIndex((i) => (i + delta + stops.length) % stops.length);
 
   useLayoutEffect(() => {
     const el = dialog.current!;
     el.showModal();
-    scene.current = engine.startDiscovery();
+    setScene(engine.startDiscovery());
     return () => {
       engine.endTour();
       el.close();
@@ -54,18 +57,26 @@ export function Discoveries({
   }, [view]);
 
   useLayoutEffect(() => {
-    scene.current!.paused = paused;
-    scene.current!.covered = view !== 'flyby';
-    scene.current!.show(subject);
-  }, [engine, subject, paused, view]);
+    if (!scene) return;
+    scene.paused = paused;
+    scene.covered = view !== 'flyby';
+    scene.show(subject, view === 'received' ? card?.seconds : undefined);
+  }, [scene, subject, paused, view, card]);
+
+  const title = {
+    postcard: 'Make a postcard',
+    received: 'Shared postcard',
+    gallery: 'Flyby gallery',
+    flyby: 'Discoveries',
+  }[view];
 
   return (
     <dialog
       ref={dialog}
       className={'discoveries ' + (view === 'postcard' ? 'editing' : view)}
-      aria-label={view === 'postcard' ? 'Make a postcard' : view === 'gallery' ? 'Flyby gallery' : 'Discoveries'}
+      aria-label={title}
       onCancel={(event) => {
-        if (view !== 'flyby') {
+        if (view === 'gallery' || view === 'postcard') {
           event.preventDefault();
           back();
         } else close();
@@ -93,8 +104,14 @@ export function Discoveries({
         if (Math.abs(dx) >= 44 && Math.abs(dx) > Math.abs(dy) * 1.4) step(dx < 0 ? 1 : -1);
       }}
     >
-      {view === 'postcard' ? (
-        <Postcard subject={subject} scene={scene.current!} back={back} />
+      {view === 'postcard' || view === 'received' ? (
+        scene && <Postcard
+          subject={subject}
+          scene={scene}
+          back={back}
+          close={close}
+          received={view === 'received' ? card : undefined}
+        />
       ) : view === 'gallery' ? (
         <DiscoveryGallery
           stops={stops}

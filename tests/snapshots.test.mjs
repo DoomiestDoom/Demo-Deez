@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { gzipSync } from 'node:zlib';
+import { Vector3 } from 'three';
+import { PlanetCalendar, REAL_TIME } from '../src/engine/calendar.ts';
+import { populate } from '../src/engine/presets.ts';
+import { BASE_G, DAYS_PER_UNIT } from '../src/engine/solar.ts';
+import { alignSolarFrame } from '../src/engine/solarCenter.ts';
+import { solarFrame, solarSpin } from '../src/engine/solarRotation.ts';
+import { defaults } from '../src/types.ts';
 import {
   captureSnapshot,
   deleteSnapshot,
@@ -154,18 +163,93 @@ test('share fragments preserve UTF-8, orbital precision and camera state', async
   const link = new URL(await shareUrl(state));
   assert.equal(link.pathname, '/orbitona/');
   assert.equal(link.search, '');
-  assert.match(link.hash, /^#orbitona=g[\w-]+$/);
+  assert.match(link.hash, /^#orbitona=[bz][\w-]+$/);
   assert.deepEqual(await readSharedSnapshot(link.hash), state);
   assert.deepEqual(await readSharedSnapshot('  ' + link.href + '  '), state);
   const oldHash = link.hash.replace('#orbitona=', '#orbita=');
   assert.deepEqual(await readSharedSnapshot(oldHash), state);
   assert.deepEqual(await readSharedSnapshot('https://example.test/' + oldHash), state);
+  for (const prefix of ['#orbita=', '#orbitona=']) {
+    const old = prefix + 'g' + gzipSync(JSON.stringify(state)).toString('base64url');
+    assert.deepEqual(await readSharedSnapshot(old), state);
+  }
   globalThis.location.hash = oldHash;
   assert.deepEqual(await readSharedSnapshot(), state);
   await assert.rejects(readSharedSnapshot('#orbita=unknown'));
   assert.equal(await readSharedSnapshot('no fragment here'), null);
   await assert.rejects(readSharedSnapshot(link.hash.slice(0, -5)));
   assert.equal(await readSharedSnapshot('#other'), null);
+});
+
+const calendar = new PlanetCalendar(readFileSync(new URL('../src/engine/planetEpochs.bin', import.meta.url)));
+
+function referenceScene(day) {
+  const bodies = [];
+  const colors = [
+    '#ffa83f', '#d2c5af', '#ffe9bf', '#61beff', '#ff9266',
+    '#efb78e', '#ffdda2', '#86e1ea', '#84c4eb', '#cad0df',
+  ];
+  populate('solar', BASE_G, (bodyClass, pos, vel, options) => {
+    const i = options.solarIndex;
+    const y = (solarFrame(i).meridian + (solarSpin(i) * day) % (2 * Math.PI)) % (2 * Math.PI);
+    bodies.push({
+      ...options, id: i + 1, bodyClass, pos, vel, acc: new Vector3(), color: colors[i],
+      age: 0, spinSpeed: solarSpin(i), coreMesh: { rotation: { y } },
+    });
+  });
+  if (day) calendar.set(bodies, day);
+  const simTime = day / DAYS_PER_UNIT;
+  alignSolarFrame(bodies, simTime * DAYS_PER_UNIT);
+  return captureSnapshot({
+    preset: 'solar', reference: true, simTime, mergers: 0, nextId: 11, nameCounter: 0,
+    selectedBodyId: null, settings: { ...defaults, paused: true, timeScale: REAL_TIME },
+    position: new Vector3(-2496.552984842161, 4510.6551123868885, 2149.318061979727),
+    target: new Vector3(), bodies,
+  });
+}
+
+test('reference links reproduce the exact ephemeris, camera, layers and catalog without sending ten bodies', async () => {
+  globalThis.location = new URL('https://orbitona.com/');
+  for (const day of [0, 121.25, -2512, 3640]) {
+    const state = referenceScene(day);
+    const url = await shareUrl(state, calendar);
+    assert.ok(url.length < 130, 'full URL was ' + url.length + ' characters');
+    assert.deepEqual(await readSharedSnapshot(url, calendar), state);
+    if (day) await assert.rejects(readSharedSnapshot(url));
+    state.settings.mainBelt = false;
+    state.settings.customName = 'A & B 🌌';
+    state.target = [-0, 2.25, -Math.PI];
+    state.catalog = { group: 5, name: 'Europa', closeUp: true, wide: undefined };
+    state.bodies[2].rotation = Math.PI / 5;
+    const changed = await shareUrl(state, calendar);
+    assert.ok(changed.length < 300);
+    assert.deepEqual(await readSharedSnapshot(changed, calendar), state);
+  }
+});
+
+test('even a tiny difference from the reference vectors is saved at full precision', async () => {
+  globalThis.location = new URL('file:///home/example/Orbitona.html');
+  const state = referenceScene(121.25);
+  state.bodies[3].vel[1] += 1e-13;
+  state.bodies[8].pos[2] *= 1 + Number.EPSILON;
+  state.bodies[4].age = 2.7;
+  state.bodies[4].hasRings = undefined;
+  const code = await shareUrl(state, calendar);
+  assert.match(code, /^#orbitona=[bz]/);
+  assert.deepEqual(await readSharedSnapshot(code), state);
+  assert.deepEqual(await readSharedSnapshot(code, calendar), state);
+});
+
+test('malformed compact links are bounded and never mutate the ephemeris', async () => {
+  const original = new Uint8Array(calendar.data.buffer).slice();
+  const code = (data) => '#orbitona=b' + Buffer.from(JSON.stringify(data) + '\0').toString('base64url');
+  for (const invalid of [
+    [2, 0, 0], [1, [4, 1e15], 0], [1, [4, 1], [4, 5]], [0, [-1], 0], [0, [1024], 0],
+    [0, 0, [4, 5]], [0, 0, 0, 0], [0, 0, 0, ...Array(186).fill(0)],
+  ]) await assert.rejects(readSharedSnapshot(code(invalid), calendar));
+  const oversized = gzipSync(Buffer.alloc(256 * 1024 + 1)).toString('base64url');
+  await assert.rejects(readSharedSnapshot('#orbitona=z' + oversized, calendar));
+  assert.deepEqual(new Uint8Array(calendar.data.buffer), original);
 });
 
 test('a mission checkpoint keeps the original orbit progress after a collision removes its target', async () => {
@@ -197,11 +281,14 @@ test('untrusted links cannot inject invalid inputs or unexpected fields', async 
   assert.deepEqual(clean, state);
 });
 
-test('offline sharing returns an importable code without a local path', async () => {
+test('offline sharing without compression returns an importable code without a local path', async (t) => {
   globalThis.location = new URL('file:///home/example/Orbitona.html');
+  const compression = globalThis.CompressionStream;
+  t.after(() => { globalThis.CompressionStream = compression; });
+  globalThis.CompressionStream = undefined;
   const state = captureSnapshot(scene());
   const code = await shareUrl(state);
-  assert.match(code, /^#orbitona=/);
+  assert.match(code, /^#orbitona=b/);
   assert.deepEqual(await readSharedSnapshot(code), state);
 });
 

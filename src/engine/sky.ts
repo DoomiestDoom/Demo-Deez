@@ -22,12 +22,25 @@ export class Sky {
   private steadyCount: number;
   private frame = { value: new THREE.Matrix4() };
   private selected: SkyMode = 'Steady';
+  private postcard?: SkyMode;
   get mode() {
-    return this.selected;
+    return this.postcard ?? this.selected;
   }
   set mode(value: SkyMode) {
     this.selected = value;
     writePreference('skyMode', value);
+  }
+
+  // Scope both the texture readiness check and the draw to the sender's
+  // sky. The recipient's saved preference and live sky stay independent.
+  forPostcard<T>(mode: SkyMode, capture: () => T): T {
+    const previous = this.postcard;
+    this.postcard = mode;
+    try {
+      return capture();
+    } finally {
+      this.postcard = previous;
+    }
   }
 
   private texture: THREE.Texture;
@@ -140,8 +153,10 @@ export class Sky {
     if (backdrop) this.frame.value.multiply(backdrop);
     const fov = camera.getEffectiveFOV();
     this.sphere.material.uniforms.blur.value = steady ? 0 : 1 - THREE.MathUtils.smoothstep(fov, 4, 12);
+    // Postcards have fixed pixel dimensions regardless of display density.
+    const scale = this.postcard ? 1 : Math.min(devicePixelRatio, 2);
     this.peaks.material.uniforms.size.value =
-      Math.min(devicePixelRatio, 2) * (steady ? 0.88 : THREE.MathUtils.clamp(Math.sqrt(31 / fov), 0.8, 1.15));
+      scale * (steady ? 0.88 : THREE.MathUtils.clamp(Math.sqrt(31 / fov), 0.8, 1.15));
   }
 
   dispose() {

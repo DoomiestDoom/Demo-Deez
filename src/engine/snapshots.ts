@@ -1,5 +1,6 @@
 import type { CatalogFocus, BodyClass, EngineSettings, ScenePresetId } from '../types.ts';
-import { LAST_DAY, MIN_DAY, ONE_YEAR, REAL_TIME, DEEP_RATES } from './calendar.ts';
+import { LAST_DAY, MIN_DAY, ONE_YEAR, REAL_TIME, DEEP_RATES, type PlanetCalendar } from './calendar.ts';
+import { packSnapshot, unpackSnapshot } from './snapshotLink.ts';
 import { DAYS_PER_UNIT } from './solar.ts';
 import { isEngulfed, solarEnd } from './liveSun.ts';
 import { decodeGalaxyState } from './galaxy.ts';
@@ -405,28 +406,29 @@ export function deleteSnapshot(id: string) {
   }
 }
 
-// The fragment stays in the browser. gzip keeps ordinary systems compact,
-// and raw UTF-8 is a fallback for browsers without CompressionStream.
+// Fragments stay in the browser. Keep small links uncompressed and use
+// gzip only when supported and shorter. Both formats also work offline.
 const prefix = '#orbitona=';
 const legacyPrefix = '#orbita=';
 
-export async function shareUrl(state: Snapshot): Promise<string> {
-  const plain = new TextEncoder().encode(JSON.stringify(parseSnapshot(state)));
-  const compress = typeof CompressionStream !== 'undefined';
+export async function shareUrl(state: Snapshot, calendar?: PlanetCalendar): Promise<string> {
+  const plain = packSnapshot(parseSnapshot(state), calendar);
+  check(plain.length <= maxBytes);
   let bytes = plain;
-  if (compress) {
+  if (plain.length > 64 && typeof CompressionStream !== 'undefined') {
     const stream = new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip'));
-    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+    if (compressed.length < plain.length) bytes = compressed;
   }
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
   const token = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   // A local filesystem path would leak account details and fail on another device.
   const base = location.protocol === 'file:' ? '' : location.origin + location.pathname;
-  return base + prefix + (compress ? 'g' : 'j') + token;
+  return base + prefix + (bytes === plain ? 'b' : 'z') + token;
 }
 
-export async function readSharedSnapshot(input = location.hash): Promise<Snapshot | null> {
+export async function readSharedSnapshot(input = location.hash, calendar?: PlanetCalendar): Promise<Snapshot | null> {
   // Pasted links and standalone codes use the same fragment decoder.
   const start = input.indexOf('#');
   if (start === -1) return null;
@@ -436,30 +438,33 @@ export async function readSharedSnapshot(input = location.hash): Promise<Snapsho
   try {
     check(hash.length <= maxBytes * 1.4);
     const mode = hash[marker.length];
-    check(mode === 'g' || mode === 'j');
+    check(mode === 'g' || mode === 'j' || mode === 'b' || mode === 'z');
     const token = hash
       .slice(marker.length + 1)
       .replace(/-/g, '+')
       .replace(/_/g, '/');
-    const bytes = Uint8Array.from(atob(token), (char) => char.charCodeAt(0));
-    let stream = new Blob([bytes]).stream();
-    if (mode === 'g') stream = stream.pipeThrough(new DecompressionStream('gzip'));
-    // Stop before a small compressed input can expand into a huge JSON document.
-    const reader = stream.getReader();
-    const decoder = new TextDecoder('utf-8', { fatal: true });
-    let text = '';
-    let length = 0;
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      length += value.length;
-      if (length > maxBytes) {
-        await reader.cancel();
-        throw new Error('Oversized simulation.');
+    let bytes = Uint8Array.from(atob(token), (char) => char.charCodeAt(0));
+    if (mode === 'g' || mode === 'z') {
+      const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+      // Bound expansion even for a tiny malicious compressed input.
+      const buffer = new Uint8Array(maxBytes);
+      let length = 0;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (length + value.length > maxBytes) {
+          await reader.cancel();
+          throw new Error('Oversized simulation.');
+        }
+        buffer.set(value, length);
+        length += value.length;
       }
-      text += decoder.decode(value, { stream: true });
+      bytes = buffer.subarray(0, length);
     }
-    return parseSnapshot(JSON.parse(text + decoder.decode()));
+    check(bytes.length <= maxBytes);
+    return parseSnapshot(mode === 'b' || mode === 'z'
+      ? unpackSnapshot(bytes, calendar)
+      : JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
   } catch {
     throw new Error('This simulation link is incomplete or incompatible.');
   }

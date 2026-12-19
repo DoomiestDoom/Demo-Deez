@@ -178,7 +178,7 @@ function Slider({
 
 export function ViewOptions({
   screensaver,
-  lightLink,
+  worldTools,
   settings: s,
   change,
   engine,
@@ -192,7 +192,7 @@ export function ViewOptions({
 }: Options &
   Pick<ActionProps, 'engine' | 'close'> & {
     screensaver: ReactNode;
-    lightLink: ReactNode;
+    worldTools: ReactNode;
     solarView?: EngineStats['solarView'];
     openCatalog: () => void;
     openGalaxy: () => void;
@@ -232,7 +232,7 @@ export function ViewOptions({
           toggle={() => (engine.hdr.enabled = !engine.hdr.enabled)}
         />
       )}
-      {lightLink}
+      {worldTools}
       {screensaver}
       {solarView && (
         <>
@@ -688,13 +688,13 @@ function readings(b: SelectedBodyInfo) {
 
 export function Inspector({
   body: b,
-  lightLink,
+  worldTools,
   engine,
   close,
   catalog,
 }: Pick<ActionProps, 'close' | 'engine'> & {
   body: SelectedBodyInfo;
-  lightLink: ReactNode;
+  worldTools: ReactNode;
   catalog: (group: CatalogGroup) => void;
 }) {
   return (
@@ -713,7 +713,7 @@ export function Inspector({
           </>
         )}
       </div>
-      {lightLink}
+      {worldTools}
       <dl>
         {readings(b).map(([label, val]) => (
           <div key={label}>

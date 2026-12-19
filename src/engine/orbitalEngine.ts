@@ -16,6 +16,7 @@ import { captureSnapshot, RewindBuffer, type Snapshot } from './snapshots';
 import { Sky, OrbitOverlay, type SkyMode } from './sky';
 import { ExoScene, type VisitOptions } from './exoScene';
 import { createTourQueue, DiscoveryScene, TourScene, type TourOverlay } from './tourScene';
+import { SizeScene } from './sizeScene';
 import type { SceneBody, TourTarget } from './tourTarget';
 import { FlightView } from './flightView';
 import { GalaxyField } from './galaxyField';
@@ -183,7 +184,7 @@ export class OrbitalEngine {
   private galaxy?: GalaxyField;
   private flight?: FlightView;
   private visit?: ExoScene;
-  private tour?: TourScene | DiscoveryScene;
+  private tour?: TourScene | DiscoveryScene | SizeScene;
   private evolution?: EvolutionScene;
   private tourQueue?: ReturnType<typeof createTourQueue>;
   private overlay: OrbitOverlay;
@@ -868,16 +869,22 @@ export class OrbitalEngine {
 
   public startTour(overlay: TourOverlay) {
     this.tourQueue ??= createTourQueue();
-    this.showFlyby(new TourScene(this.tourQueue, overlay));
+    this.showPreview(new TourScene(this.tourQueue, overlay));
   }
 
   public startDiscovery() {
     const scene = new DiscoveryScene();
-    this.showFlyby(scene);
+    this.showPreview(scene);
     return scene;
   }
 
-  private showFlyby(scene: TourScene | DiscoveryScene) {
+  public startSizeComparison() {
+    const scene = new SizeScene();
+    this.showPreview(scene);
+    return scene;
+  }
+
+  private showPreview(scene: TourScene | DiscoveryScene | SizeScene) {
     this.tour = scene;
     this.controls.enabled = false;
     this.flight?.suspend(true);

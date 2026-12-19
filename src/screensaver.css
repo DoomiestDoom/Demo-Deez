@@ -1,4 +1,4 @@
-.touring > :not(.canvas-host, .screensaver, .discoveries),
+.touring > :not(.canvas-host, .screensaver, .discoveries, .compare-sizes),
 .touring .canvas-host > :not(canvas) {
   visibility: hidden;
   pointer-events: none;

@@ -253,6 +253,24 @@ stay visible while you browse, search or edit settings.
 - **Orrery** keeps the original compressed layout and loads older Solar System
   saves. Use it to see the eight planets together at larger apparent sizes.
 
+## Compare sizes
+
+Open **View options → Compare sizes** in the Solar System or choose
+**Compare sizes** in a body's inspector. Choose two names to see the
+Sun, Moon or any of the eight planets at the same scale. Try Earth and
+Jupiter, then choose **Overlay** to center Earth in front of Jupiter.
+Drag across the view to turn both worlds together. With the view focused,
+use the left and right arrows to turn by 15° or Home to reset the angle.
+Close the comparison to resume the scene where you left it.
+
+The colored rulers mark each body's mean diameter. A dashed circle helps
+locate very small bodies, which may be smaller than a pixel. Both views
+model spheres using the [reference mean radii](src/engine/solarData.ts),
+independent of edits, display enlargement and stellar evolution. The volume
+ratio is the cube of the unrounded diameter ratio. Rings, polar flattening
+and atmospheric glow are omitted. The spacing and rotation illustrate the
+comparison and do not represent orbital positions or spin rates.
+
 ## Browse Moon phases
 
 Select the **simulation date → Moon phases** to explore any month from

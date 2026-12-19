@@ -5,6 +5,7 @@ import type { EvolutionTarget } from './engine/stellarEvolution';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronDown,
+  ChevronRight,
   Check,
   CircleHelp,
   Clock3,
@@ -24,6 +25,7 @@ import {
   Play,
   Plus,
   Rewind,
+  Ruler,
   RotateCcw,
   Save,
   Share2,
@@ -49,6 +51,7 @@ import { SolarDate } from './SolarDate';
 import { MoonDisc } from './MoonPortrait';
 import { phaseLabel } from './MoonCalendar';
 import { LightTime, LightTimeLink } from './LightTime';
+import { SizeComparison } from './SizeComparison';
 import { SolarTimeline } from './SolarTimeline';
 import { ageDay, DAYS_PER_GYR, solarEnd } from './engine/liveSun';
 import { Guide, useGuide } from './Guide';
@@ -179,6 +182,7 @@ export default function App() {
   const [menu, setMenu] = useState<Menu>(null);
   const [finding, setFinding] = useState(false);
   const [discovering, setDiscovering] = useState(false);
+  const [comparison, compare] = useState<{ initial: number; from: HTMLButtonElement }>();
   const discoveryButton = useRef<HTMLButtonElement>(null);
   const [evolution, setEvolution] = useState<EvolutionTarget | null>(null);
   const openFinder = () => setFinding(true);
@@ -195,6 +199,7 @@ export default function App() {
   const guiding = !!guide.mode;
   const browsing =
     guiding ||
+    !!comparison ||
     finding ||
     discovering ||
     !!evolution ||
@@ -257,6 +262,7 @@ export default function App() {
           setGalaxy(null);
           setEvolution(null);
           setDiscovering(false);
+          compare(undefined);
           guide.interrupt();
           app.restore(state);
           notify('Shared simulation loaded and paused');
@@ -374,7 +380,7 @@ export default function App() {
   }
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (guiding || discovering || tour.active || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      if (guiding || discovering || comparison || tour.active || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
       const key = e.key.toLowerCase();
       if (
         key === '/' &&
@@ -443,6 +449,7 @@ export default function App() {
     galaxy,
     guiding,
     discovering,
+    comparison,
     tour.active,
     tour.start,
     stats?.isAiming,
@@ -470,12 +477,26 @@ export default function App() {
   const placing = tool.id === 'launch' || tool.id === 'orbit';
   const controls = simulation && { engine: simulation, close, notify };
   const elapsed = stats ? stats.simTime / pace(preset) : 0;
-  const touring = tour.active || discovering;
-  const lightLink = stats?.solarView?.bodies.some((b) => b.earthKm !== undefined) && (
-    <LightTimeLink
-      km={menu === 'view' ? undefined : stats.solarView.bodies.find((b) => b.id === stats.selected?.id)?.earthKm}
-      open={() => setMenu('light')}
-    />
+  const touring = tour.active || discovering || !!comparison;
+  const worldTools = stats?.solarView && (
+    <>
+      <button
+        className="light-link size-link"
+        onClick={(event) => {
+          if (!tour.pressed()) {
+            compare({ initial: stats.selected?.solar?.index ?? 3, from: event.currentTarget });
+          }
+        }}
+      >
+        <Ruler aria-hidden="true" /> Compare sizes <ChevronRight aria-hidden="true" />
+      </button>
+      {stats.solarView.bodies.some((b) => b.earthKm !== undefined) && (
+        <LightTimeLink
+          km={menu === 'view' ? undefined : stats.solarView.bodies.find((b) => b.id === stats.selected?.id)?.earthKm}
+          open={() => setMenu('light')}
+        />
+      )}
+    </>
   );
   return (
     <main
@@ -583,7 +604,7 @@ export default function App() {
             </IconButton>
             <IconButton
               label="View options"
-              guide="Compare light travel times from Earth and send a simulated pulse. Change the sky, labels, trails, orbits and screensaver delay here."
+              guide="Compare sizes side by side or overlay two worlds. Send a light pulse from Earth. Adjust the sky, labels, trails, orbits and screensaver delay."
               active={menu === 'view'}
               click={() => toggle('view')}
             >
@@ -1105,7 +1126,7 @@ export default function App() {
           <Panel title="View options" close={close}>
             <ViewOptions
               engine={simulation}
-              lightLink={lightLink}
+              worldTools={worldTools}
               screensaver={<ScreensaverControls tour={tour} onStart={close} />}
               solarView={stats?.solarView}
               openGalaxy={openGalaxy}
@@ -1181,7 +1202,7 @@ export default function App() {
         {!menu && stats?.selected && simulation && (
           <Inspector
             body={stats.selected}
-            lightLink={stats.selected.solar?.index !== undefined && lightLink}
+            worldTools={stats.selected.solar?.index !== undefined && worldTools}
             engine={simulation}
             close={() => simulation.clearSelection()}
             catalog={(group) => {
@@ -1197,6 +1218,16 @@ export default function App() {
         )}
       </div>
       {guiding && stats && !error && <Guide guide={guide} />}
+      {comparison && simulation && (
+        <SizeComparison
+          engine={simulation}
+          initial={comparison.initial}
+          close={() => {
+            compare(undefined);
+            requestAnimationFrame(() => comparison.from.focus({ preventScroll: true }));
+          }}
+        />
+      )}
       {evolution && simulation && (
         <StellarEvolution
           engine={simulation}

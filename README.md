@@ -550,6 +550,24 @@ positional accuracy. Colors and surfaces are artistic
 interpretations. **True sizes** uses measured radii and omits disks for
 objects with unknown radii.
 
+### Watch a transit
+
+In **Exoplanets**, search for **TRAPPIST-1 e**, visit the planet and
+choose **Transit**. Press **Play transit** or move the slider to follow
+the planet and the corresponding point on the light curve. At **Midpoint**,
+switch from **Center** to **Grazing** to **Miss**. The deepest dip changes
+from 0.501% to 0.247% to zero. Escape returns to the visit and resumes
+the orbit clock if it was running.
+
+The [preview](src/engine/transit.ts) works offline for 4,452 transit
+discoveries with both radii in the catalog. It skips controversial
+detections and systems with multiple stars. The model treats the planet as
+an opaque disk and the star as uniformly bright, so the fraction of light
+blocked equals the [fraction of the star’s disk covered](https://hackanexoplanet.esa.int/challenges-size/).
+The brightness scale stays fixed across the three paths for each planet.
+The straight paths and timing are illustrative. Actual transits depend on
+viewing angle, orbital motion and the star’s brightness near its edge.
+
 ## Explore mutual gravity
 
 Visit **Kepler-16** or **TRAPPIST-1** and turn on **Mutual gravity**. The

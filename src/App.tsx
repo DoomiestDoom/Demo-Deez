@@ -751,7 +751,7 @@ export default function App() {
                 <button
                   className="galaxy-link exo-link"
                   data-step={5}
-                  data-guide="Visit planets around other stars. Try TRAPPIST-1 to see seven worlds orbit a red dwarf. The Milky Way view shows our own path through space."
+                  data-guide="Visit planets around other stars. Search for TRAPPIST-1 e and choose Transit to see how it dims its star. Try Grazing to see a smaller dip."
                   aria-label="Exoplanets"
                   title="Exoplanets"
                   onClick={openSystems}

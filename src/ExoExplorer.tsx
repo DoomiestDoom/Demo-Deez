@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CalendarDays,
   ChevronDown,
+  Eclipse,
   Eye,
   EyeOff,
   ExternalLink,
@@ -63,6 +64,8 @@ import {
 import { visitEvolution, type VisitEpoch } from './engine/exoEvolution';
 import { ExoGravity, gravityUnavailable } from './engine/exoGravity';
 import { DateForm } from './SolarDate';
+import { TransitPreview } from './TransitPreview';
+import { transitRatio } from './engine/transit';
 import { AU_KM } from './engine/solarData';
 import { solarDate, DAYS_PER_UNIT } from './engine/solar';
 
@@ -592,7 +595,7 @@ type Props = {
   back: () => void;
   keepVisible: (value: boolean) => void;
 };
-type Panel = 'search' | 'date' | 'info' | null;
+type Panel = 'search' | 'date' | 'info' | 'transit' | null;
 export function ExoExplorer({
   first,
   openFinder,
@@ -695,6 +698,7 @@ export function ExoExplorer({
     menu(null);
   };
   const target = typeof focus === 'string' ? null : focus;
+  const ratio = target && transitRatio(h, target);
   const orbit = system.orbits.find((o) => o.planet === target);
   const trackedOrbit =
     projection &&
@@ -702,7 +706,7 @@ export function ExoExplorer({
   const trackedState = trackedOrbit && projection?.planets.get(trackedOrbit.planet);
   const title = model?.data.name ?? h.name;
   const selectedName = target?.name ?? (typeof focus === 'string' && model ? focus : title);
-  const live = !stopped && hasClock && playing && !previewing;
+  const live = !stopped && hasClock && playing && !previewing && panel !== 'transit';
   const distanceLy = useMemo(() => {
     const end = coordinates(to),
       start = from ? coordinates(from) : null;
@@ -888,6 +892,11 @@ export function ExoExplorer({
               <button aria-expanded={panel === 'info'} onClick={() => menu(panel === 'info' ? null : 'info')}>
                 <Info /> {focus ? 'Details' : 'System details'}
               </button>
+              {ratio !== null && (
+                <button className="transit-open" aria-haspopup="dialog" onClick={() => menu('transit')}>
+                  <Eclipse /> Transit
+                </button>
+              )}
               <button
                 aria-label="Stellar evolution"
                 onClick={() => {
@@ -1221,6 +1230,9 @@ export function ExoExplorer({
         </div>
       )}
       {panel === 'search' && <SystemFinder travel={travel} close={() => menu(null)} />}
+      {panel === 'transit' && ratio !== null && (
+        <TransitPreview name={selectedName} ratio={ratio} close={() => menu(null)} />
+      )}
     </div>
   );
 }

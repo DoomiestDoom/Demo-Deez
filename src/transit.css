@@ -1,0 +1,123 @@
+.exo-title-buttons .transit-open {
+  color: #a2eafa;
+}
+.transit-preview {
+  pointer-events: auto;
+  width: min(452px, 100% - 24px);
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  background: #0d1623;
+  color: var(--ink);
+  padding: 14px 18px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.transit-preview[open] {
+  display: grid;
+  gap: 10px;
+}
+.transit-preview::backdrop {
+  background: #000b;
+}
+.transit-heading, .transit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.transit-heading h2 {
+  font: 600 19px/1.25 'Space Grotesk Variable', sans-serif;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.transit-heading span {
+  color: #a2eafa;
+  margin-left: 4px;
+}
+.transit-preview .icon {
+  padding: 0;
+}
+.transit-preview .segments button {
+  padding: 0 3px;
+}
+.transit-stage {
+  background: #050910;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.transit-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-size: 15px;
+  fill: #b2c3dc;
+}
+.transit-plot .transit-value {
+  fill: #a2eafa;
+  font: 600 19px var(--mono);
+}
+.transit-stage input[type='range'] {
+  display: block;
+  width: calc(100% - 18px);
+  height: 30px;
+  margin: 0 9px 7px;
+}
+.transit-actions button {
+  flex: 1;
+  background: #1b2b40;
+  font-size: 12px;
+  min-height: 40px;
+  padding: 0 4px;
+}
+.transit-actions button:first-child {
+  background: var(--amber);
+  color: #27190a;
+  font-weight: 700;
+}
+.transit-actions button:first-child:hover {
+  background: #ffd29e;
+  color: #27190a;
+}
+.transit-preview p, .transit-preview small {
+  line-height: 1.45;
+  margin: 0;
+}
+.transit-preview p {
+  min-height: 2lh;
+  text-wrap: pretty;
+}
+.transit-preview small {
+  color: #adbbd1;
+  font-size: 12px;
+}
+.transit-preview .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 400px), (max-height: 640px) {
+  .transit-preview[open] {
+    padding: 8px 12px 12px;
+    gap: 7px;
+  }
+  .transit-heading h2 {
+    font-size: 17px;
+  }
+}
+@media (max-height: 519px) and (min-width: 540px) {
+  .transit-preview[open] {
+    width: min(760px, 100% - 20px);
+    grid-template-columns: minmax(0, 1fr) minmax(244px, 43%);
+    align-items: center;
+    column-gap: 14px;
+  }
+  .transit-stage {
+    grid-area: 1/1/6/2;
+    width: min(100%, 100dvh);
+    justify-self: center;
+  }
+}

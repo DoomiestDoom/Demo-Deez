@@ -1,4 +1,4 @@
-import { catalogSize, sizeBody } from './sizeCatalog.ts';
+import { catalogSize, sizeBody, type SizeBody } from './sizeCatalog.ts';
 import type { CatalogFocus } from '../types.ts';
 export { searchSizes, sizeBody, sizeCatalog, type SizeBody } from './sizeCatalog.ts';
 
@@ -24,6 +24,28 @@ export function formatDiameter(index: number) {
   const diameter = 2 * sizeBody(index).radiusKm;
   if (diameter < 1) return km.format(diameter * 1000) + ' m';
   return (diameter < 100 ? smallKm : km).format(diameter) + ' km';
+}
+
+// The factor of two cancels when ordering by absolute diameter difference.
+// Filter first so the stable sort keeps search priority on ties and never
+// reorders the shared catalog or its highlights.
+export function closestSizes(matches: readonly SizeBody[], reference: number) {
+  const { radiusKm } = sizeBody(reference);
+  const gap = (body: SizeBody) => Math.abs(body.radiusKm - radiusKm);
+  return matches.filter((body) => body.index !== reference).sort((a, b) => gap(a) - gap(b));
+}
+
+const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 });
+
+export function formatPercentGap(ratio: number) {
+  return ratio > 0.9999 && ratio < 1.0001 && ratio !== 1 ? '<0.01%' : percent.format(Math.abs(ratio - 1));
+}
+
+export function formatSizeDifference(ratio: number) {
+  if (ratio === 1) return 'Same diameter';
+  if (ratio >= 10) return formatRatio(ratio) + ' as wide';
+  if (ratio < 0.0001) return '<0.01% as wide';
+  return formatPercentGap(ratio) + (ratio < 1 ? ' smaller' : ' larger');
 }
 
 // Use the flyby identity, including the host of an unnamed companion.

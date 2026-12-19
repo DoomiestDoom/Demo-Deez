@@ -554,7 +554,7 @@ export default function App() {
       >
         <Ruler aria-hidden="true" />
         {experiments ? (
-          <span>Compare sizes &amp; spin<small>See planets and stars at the same scale.</small></span>
+          <span>Compare sizes &amp; spin<small>Find a size match and see both at the same scale.</small></span>
         ) : 'Compare sizes & spin'}
         <ChevronRight aria-hidden="true" />
       </button>
@@ -680,7 +680,7 @@ export default function App() {
             <IconButton
               label="Experiments"
               step={9}
-              guide="Compare sizes and spin, or send a light pulse between worlds. In Gravity drop, choose Toss to launch two balls at the same speed. Select a peak to see how high each ball goes."
+              guide="In Compare sizes &amp; spin, keep Earth and tap the other name. Choose Closest size, then Stars to find Sirius B. You can also send a light pulse or try Toss in Gravity drop."
               active={experiments}
               click={() => toggle('experiments')}
             >

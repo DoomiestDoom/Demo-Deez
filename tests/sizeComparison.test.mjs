@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  compareSizes, comparisonSubject, formatDiameter, formatRatio, initialSizePair,
+  compareSizes, comparisonSubject, formatDiameter, formatPercentGap, formatRatio, formatSizeDifference, initialSizePair,
   searchSizes, sizeBody, sizeLayout,
 } from '../src/engine/sizeComparison.ts';
 import { SOLAR_DATA } from '../src/engine/solarData.ts';
@@ -19,6 +19,21 @@ test('size comparisons use the mean diameter and cube its unrounded ratio for vo
   assert.equal(formatDiameter(0), '1,391,400 km');
   assert.equal(formatDiameter(3), '12,742 km');
   assert.equal(formatDiameter(9), '3,475 km');
+});
+
+test('size differences use the fixed body as the denominator and distinguish ties from tiny gaps', () => {
+  const mercury = sizeBody(1);
+  const callisto = searchSizes('Callisto')[0];
+  assert.equal(formatSizeDifference(callisto.radiusKm / mercury.radiusKm), '1.19% smaller');
+  assert.equal(formatSizeDifference(mercury.radiusKm / callisto.radiusKm), '1.21% larger');
+  const twins = compareSizes(5, searchSizes('Kepler-425 b')[0].index);
+  assert.equal(formatSizeDifference(twins.diameterRatio), '<0.01% larger');
+  assert.equal(formatSizeDifference(1 / twins.diameterRatio), '<0.01% smaller');
+  assert.equal(formatPercentGap(twins.volumeRatio), '0.02%');
+  assert.equal(formatSizeDifference(1), 'Same diameter');
+  assert.equal(formatSizeDifference(0.0001), '99.99% smaller');
+  assert.equal(formatSizeDifference(0.000001), '<0.01% as wide');
+  assert.equal(formatSizeDifference(10), '10× as wide');
 });
 
 test('every pairing fits a shared scale and keeps both disks separate or concentric as requested', () => {

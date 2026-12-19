@@ -131,9 +131,83 @@
   box-shadow: inset 0 0 0 1px #82daff40;
   color: #a2e3fb;
 }
-@media (max-height: 420px) {
-  .size-filters button {
-    padding-block: 6px;
+.size-sort {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 7px 15px 0;
+  font-size: 12px;
+  color: var(--dim);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.size-sort button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: #111b29;
+  color: var(--ink);
+  font-weight: 600;
+}
+.size-sort button:hover {
+  background: #263549;
+}
+.size-sort button[aria-pressed='true'] {
+  background: #ffb8661c;
+  box-shadow: inset 0 0 0 1px #ffb86638;
+  color: var(--amber);
+}
+.size-sort svg {
+  width: 15px;
+  height: 15px;
+}
+.size-sort b {
+  color: var(--first-world);
+}
+.size-sort[data-picking='0'] b {
+  color: var(--second-world);
+}
+.size-preview {
+  width: 42px;
+  height: 20px;
+}
+.size-km:has(small) {
+  white-space: nowrap;
+}
+.object-scroll .size-km small {
+  font-family: 'Plus Jakarta Sans Variable', sans-serif;
+  color: #c0cada;
+}
+/* The on-screen keyboard can shrink only the visual viewport. Leave
+   at least one result reachable even with both filter rows open. */
+.compare-sizes .object-window {
+  overflow-y: auto;
+}
+.compare-sizes .object-scroll {
+  min-height: 72px;
+}
+@media (max-height: 540px), (pointer: coarse), (max-width: 560px) {
+  .compare-sizes .object-window {
+    --finder-gap: clamp(0px, (var(--finder-height) - 250px) / 16, 6px);
+  }
+  .compare-sizes .object-row,
+  .compare-sizes .object-caption {
+    padding-block: var(--finder-gap);
+  }
+  .compare-sizes .size-filters,
+  .compare-sizes .size-sort {
+    margin-top: var(--finder-gap);
+  }
+  .compare-sizes .size-filters button {
+    padding-block: calc(4px + var(--finder-gap) * .8);
+  }
+  .compare-sizes .size-sort button {
+    min-height: calc(30px + var(--finder-gap));
   }
 }
 .size-km {
@@ -592,6 +666,16 @@
   }
   .size-km {
     font-size: 10px;
+  }
+  .size-sort {
+    margin-inline: 10px;
+    font-size: 11px;
+  }
+  .size-sort button {
+    padding: 0 8px;
+  }
+  .size-preview {
+    width: 34px;
   }
   .object-scroll .size-km + svg:last-child {
     display: none;

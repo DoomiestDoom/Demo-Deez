@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { catalogSize, discoverySizeIndex } from '../src/engine/sizeCatalog.ts';
 import {
-  compareSizes, formatDiameter, formatRatio, searchSizes, sizeBody, sizeCatalog, sizeLayout,
+  closestSizes, compareSizes, formatDiameter, formatRatio, searchSizes, sizeBody, sizeCatalog, sizeLayout,
 } from '../src/engine/sizeComparison.ts';
 import { SOLAR_DATA } from '../src/engine/solarData.ts';
 import { discoveries, getTourCatalog } from '../src/engine/tourCatalog.ts';
@@ -140,6 +140,33 @@ test('search understands aliases, short fragments, and planet vs stellar compone
   assert.ok(searchSizes('iri', 'star').some((body) => body.name === 'Sirius B'));
   assert.equal(searchSizes('TRAPPIST-1', 'planet').length, 7);
   assert.deepEqual(searchSizes('---'), []);
+});
+
+test('closest sizes rank by unrounded diameter difference without changing the default search', () => {
+  const matches = searchSizes('');
+  const before = matches.map((body) => body.index);
+  const mercury = sizeBody(1);
+  const ranked = closestSizes(matches, mercury.index);
+  assert.equal(ranked[0], catalogSize('moon/Callisto'));
+  assert.equal(ranked.length, matches.length - 1);
+  assert.deepEqual(new Set(ranked), new Set(matches.filter((body) => body !== mercury)));
+  const gap = (body) => Math.abs(2 * body.radiusKm - 2 * mercury.radiusKm);
+  for (let i = 1; i < ranked.length; i++) assert.ok(gap(ranked[i - 1]) <= gap(ranked[i]), ranked[i].name);
+  assert.deepEqual(matches.map((body) => body.index), before);
+});
+
+test('closest sizes keep the search filters and preserve input order for equal catalog diameters', () => {
+  const planets = closestSizes(searchSizes('TRAPPIST-1', 'planet'), 3);
+  assert.deepEqual(planets.map((body) => body.name), [
+    'TRAPPIST-1 f', 'TRAPPIST-1 e', 'TRAPPIST-1 c', 'TRAPPIST-1 b',
+    'TRAPPIST-1 g', 'TRAPPIST-1 d', 'TRAPPIST-1 h',
+  ]);
+  assert.equal(closestSizes(searchSizes('', 'planet'), 5)[0].name, 'Kepler-425 b');
+  const sun = sizeBody(0);
+  const twins = searchSizes('', 'star').filter((star) => star.radiusKm === sun.radiusKm).reverse();
+  assert.ok(twins.length > 1);
+  assert.deepEqual(closestSizes([sizeBody(3), sun, ...twins], sun.index), [...twins, sizeBody(3)]);
+  assert.deepEqual(closestSizes([sun], sun.index), []);
 });
 
 test('the same scale spans terrestrial planets, compact companions and supergiants', () => {

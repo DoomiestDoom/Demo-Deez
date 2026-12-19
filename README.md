@@ -306,6 +306,19 @@ by name or alias. Choose **All**, **Solar System**,
 **TRAPPIST-1 e**, then choose **Overlay** to see how closely they match.
 Compare the Sun with **Sirius A** to see the difference between two stars.
 
+To find a match for Earth, tap the **other** name (Mars by default),
+choose **Closest size**, then **Stars**. Sirius B comes first. Its catalog
+diameter is 11.57% smaller than Earth's. Try **Solar System** for Venus
+or **Exoplanets** for several planets tied at 12,756 km.
+
+**Closest size** sorts the current search by the absolute difference in
+unrounded catalog diameters. It leaves out the reference body. Each row
+compares the blue and amber disks at a scale chosen for that pair.
+A dashed circle marks a tiny disk. Percentages use the reference diameter
+shown beside the button. Many radii are estimates, so close matches and
+ties may reflect measurement uncertainty or rounding in the source data.
+Tap **Closest size** again to restore the original search order.
+
 Open **Solar System** in the picker to browse **Moons**, **Main belt** or
 **Kuiper & more**. Search for **Europa** to compare Jupiter's icy moon with
 the asteroid **(52) Europa**. The picker also recognizes **MPC 52**.

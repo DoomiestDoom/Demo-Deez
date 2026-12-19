@@ -2,7 +2,9 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, Search, Circle, Columns2, MoveHorizontal, Rotate3D, Ruler, X } from 'lucide-react';
 import { SizeFinder } from './SizeFinder';
 import { solarRotationInfo, formatSpinTime } from './engine/solarRotation';
-import { compareSizes, formatDiameter, formatRatio, initialSizePair, sizeBody, sizeLayout } from './engine/sizeComparison';
+import {
+  compareSizes, formatDiameter, formatPercentGap, formatRatio, initialSizePair, sizeBody, sizeLayout,
+} from './engine/sizeComparison';
 import { spinLayout } from './engine/spinComparison';
 import { SpinView } from './SpinView';
 import type { OrbitalEngine } from './engine/orbitalEngine';
@@ -198,10 +200,15 @@ export function SizeComparison({
           </div>
           <div className="size-caption">
             <p aria-live="polite" aria-atomic="true">
-              {name(larger, true)}
-              {' '}has <strong>{formatRatio(diameterRatio)}</strong> the diameter and{' '}
-              <strong>{formatRatio(volumeRatio)}</strong> the volume of{' '}
-              {name(smaller)}.
+              {diameterRatio === 1 ? <>
+                {name(a, true)} and {name(b)} have the <strong>same</strong> catalog diameter and modeled volume.
+              </> : diameterRatio < 1.01 ? <>
+                {name(larger, true)} is <strong>{formatPercentGap(diameterRatio)}</strong> wider than{' '}
+                {name(smaller)} and has <strong>{formatPercentGap(volumeRatio)}</strong> more volume.
+              </> : <>
+                {name(larger, true)} has <strong>{formatRatio(diameterRatio)}</strong> the diameter and{' '}
+                <strong>{formatRatio(volumeRatio)}</strong> the volume of {name(smaller)}.
+              </>}
             </p>
             <small>
               <MoveHorizontal aria-hidden="true" /> Drag to turn
@@ -214,7 +221,10 @@ export function SizeComparison({
         </>
       )}
       {picking !== undefined && (
-        <SizeFinder spinning={spinning} select={choose} close={() => setPicking(undefined)} />
+        <SizeFinder
+          spinning={spinning} reference={pair[1 - picking]} picking={picking}
+          select={choose} close={() => setPicking(undefined)}
+        />
       )}
     </dialog>
   );

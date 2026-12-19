@@ -12,10 +12,12 @@ import {
   Clock3,
   Copy,
   Download,
+  ExternalLink,
   FastForward,
   FlaskConical,
   Focus,
   Fullscreen,
+  Heart,
   History,
   Layers,
   Maximize,
@@ -1173,6 +1175,20 @@ export default function App() {
                 <span>What’s new</span>
               </button>
             )}
+            <a
+              className="choice"
+              href="https://ko-fi.com/doomiestdoom"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Opens Ko-fi in a new tab"
+            >
+              <Heart />
+              <span>
+                Support the developer
+                <small>DoomiestDoom on Ko-fi</small>
+              </span>
+              <ExternalLink />
+            </a>
             <Help />
           </Panel>
         )}

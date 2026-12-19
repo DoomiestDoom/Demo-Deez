@@ -510,6 +510,11 @@ async function checkGuide(page, button, activate) {
   assert.equal(await guide.isVisible(), false);
   await activate('Controls');
   assert.equal(await button('What’s new').count(), 0);
+  const support = page.getByRole('region', { name: 'Controls' }).getByRole('link', { name: /Support the developer/ });
+  assert.ok(await support.isVisible());
+  assert.equal(await support.getAttribute('href'), 'https://ko-fi.com/doomiestdoom');
+  assert.equal(await support.getAttribute('target'), '_blank');
+  assert.match(await support.getAttribute('rel'), /\bnoreferrer\b/);
   await activate('Replay tour');
   await picker.waitFor();
   assert.equal(await title.textContent(), 'Explore');

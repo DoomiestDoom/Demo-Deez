@@ -42,7 +42,7 @@ import { OrbitalEngine, BODY_SPECS, calendar } from './engine/orbitalEngine';
 import { appLink, readPostcard, type SharedPostcard } from './engine/postcardShare';
 import { pace } from './engine/presets';
 import { DAYS_PER_SECOND, DAYS_PER_UNIT, solarDate, SPEED_KMS } from './engine/solar';
-import { readSharedSnapshot, shareUrl } from './engine/snapshots';
+import { readSharedSnapshot, shareUrl, viewUrl } from './engine/snapshots';
 import { defaults, type EngineSettings, type EngineStats, type ScenePresetId, type ToolId } from './types';
 import { scenes, tools, Panel, Library, Settings, ViewOptions, Help, Inspector, Builder } from './controls';
 
@@ -200,10 +200,14 @@ export default function App() {
   const [galaxy, setGalaxy] = useState<'paths' | 'sky' | 'systems' | DirectVisit | null>(null);
   const visit = typeof galaxy === 'object' ? galaxy : null;
   const [toast, setToast] = useState('');
-  const [link, setLink] = useState('');
+  const [shortLink, setShortLink] = useState<string | null>(null);
+  const [snapshotLink, setSnapshotLink] = useState('');
+  const [full, setFull] = useState(false);
+  const link = !full && shortLink ? shortLink : snapshotLink;
   const [showAppLink, setShowAppLink] = useState(false);
   const [shareError, setShareError] = useState('');
   const shareRequest = useRef(0);
+  const shareSession = useRef(0);
   const [hide, setHide] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState(false);
@@ -269,10 +273,10 @@ export default function App() {
     }
     engine.current = app;
     const restoreLink = async () => {
-      const hash = location.hash;
-      const current = () => engine.current === app && hash === location.hash;
+      const { hash, pathname } = location;
+      const current = () => engine.current === app && hash === location.hash && pathname === location.pathname;
       try {
-        const card = readPostcard(hash);
+        const card = readPostcard(hash, pathname);
         const state = card ? null : await readSharedSnapshot(hash, calendar);
         if (!current()) return;
         if (!card && !state) {
@@ -322,8 +326,12 @@ export default function App() {
   };
   const rewindNotice = () => notify('Rewind to return to your previous simulation.');
   const closeDiscovery = () => {
-    if (discovery?.hash && discovery.hash === location.hash) {
-      history.replaceState(history.state, '', location.href.split('#')[0]);
+    if (discovery?.card && discovery.hash === location.hash) {
+      // New postcards have their own page, including cards with no fragment.
+      // Old fragment-only cards can also open in the standalone file.
+      const home = document.querySelector('base')?.href ?? location.href.split('#')[0];
+      history.replaceState(history.state, '', home);
+      document.title = 'Orbitona · Interactive Gravity Simulator';
     }
     setDiscovery(undefined);
   };
@@ -389,13 +397,13 @@ export default function App() {
     simulation?.rewind();
     close();
   };
-  async function copy(value: string) {
+  async function copy(value: string, view = false) {
     // An explicit choice takes priority over pending snapshot compression.
     const request = ++shareRequest.current;
     try {
       await navigator.clipboard.writeText(value);
       if (request !== shareRequest.current) return;
-      notify(value === appLink ? 'App link copied' : offline ? 'Snapshot code copied' : 'Simulation link copied');
+      notify(value === appLink ? 'App link copied' : offline ? 'Snapshot code copied' : view ? 'View link copied' : 'Simulation link copied');
     } catch {
       if (request !== shareRequest.current) return;
       setShowAppLink(value === appLink);
@@ -403,19 +411,30 @@ export default function App() {
     }
   }
   async function share() {
+    const session = ++shareSession.current;
     const request = ++shareRequest.current;
     if (menu === 'share') return close();
     if (!simulation) return;
     setShowAppLink(false);
     setShareError('');
-    setLink('');
+    setFull(false);
+    setShortLink(null);
+    setSnapshotLink('');
     setMenu('share');
     try {
-      const value = await shareUrl(simulation.snapshot(), calendar);
-      setLink(value);
-      if (shareRequest.current === request) await copy(value);
+      // Both choices must describe the same frame, even during playback.
+      const state = simulation.snapshot();
+      const view = offline ? null : viewUrl(state, calendar, simulation.centeredOnSubject);
+      if (view) {
+        setShortLink(view);
+        void copy(view, true);
+      }
+      const value = await shareUrl(state, calendar);
+      if (session !== shareSession.current) return;
+      setSnapshotLink(value);
+      if (!view && shareRequest.current === request) await copy(value);
     } catch (e) {
-      setShareError((e as Error).message);
+      if (session === shareSession.current) setShareError((e as Error).message);
     }
   }
   useEffect(() => {
@@ -701,7 +720,7 @@ export default function App() {
               data-guide={
                 offline
                   ? 'Copy a simulation code to paste into Save and load.'
-                  : 'Share copies a link to this moment, paused in the same view. Choose Copy app link to send just orbitona.com.'
+                  : 'Share copies a short Solar System view when available. Choose Exact snapshot for every simulation detail, or Copy app link for just orbitona.com.'
               }
               aria-label="Share"
               aria-expanded={menu === 'share'}
@@ -991,7 +1010,7 @@ export default function App() {
               aria-label="Today’s discovery"
               title="Today’s discovery"
               aria-haspopup="dialog"
-              data-guide="Pick a flyby in Gallery or save a favorite with the heart. Use the camera to make a postcard. Share copies its link. Explore takes you to the object."
+              data-guide="Pick a flyby in Gallery or save a favorite with the heart. Use the camera to make a postcard. Share copies a link with a preview of the destination."
               onClick={() => {
                 if (!tour.pressed()) setDiscovery({});
               }}
@@ -1224,17 +1243,25 @@ export default function App() {
         )}
         {menu === 'share' && (
           <Panel title="Share simulation" close={close}>
+            {shortLink && (
+              <div className="segments" role="group" aria-label="Link type">
+                <button aria-pressed={!full} onClick={() => setFull(false)}>Short view</button>
+                <button aria-pressed={full} onClick={() => setFull(true)}>Exact snapshot</button>
+              </div>
+            )}
             <p className="note">
               {offline
                 ? 'Send this code to someone with Orbitona. They can paste it into Save and load.'
-                : 'This link opens your simulation paused at this moment, with the same camera view.'}
+                : shortLink && !full
+                  ? 'Opens paused at this time and camera angle. Orbitona uses its calendar to place the planets.'
+                  : 'This longer link saves the full simulation, including exact positions and velocities.'}
             </p>
-            {shareError ? <p role="alert">{shareError}</p> : (
+            {shareError && !link ? <p role="alert">{shareError}</p> : (
               <>
                 <input aria-label="Simulation link" value={link} readOnly onFocus={(e) => e.target.select()} />
-                <button className="primary" disabled={!link} onClick={() => copy(link)}>
+                <button className="primary" disabled={!link} onClick={() => copy(link, link === shortLink)}>
                   <Copy />
-                  {offline ? 'Copy snapshot code' : 'Copy simulation link'}
+                  {offline ? 'Copy snapshot code' : shortLink && !full ? 'Copy view link' : 'Copy simulation link'}
                 </button>
               </>
             )}

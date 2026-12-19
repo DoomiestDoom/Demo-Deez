@@ -1,10 +1,16 @@
 import { Vector3 } from 'three';
-import { MAX_DAY, MIN_DAY, REAL_TIME, type PlanetCalendar } from './calendar.ts';
+import { MAX_DAY, MIN_DAY, ONE_HOUR, ONE_YEAR, REAL_TIME, type PlanetCalendar } from './calendar.ts';
+import { catalogEntries } from './catalog.ts';
 import { DAYS_PER_UNIT, solarBodies } from './solar.ts';
 import { alignSolarFrame } from './solarCenter.ts';
 import { solarFrame, solarSpin } from './solarRotation.ts';
+import { hasPath, systemFor } from './tnoSystems.ts';
 import type { Snapshot } from './snapshots.ts';
-import type { EngineSettings } from '../types.ts';
+import type { CatalogFocus, EngineSettings } from '../types.ts';
+
+function check(ok: unknown): asserts ok {
+  if (!ok) throw new Error('Invalid simulation data.');
+}
 
 // Link format b (z when gzipped). Key order and defaults are part of the
 // format, independent of the user's preferences or future app defaults.
@@ -103,9 +109,6 @@ export function packSnapshot(s: Snapshot, calendar?: PlanetCalendar) {
 // Only fixed template keys can be populated. The caller passes this
 // result through the same full validation as local saves and legacy links.
 export function unpackSnapshot(bytes: Uint8Array, calendar?: PlanetCalendar): unknown {
-  function check(ok: unknown): asserts ok {
-    if (!ok) throw new Error('Invalid simulation data.');
-  }
   const end = bytes.indexOf(0);
   check(end > 0);
   const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, end)));
@@ -148,4 +151,147 @@ export function unpackSnapshot(bytes: Uint8Array, calendar?: PlanetCalendar): un
   const decoded = bodies.length ? bodies.map((b, i) => row(b, base[i] ?? blank)) : base;
   check(offset === floats.byteLength);
   return { ...state, version: 2, settings: row(options, settings), bodies: decoded };
+}
+
+// #v1 is a Solar System view, independent of the integration steps taken
+// before sharing. Keep these IDs stable when adding controls or rates.
+const groups: CatalogFocus['group'][] = [0, 3, 4, 5, 6, 7, 8, 'main', 'kuiper'];
+const years = [undefined, 10, 30, 60] as const;
+const flags = [
+  'showTrails', 'showGrid', 'showVectors', 'showLabels', 'showOrbits', 'trueSize',
+  'showMoons', 'mainBelt', 'kuiperBelt', 'reverse', 'paused', 'soundEnabled',
+] as const;
+const rates = [
+  REAL_TIME, ONE_HOUR, 0.1, 0.25, 0.5, 1, 2, 3, 5,
+  ONE_YEAR, ONE_YEAR * 10, ONE_YEAR * 100, ONE_YEAR * 1000, ONE_YEAR * 10000,
+];
+const customSpeed = 15;
+const options = [undefined, false, true] as const;
+
+function knownFocus(focus: CatalogFocus) {
+  if (focus.name !== undefined && !catalogEntries(focus.group).some((item) => item.name === focus.name)) return false;
+  if (!focus.system) return focus.satellite === undefined;
+  const system = systemFor(focus.name);
+  if (!system?.moons.some(hasPath)) return false;
+  const active = focus.satellite === undefined ? system.primary :
+    system.moons.find((m) => m.name === focus.satellite && hasPath(m));
+  return active && (!focus.closeUp || !!active.radiusKm);
+}
+
+// CRC-16/XMODEM catches accidental changes to a short copy/pasted token.
+function checksum(bytes: Uint8Array) {
+  let crc = 0;
+  for (const byte of bytes) {
+    crc ^= byte << 8;
+    for (let i = 0; i < 8; i++) crc = ((crc << 1) ^ (crc & 0x8000 ? 0x1021 : 0)) & 0xffff;
+  }
+  return crc;
+}
+
+export function packView(s: Snapshot, centered: boolean): Uint8Array | null {
+  const day = s.simTime * DAYS_PER_UNIT;
+  if (!s.reference || s.settings.watchSun || day < MIN_DAY || day > MAX_DAY ||
+      s.nextId !== 11 || s.nameCounter || s.mergers || s.mission) return null;
+  // A reference flag on an imported save does not prove its bodies are
+  // original. Never discard a custom identity, mass, radius or appearance.
+  const preset = solarTemplate(0);
+  for (const [i, body] of s.bodies.entries()) {
+    for (const key of Object.keys(preset[i]) as (keyof Body)[]) {
+      if (key === 'pos' || key === 'vel' || key === 'age' || key === 'rotation') continue;
+      if (body[key] !== preset[i][key]) return null;
+    }
+  }
+  const c = s.catalog;
+  if (c && !knownFocus(c)) return null;
+  const focus = c ? 11 + groups.indexOf(c.group) : s.selectedBodyId ?? 0;
+  const relative = centered && focus !== 0;
+  const panned = !relative && s.target.some((x) => x !== 0);
+  // An offset stays precise even metres above a moon billions of km from
+  // the origin. Rounding two absolute camera points could collapse them.
+  const offset = s.position.map((x, i) => Math.fround(x - s.target[i]));
+  if (!offset.some((x) => x !== 0)) return null;
+  const speed = rates.indexOf(s.settings.timeScale);
+  const layers = flags.reduce((mask, key, i) => mask | (Number(s.settings[key]) << i), 0);
+  const text = new TextEncoder();
+  const name = text.encode(c?.name ?? '');
+  const satellite = text.encode(c?.satellite ?? '');
+  // 24-byte fixed part, optional fields, then a two-byte checksum.
+  const bytes = new Uint8Array(26 + (speed < 0 ? 8 : 0) + (panned ? 24 : 0)
+    + (c ? 3 + name.length + satellite.length : 0));
+  const view = new DataView(bytes.buffer);
+  bytes[0] = focus | (relative ? 32 : 0) | (panned ? 64 : 0);
+  bytes[1] = s.settings.trailLength - 20;
+  view.setUint16(2, layers | ((speed < 0 ? customSpeed : speed) << 12), true);
+  view.setFloat64(4, s.simTime, true);
+  offset.forEach((x, i) => view.setFloat32(12 + i * 4, x, true));
+  let cursor = 24;
+  if (speed < 0) {
+    view.setFloat64(cursor, s.settings.timeScale, true);
+    cursor += 8;
+  }
+  if (panned) {
+    for (const x of s.target) {
+      view.setFloat64(cursor, x, true);
+      cursor += 8;
+    }
+  }
+  if (c) {
+    bytes[cursor++] = options.indexOf(c.wide) | (options.indexOf(c.closeUp) << 2) |
+      (c.center ? 16 : 0) | (c.system ? 32 : 0) | (years.indexOf(c.sunYears) << 6);
+    bytes[cursor++] = name.length;
+    bytes[cursor++] = satellite.length;
+    bytes.set(name, cursor);
+    bytes.set(satellite, cursor + name.length);
+  }
+  view.setUint16(bytes.length - 2, checksum(bytes.subarray(0, -2)), true);
+  return bytes;
+}
+
+export function unpackView(bytes: Uint8Array, calendar: PlanetCalendar) {
+  check(bytes.length >= 26 && bytes.length <= 541);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  check(checksum(bytes.subarray(0, -2)) === view.getUint16(bytes.length - 2, true));
+  const focus = bytes[0] & 31;
+  const centered = !!(bytes[0] & 32);
+  const panned = !!(bytes[0] & 64);
+  check(bytes[0] < 128 && focus < 11 + groups.length && (!centered || (focus && !panned)));
+  const mask = view.getUint16(2, true);
+  const speed = mask >>> 12;
+  const simTime = view.getFloat64(4, true);
+  check(simTime * DAYS_PER_UNIT >= MIN_DAY && simTime * DAYS_PER_UNIT <= MAX_DAY);
+  let cursor = 24;
+  function nextNumber() {
+    const value = view.getFloat64(cursor, true);
+    cursor += 8;
+    return value;
+  }
+  const layers = { ...settings, trailLength: bytes[1] + 20, timeScale: speed === customSpeed ? nextNumber() : rates[speed] };
+  flags.forEach((key, i) => { layers[key] = !!(mask & (1 << i)); });
+  const target = panned ? [nextNumber(), nextNumber(), nextNumber()] : [0, 0, 0];
+  const position = target.map((x, i) => x + view.getFloat32(12 + i * 4, true));
+  check(!same(position, target));
+  let catalog: CatalogFocus | undefined;
+  if (focus >= 11) {
+    const bits = bytes[cursor++];
+    const n = bytes[cursor++];
+    const m = bytes[cursor++];
+    check((bits & 3) !== 3 && (bits & 12) !== 12 && cursor + n + m === bytes.length - 2);
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    catalog = {
+      group: groups[focus - 11], wide: options[bits & 3], closeUp: options[(bits >> 2) & 3],
+      center: bits & 16 ? true : undefined, system: bits & 32 ? true : undefined,
+      sunYears: years[bits >> 6],
+      name: n ? decoder.decode(bytes.subarray(cursor, cursor + n)) : undefined,
+      satellite: m ? decoder.decode(bytes.subarray(cursor + n, cursor + n + m)) : undefined,
+    };
+    cursor += n + m;
+    check(knownFocus(catalog));
+  }
+  check(cursor === bytes.length - 2);
+  const snapshot = {
+    ...header, version: 2, simTime, settings: layers, target, position, catalog,
+    selectedBodyId: focus > 0 && focus <= 10 ? focus : null,
+    bodies: solarTemplate(simTime, simTime ? calendar : undefined),
+  };
+  return { snapshot, centered };
 }

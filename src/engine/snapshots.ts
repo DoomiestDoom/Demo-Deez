@@ -1,6 +1,6 @@
 import type { CatalogFocus, BodyClass, EngineSettings, ScenePresetId } from '../types.ts';
 import { LAST_DAY, MIN_DAY, ONE_YEAR, REAL_TIME, DEEP_RATES, type PlanetCalendar } from './calendar.ts';
-import { packSnapshot, unpackSnapshot } from './snapshotLink.ts';
+import { packSnapshot, packView, unpackSnapshot, unpackView } from './snapshotLink.ts';
 import { DAYS_PER_UNIT } from './solar.ts';
 import { isEngulfed, solarEnd } from './liveSun.ts';
 import { decodeGalaxyState } from './galaxy.ts';
@@ -410,6 +410,29 @@ export function deleteSnapshot(id: string) {
 // gzip only when supported and shorter. Both formats also work offline.
 const prefix = '#orbitona=';
 const legacyPrefix = '#orbita=';
+const viewPrefix = '#v1';
+
+function linkBase() {
+  // Never share a local path or accidentally reopen a postcard route.
+  if (location.protocol === 'file:') return '';
+  return location.origin + (location.pathname.startsWith('/p/') ? '/' : location.pathname);
+}
+
+function encode(bytes: Uint8Array) {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decode(token: string) {
+  return Uint8Array.from(atob(token.replace(/-/g, '+').replace(/_/g, '/')), (char) => char.charCodeAt(0));
+}
+
+export function viewUrl(state: Snapshot, calendar: PlanetCalendar, centered: boolean): string | null {
+  if (!calendar || state.preset !== 'solar' || !state.reference) return null;
+  const bytes = packView(parseSnapshot(state), centered);
+  return bytes ? linkBase() + viewPrefix + encode(bytes) : null;
+}
 
 export async function shareUrl(state: Snapshot, calendar?: PlanetCalendar): Promise<string> {
   const plain = packSnapshot(parseSnapshot(state), calendar);
@@ -420,30 +443,32 @@ export async function shareUrl(state: Snapshot, calendar?: PlanetCalendar): Prom
     const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
     if (compressed.length < plain.length) bytes = compressed;
   }
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  const token = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  // A local filesystem path would leak account details and fail on another device.
-  const base = location.protocol === 'file:' ? '' : location.origin + location.pathname;
-  return base + prefix + (bytes === plain ? 'b' : 'z') + token;
+  return linkBase() + prefix + (bytes === plain ? 'b' : 'z') + encode(bytes);
 }
 
-export async function readSharedSnapshot(input = location.hash, calendar?: PlanetCalendar): Promise<Snapshot | null> {
+export async function readSharedSnapshot(
+  input = location.hash, calendar?: PlanetCalendar,
+): Promise<(Snapshot & { centered?: true }) | null> {
   // Pasted links and standalone codes use the same fragment decoder.
   const start = input.indexOf('#');
   if (start === -1) return null;
   const hash = input.slice(start).trimEnd();
   const marker = hash.startsWith(legacyPrefix) ? legacyPrefix : prefix;
-  if (!hash.startsWith(marker)) return null;
+  if (!hash.startsWith(marker) && !hash.startsWith(viewPrefix)) return null;
   try {
+    if (hash.startsWith(viewPrefix)) {
+      check(calendar && hash.length <= 768);
+      const token = hash.slice(viewPrefix.length);
+      const bytes = decode(token);
+      check(encode(bytes) === token);
+      const { snapshot, centered } = unpackView(bytes, calendar);
+      const state = parseSnapshot(snapshot);
+      return centered ? { ...state, centered: true } : state;
+    }
     check(hash.length <= maxBytes * 1.4);
     const mode = hash[marker.length];
     check(mode === 'g' || mode === 'j' || mode === 'b' || mode === 'z');
-    const token = hash
-      .slice(marker.length + 1)
-      .replace(/-/g, '+')
-      .replace(/_/g, '/');
-    let bytes = Uint8Array.from(atob(token), (char) => char.charCodeAt(0));
+    let bytes = decode(hash.slice(marker.length + 1));
     if (mode === 'g' || mode === 'z') {
       const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
       // Bound expansion even for a tiny malicious compressed input.

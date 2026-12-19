@@ -107,6 +107,10 @@ or clear the caption. Tap **Share** to copy a link to the finished postcard.
 If the browser blocks clipboard access, copy the selected link manually.
 Anyone with the link can read your message and open that moment in the
 flyby. The link includes the message, format, destination, sky and timing.
+Each of the 22 destinations has a dedicated page, such as
+[TRAPPIST-1 e](https://orbitona.com/p/trappist-1-e/). Chat previews show
+its name, flyby artwork and a fact. Personal captions and framing stay in
+the URL fragment and appear when someone opens the postcard.
 No image is uploaded. **Download PNG** saves the credited image on your
 device. Editing, saving and creating links also work offline.
 **Back to flyby** or Escape returns to the same spot in the flyby.
@@ -585,16 +589,22 @@ well direction. On touch screens use the direction controls instead.
 - **Rewind** keeps up to 60 checkpoints in memory. It records about once per
   second during playback and before actions such as launching or clearing bodies.
   Continuing from a checkpoint starts a new timeline.
-- **Share** copies a link to the paused simulation and its camera view.
-  Standard Solar System views can reuse built-in data. Custom systems and
-  running simulations can need longer links to preserve their exact state.
-  The snapshot is in the URL fragment. Links to localhost only work with
-  a matching local server.
+- **Share** copies a **Short view** for the unedited Solar System from
+  1850 through 2149, including during playback. It opens paused at the same
+  simulation time with the camera angle, zoom, focus, layers and speed.
+  Orbitona calculates positions and spin from its calendar. Small differences
+  from live integration are possible.
+- Choose **Exact snapshot** and **Copy simulation link** to preserve the full
+  physics state, including velocities, body ages and accumulated rotation.
+  Custom scenes, Watch Sun and dates outside the calendar automatically use
+  this longer link. Both link types keep simulation data in the URL fragment.
+  Links to localhost only work with a matching local server.
 - **Copy app link** copies just [orbitona.com](https://orbitona.com/).
   Chat apps that support link previews can show Orbitona’s [Saturn banner](public/orbitona-saturn.jpg)
-  for the app, simulations and postcards. The banner uses the flyby renderer
-  with the [Solar System Scope Saturn map](docs/map-credits.md) and
-  [NASA SVS star field](docs/sky.md). Personal messages stay out of the banner.
+  for the app and simulations. The banner and [postcard previews](public/postcards)
+  use the flyby renderer, [planet and moon maps](docs/map-credits.md) and
+  [NASA SVS star field](docs/sky.md). Rebuild the postcard artwork with
+  `node scripts/discovery-previews.mjs --postcards` using Chrome.
 - The standalone file shares a snapshot code instead. Paste a code or a link
   into **Save and load → Open a link or snapshot code**. No account or upload
   is required.

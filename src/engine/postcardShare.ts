@@ -1,54 +1,109 @@
-import { formats, messageLimit, type Format } from './postcard.ts';
+import { messageLimit, type Format } from './postcard.ts';
 import type { SkyMode } from './sky.ts';
-import { discoveryIds } from './tourCatalog.ts';
+import { discoveryIds, getTourCatalog } from './tourCatalog.ts';
 
 export type SharedPostcard = { id: string; format: Format; message: string; seconds: number; sky: SkyMode };
 
 export const appLink = 'https://orbitona.com/';
-const prefix = '#postcard=';
-const version = prefix + '1.';
+const legacy = '#postcard=1.';
+const version = '#c1';
 const invalid = 'This postcard link is incomplete or incompatible.';
 // Discovery flybys can run continuously. Bound the time sent to the renderer.
 const maxSeconds = 365 * 24 * 60 * 60;
+
+// These orders are part of the link format, independent of the editor UI.
+const formats: readonly Format[] = ['Portrait', 'Square', 'Landscape'];
+const skies: readonly SkyMode[] = ['Steady', 'Rotating', 'Off'];
+const hasTime = 16;
+const hasMessage = 32;
+
+export function postcardPath(id: string): string {
+  if (!discoveryIds.includes(id)) throw new Error(invalid);
+  const slug = id.slice(id.lastIndexOf('/') + 1).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return '/p/' + slug + '/';
+}
+
+let facts: Map<string, string> | undefined;
+function defaultMessage(id: string) {
+  facts ??= new Map(getTourCatalog().filter((d) => d.featured).map((d) => [d.id, d.fact]));
+  return facts.get(id)!;
+}
 
 function unpack(data: unknown): SharedPostcard {
   if (!Array.isArray(data) || data.length !== 5) throw new Error(invalid);
   const [id, format, message, seconds, sky] = data;
   if (
-    !discoveryIds.includes(id) ||
-    typeof format !== 'string' || !Object.hasOwn(formats, format) ||
+    !discoveryIds.includes(id) || !formats.includes(format) || !skies.includes(sky) ||
     typeof message !== 'string' || message.length > messageLimit ||
-    !Number.isFinite(seconds) || seconds < 0 || seconds > maxSeconds ||
-    (sky !== 'Steady' && sky !== 'Rotating' && sky !== 'Off')
+    !Number.isFinite(seconds) || seconds < 0 || seconds > maxSeconds
   ) throw new Error(invalid);
-  return { id, format: format as Format, message, seconds, sky };
+  return { id, format, message, seconds, sky };
 }
 
-function fragment(data: unknown[]) {
-  const bytes = new TextEncoder().encode(JSON.stringify(data));
-  const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return version + token;
+function encode(bytes: Uint8Array) {
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-// Stable IDs survive the daily shuffle. Only the five fields needed to
-// redraw the postcard travel in the link, even from the standalone file.
+function decode(token: string) {
+  const raw = atob(token.replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+const utf8 = new TextEncoder();
+function readJson(bytes: Uint8Array) {
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+}
+
+// The public path alone selects the default postcard. Keep edits in the
+// fragment so preview crawlers receive only the destination. The first byte
+// holds two bits each for format and sky, then flags for an exact float64
+// time and a UTF-8 JSON string (including an explicitly blank caption).
+function fragment({ id, format, message, seconds, sky }: SharedPostcard, custom = message !== defaultMessage(id)) {
+  const header = formats.indexOf(format) | (skies.indexOf(sky) << 2) |
+    (seconds ? hasTime : 0) | (custom ? hasMessage : 0);
+  if (!header) return '';
+  const text = custom ? utf8.encode(JSON.stringify(message)) : new Uint8Array();
+  const offset = seconds ? 9 : 1;
+  const bytes = new Uint8Array(offset + text.length);
+  bytes[0] = header;
+  if (seconds) new DataView(bytes.buffer).setFloat64(1, seconds);
+  bytes.set(text, offset);
+  return version + encode(bytes);
+}
+
 export function postcardUrl(card: SharedPostcard): string {
-  const data = [card.id, card.format, card.message, card.seconds, card.sky];
-  unpack(data);
-  return appLink + fragment(data);
+  const { id, format, message, seconds, sky } = card;
+  const checked = unpack([id, format, message, seconds, sky]);
+  return new URL(postcardPath(id), appLink).href + fragment(checked);
 }
 
-export function readPostcard(hash: string): SharedPostcard | null {
-  if (!hash.startsWith(prefix)) return null;
+export function readPostcard(hash: string, pathname = ''): SharedPostcard | null {
+  const destination = pathname.startsWith('/p/');
+  if (!destination && !hash.startsWith('#postcard=')) return null;
   // Even a full caption of JSON escape sequences fits in 1 KiB.
-  if (hash.length > 1024 || !hash.startsWith(version)) throw new Error(invalid);
+  if (hash.length > 1024) throw new Error(invalid);
   try {
-    const token = hash.slice(version.length).replace(/-/g, '+').replace(/_/g, '/');
-    const bytes = Uint8Array.from(atob(token), (c) => c.charCodeAt(0));
-    const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-    const card = unpack(data);
-    // Reject noncanonical tokens, including padding or whitespace accepted by atob.
-    if (fragment(data) !== hash) throw new Error(invalid);
+    if (!destination) {
+      if (!hash.startsWith(legacy)) throw new Error(invalid);
+      const data = readJson(decode(hash.slice(legacy.length)));
+      const card = unpack(data);
+      if (legacy + encode(utf8.encode(JSON.stringify(data))) !== hash) throw new Error(invalid);
+      return card;
+    }
+
+    const directory = pathname.replace(/\/index\.html$/, '/');
+    const path = directory.endsWith('/') ? directory : directory + '/';
+    const id = discoveryIds.find((entry) => postcardPath(entry) === path);
+    if (!id || (hash && !hash.startsWith(version))) throw new Error(invalid);
+    const bytes = hash ? decode(hash.slice(version.length)) : Uint8Array.of(0);
+    const header = bytes[0];
+    const seconds = header & hasTime ? new DataView(bytes.buffer).getFloat64(1) : 0;
+    const custom = !!(header & hasMessage);
+    const message = custom ? readJson(bytes.subarray(header & hasTime ? 9 : 1)) : defaultMessage(id);
+    const card = unpack([id, formats[header & 3], message, seconds, skies[(header >> 2) & 3]]);
+    // Preserve the original flag if a later catalog fact matches a custom
+    // caption. Reject extra fields, unsupported flags and noncanonical data.
+    if (fragment(card, custom) !== hash) throw new Error(invalid);
     return card;
   } catch {
     throw new Error(invalid);

@@ -517,6 +517,15 @@ export class OrbitalEngine {
     );
   }
 
+  // A centered view can follow the reconstructed planet or moon. Preserve
+  // the absolute target if the sender panned away or is still flying in.
+  public get centeredOnSubject() {
+    // OrbitControls normalizes its target on update. Ignore roundoff far
+    // below a screen pixel so a stationary close-up stays centered.
+    return (this.selectedBodyId !== null || !!this.catalogFocus) &&
+      this.controls.target.distanceTo(this.lastTrackedPos) <= this.controls.getDistance() * 1e-6;
+  }
+
   public snapshot() {
     return captureSnapshot({
       preset: this.currentPreset,
@@ -553,7 +562,7 @@ export class OrbitalEngine {
     if (previous) this.restore(previous, true);
   }
 
-  public restore(state: Snapshot, rewinding = false) {
+  public restore(state: Snapshot & { centered?: true }, rewinding = false) {
     if (!rewinding) this.checkpoint();
     this.resetScene();
     this.currentPreset = state.preset;
@@ -610,6 +619,10 @@ export class OrbitalEngine {
     if (this.catalogFocus) this.controls.minDistance = 1e-10;
     this.camera.position.fromArray(state.position);
     this.controls.target.fromArray(state.target);
+    if (state.centered && (this.selectedBodyId !== null || this.catalogFocus)) {
+      this.controls.target.copy(this.lastTrackedPos);
+      this.camera.position.add(this.controls.target);
+    }
     this.bodyView = this.currentPreset === 'solar' && this.controls.getDistance() < 5;
     this.controls.update();
   }

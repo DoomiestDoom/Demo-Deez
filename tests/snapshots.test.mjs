@@ -18,6 +18,7 @@ import {
   RewindBuffer,
   saveSnapshot,
   shareUrl,
+  viewUrl,
 } from '../src/engine/snapshots.ts';
 
 function scene() {
@@ -238,6 +239,91 @@ test('even a tiny difference from the reference vectors is saved at full precisi
   assert.match(code, /^#orbitona=[bz]/);
   assert.deepEqual(await readSharedSnapshot(code), state);
   assert.deepEqual(await readSharedSnapshot(code, calendar), state);
+});
+
+test('short views keep the date, layers and speed while recomputing a moving reference scene', async () => {
+  globalThis.location = new URL('https://orbitona.com/p/card?tag=test');
+  const state = referenceScene(123.456789);
+  const expected = structuredClone(state.bodies);
+  state.bodies[3].pos[0] += 1e-12;
+  state.bodies[1].rotation += 1e-8;
+  state.bodies[0].age = 0.218;
+  Object.assign(state.settings, {
+    paused: false, timeScale: 0.25, showTrails: false, showGrid: true, showVectors: true,
+    showLabels: false, mainBelt: false, kuiperBelt: false, showMoons: false, showOrbits: false,
+    trueSize: true, reverse: true, trailLength: 260, soundEnabled: false,
+  });
+  const url = viewUrl(state, calendar, false);
+  assert.match(url, /^https:\/\/orbitona\.com\/#v1[\w-]+$/);
+  assert.ok(url.length < 60);
+  const restored = await readSharedSnapshot(url, calendar);
+  assert.equal(restored.simTime, state.simTime);
+  assert.deepEqual(restored.settings, state.settings);
+  assert.deepEqual(restored.bodies, expected);
+  assert.deepEqual(restored.position, state.position.map(Math.fround));
+  assert.equal(restored.centered, undefined);
+  const exact = await shareUrl(state, calendar);
+  assert.equal(new URL(exact).pathname, '/');
+  assert.deepEqual(await readSharedSnapshot(exact, calendar), state);
+});
+
+test('short views preserve a tiny offset, tracked focus or precise pan, and a custom speed', async () => {
+  globalThis.location = new URL('https://example.test/subpath/');
+  const state = referenceScene(3640);
+  state.selectedBodyId = 9;
+  state.target = [600.555550005, 20, -20];
+  state.position = [600.555550008, 20, -20];
+  state.settings.timeScale = 42.036;
+  const url = viewUrl(state, calendar, true);
+  assert.equal(new URL(url).pathname, '/subpath/');
+  const tracked = await readSharedSnapshot(new URL(url).hash, calendar);
+  assert.equal(tracked.centered, true);
+  assert.equal(tracked.selectedBodyId, 9);
+  assert.equal(tracked.settings.timeScale, state.settings.timeScale);
+  assert.deepEqual(tracked.target, [0, 0, 0]);
+  assert.deepEqual(tracked.position, [Math.fround(state.position[0] - state.target[0]), 0, 0]);
+  const pan = await readSharedSnapshot(viewUrl(state, calendar, false), calendar);
+  assert.equal(pan.centered, undefined);
+  assert.deepEqual(pan.target, state.target);
+  assert.deepEqual(pan.position, state.position);
+});
+
+test('catalog views include moon names, system flags and barycenters', async () => {
+  globalThis.location = new URL('https://orbitona.com/');
+  const state = referenceScene(0);
+  for (const focus of [
+    { group: 5, name: 'Europa', closeUp: true },
+    { group: 'kuiper', name: 'Pluto', system: true, satellite: 'Hydra', closeUp: true, wide: false },
+    { group: 'main', name: 'Ceres', wide: true, closeUp: false },
+    { group: 0, center: true, sunYears: 60 },
+    { group: 3, center: true, closeUp: true },
+  ]) {
+    state.catalog = { name: undefined, wide: undefined, closeUp: undefined, ...focus };
+    const url = viewUrl(state, calendar, true);
+    assert.ok(url.length < 90);
+    const restored = await readSharedSnapshot(url, calendar);
+    assert.equal(restored.centered, true);
+    assert.deepEqual(restored.catalog, state.catalog);
+  }
+});
+
+test('short views reject damaged tokens and leave edited scenes for exact snapshots', async () => {
+  globalThis.location = new URL('https://orbitona.com/');
+  const state = referenceScene(45);
+  const url = viewUrl(state, calendar, false);
+  await assert.rejects(readSharedSnapshot(url));
+  for (const input of [
+    '#v1', '#v1' + 'A'.repeat(769), url.slice(0, -1), url + '=', url + '!!!',
+    url.slice(0, -5) + (url.at(-5) === 'A' ? 'B' : 'A') + url.slice(-4),
+  ]) await assert.rejects(readSharedSnapshot(input, calendar));
+  assert.equal(viewUrl(captureSnapshot(scene()), calendar, false), null);
+  for (const changes of [
+    { simTime: 1e9 }, { reference: false, settings: { ...state.settings, timeScale: 1 } },
+    { settings: { ...state.settings, watchSun: true } },
+    { catalog: { group: 5, name: 'Imaginary moon' } },
+  ]) assert.equal(viewUrl({ ...state, ...changes }, calendar, false), null);
+  state.bodies[3].mass *= 1.1;
+  assert.equal(viewUrl(state, calendar, false), null);
 });
 
 test('malformed compact links are bounded and never mutate the ephemeris', async () => {

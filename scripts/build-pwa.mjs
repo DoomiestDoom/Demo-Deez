@@ -1,9 +1,11 @@
 // Add installation support only to the production web page. The development
 // server and self-contained file:// edition must never register this worker.
 import { createHash } from 'node:crypto';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { appLink, postcardPath } from '../src/engine/postcardShare.ts';
+import { destinationLabel, getTourCatalog } from '../src/engine/tourCatalog.ts';
 
 const web = new URL('../dist/', import.meta.url);
 const index = new URL('index.html', web);
@@ -19,7 +21,39 @@ const install = `<link rel="manifest" href="./manifest.webmanifest" />
           .catch(error => console.warn('Offline installation failed', error));
       }
     </script>`;
-if (!html.includes(install)) await writeFile(index, html.replace('</head>', install + '\n  </head>'));
+const shell = html.includes(install) ? html : html.replace('</head>', install + '\n  </head>');
+if (shell !== html) await writeFile(index, shell);
+
+// Chat crawlers fetch only the path. Give each destination its own HTML,
+// with the same application assets and offline scope as the home page.
+// Personal captions and framing remain in the browser's URL fragment.
+const escape = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+for (const stop of getTourCatalog().filter((d) => d.featured)) {
+  const path = postcardPath(stop.id);
+  const directory = new URL(path.slice(1), web);
+  const title = 'Postcard from ' + stop.title + ' · Orbitona';
+  const image = new URL('postcards/' + path.split('/')[2] + '.jpg', appLink).href;
+  const alt = stop.title + ' · ' + destinationLabel(stop);
+  const tags = {
+    description: stop.fact,
+    'og:url': new URL(path, appLink).href,
+    'og:title': title,
+    'og:description': stop.fact,
+    'og:image': image,
+    'og:image:alt': alt,
+    'twitter:title': title,
+    'twitter:description': stop.fact,
+    'twitter:image': image,
+    'twitter:image:alt': alt,
+  };
+  const page = shell
+    .replace('<head>', '<head>\n    <base href="../../" />')
+    .replace(/<title>.*?<\/title>/, () => '<title>' + escape(title) + '</title>')
+    .replace(/(<meta (?:name|property)="([^"]+)" content=")[^"]*"/g,
+      (tag, before, key) => Object.hasOwn(tags, key) ? before + escape(tags[key]) + '"' : tag);
+  await mkdir(directory, { recursive: true });
+  await writeFile(new URL('index.html', directory), page);
+}
 
 // Preserve bookmarks to the previous download, including shared simulations.
 await writeFile(
@@ -42,6 +76,8 @@ for (const entry of entries) {
   if (!entry.isFile() || entry.name.startsWith('.') || entry.name === 'sw.js') continue;
   const file = pathToFileURL(join(entry.parentPath, entry.name));
   const path = file.href.slice(web.href.length);
+  // Only chat services need the JPEGs. Offline postcards render locally.
+  if (path.startsWith('postcards/')) continue;
   const digest = createHash('sha256').update(await readFile(file)).digest('base64');
   files[path] = 'sha256-' + digest;
 }
@@ -76,7 +112,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || request.headers.has('range')) return;
   const url = new URL(request.url);
   url.search = url.hash = '';
-  if (url.href === scope) url.pathname += 'index.html';
+  if (url.pathname.endsWith('/')) url.pathname += 'index.html';
   if (!assets.has(url.href)) return;
 
   event.respondWith((async () => {

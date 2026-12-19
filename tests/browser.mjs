@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { chromium } from 'playwright-core';
+import { postcardPath, readPostcard } from '../src/engine/postcardShare.ts';
+import { discoveries } from '../src/engine/tourCatalog.ts';
 
 const candidates = ['google-chrome', 'chromium', 'chromium-browser'];
 const chrome =
@@ -43,6 +45,29 @@ test('Orbitona keeps the install scope, fullscreen setting, icons and old downlo
   assert.equal(manifest.background_color, '#000000');
   assert.equal(manifest.theme_color, manifest.background_color);
   assert.ok(html.includes(`name="theme-color" content="${manifest.theme_color}"`));
+});
+
+test('postcard previews expose the selected destination and its own image without JavaScript', () => {
+  const dist = new URL('../dist/', import.meta.url);
+  const worker = readFileSync(new URL('sw.js', dist), 'utf8');
+  const images = new Set();
+  for (const stop of discoveries(new Date())) {
+    const path = postcardPath(stop.id);
+    const entry = path.slice(1) + 'index.html';
+    const html = readFileSync(new URL(entry, dist), 'utf8');
+    assert.ok(html.includes('<base href="../../"'));
+    assert.ok(html.includes('property="og:url" content="https://orbitona.com' + path + '"'));
+    assert.ok(html.includes('property="og:title" content="Postcard from ' + stop.title + ' · Orbitona"'));
+    assert.ok(html.includes('property="og:description" content="' + stop.fact + '"'));
+    const image = html.match(/property="og:image" content="https:\/\/orbitona\.com\/(postcards\/[\w-]+\.jpg)"/)?.[1];
+    assert.ok(image && html.includes('name="twitter:image" content="https://orbitona.com/' + image + '"'));
+    assert.ok(!images.has(image));
+    images.add(image);
+    assert.ok(existsSync(new URL(image, dist)), image);
+    assert.ok(worker.includes(entry) && !worker.includes(image));
+    assert.equal(readPostcard('', path).id, stop.id);
+  }
+  assert.equal(images.size, 22);
 });
 
 test(
@@ -244,7 +269,7 @@ async function checkDiscoveries(page, button) {
     delete navigator.clipboard;
     return window.postcardLink;
   });
-  assert.match(shared, /^https:\/\/orbitona\.com\/#postcard=1\.[\w-]+$/);
+  assert.match(shared, /^https:\/\/orbitona\.com\/p\/saturn\/#c1[\w-]+$/);
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
   await share.tap();
   const manual = editor.getByRole('textbox', { name: 'Postcard link' });
@@ -295,7 +320,13 @@ async function checkDiscoveries(page, button) {
   // Reopen tomorrow, still offline. The shared card must be the same PNG
   // despite the daily shuffle, with a direct route into yesterday’s flyby.
   await page.clock.setFixedTime(new Date(2026, 11, 20, 12));
-  await page.evaluate((hash) => { location.hash = hash; }, new URL(shared).hash);
+  // Decode the new public route, then test compatibility with an old
+  // fragment-only link on this same file:// page.
+  const { hash, pathname } = new URL(shared);
+  const card = readPostcard(hash, pathname);
+  const fields = [card.id, card.format, card.message, card.seconds, card.sky];
+  const legacy = '#postcard=1.' + Buffer.from(JSON.stringify(fields)).toString('base64url');
+  await page.evaluate((fragment) => { location.hash = fragment; }, legacy);
   const received = page.getByRole('dialog', { name: 'Shared postcard' });
   await received.getByRole('heading', { name: 'Postcard from Saturn' }).waitFor();
   assert.ok((await received.getByRole('img').getAttribute('aria-label')).includes(greeting));

@@ -58,7 +58,7 @@ export function wrapMessage(message: string, width: number, measure: (s: string)
   return lines;
 }
 
-function credit(d: TourDestination) {
+export function credit(d: TourDestination) {
   if (d.title === 'Pluto' || d.title === 'Charon') return 'NASA / JHUAPL / SwRI  ·  Sky by NASA SVS';
   const planet = d.solarIndex === 9 ? d.parentIndex : d.solarIndex ?? d.parentIndex;
   if (planet && planet <= 8) {

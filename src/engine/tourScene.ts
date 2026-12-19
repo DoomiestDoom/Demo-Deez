@@ -147,8 +147,8 @@ function shot(scene: Scene, target: TourDestination, seed: number, path: number)
       .multiply(
         new Matrix4().makeRotationAxis(skyDirection(192.85948, 27.12825), (seed / 2 ** 32) * 2 * Math.PI),
       ),
-    frame(camera: PerspectiveCamera, aspect: number, seconds: number) {
-      const tag = flight.sample(camera, aspect, seconds / flight.duration);
+    frame(camera: PerspectiveCamera, aspect: number, seconds: number, discoveryPhase?: number) {
+      const tag = flight.sample(camera, aspect, discoveryPhase ?? seconds / flight.duration, discoveryPhase !== undefined);
       if (type === 'rings') {
         // Work in the tilted ring plane. The reference point has already
         // been projected by the equivalent camera in local coordinates.
@@ -176,24 +176,88 @@ function shot(scene: Scene, target: TourDestination, seed: number, path: number)
   };
 }
 
-export class TourScene {
+// Both viewers borrow the main renderer and keep their own camera and sky.
+// Only the automatic screensaver consumes the saved tour queue.
+class FlybyScene {
   private scene = new Scene();
   private camera = new PerspectiveCamera();
   private sky = new Sky(this.scene);
   private shot?: ReturnType<typeof shot>;
-  private pending?: ReturnType<TourQueue['next']>;
-  private manual = false;
-  private elapsed = 0;
+  protected elapsed = 0;
   private last = 0;
   private resetTime = () => {
     this.last = 0;
   };
 
+  constructor() {
+    document.addEventListener('visibilitychange', this.resetTime);
+  }
+
+  protected advance(now: number, paused: boolean) {
+    if (this.last && !paused) this.elapsed += Math.max(0, now - this.last) / 1000;
+    this.last = now;
+  }
+
+  protected load(target: TourDestination, seed: number, path: number) {
+    // Keep shared GPU textures alive across the cut, then release the
+    // previous objects before rendering the new frame.
+    const next = shot(this.scene, target, seed, path);
+    this.shot?.dispose();
+    this.shot = next;
+    this.elapsed = 0;
+    return next.duration;
+  }
+
+  protected draw(renderer: WebGLRenderer, discoveryPhase?: number) {
+    const { width, height } = renderer.domElement;
+    const aspect = Math.max(0.1, width / Math.max(1, height));
+    const tag = this.shot!.frame(this.camera, aspect, this.elapsed, discoveryPhase);
+    this.sky.update(this.camera, false, this.shot!.backdrop);
+    renderer.render(this.scene, this.camera);
+    return tag;
+  }
+
+  dispose() {
+    document.removeEventListener('visibilitychange', this.resetTime);
+    this.shot?.dispose();
+    this.sky.dispose();
+  }
+}
+
+export class DiscoveryScene extends FlybyScene {
+  private subject?: TourDestination;
+  paused = false;
+
+  show(target: TourDestination) {
+    if (target === this.subject) return;
+    this.subject = target;
+    // Returning to a subject restores its composition, even on another day.
+    let seed = 0;
+    for (const c of target.id) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) >>> 0;
+    this.load(target, seed, 0);
+  }
+
+  render(renderer: WebGLRenderer, now: number) {
+    if (document.hidden || !this.subject) return;
+    this.advance(now, this.paused);
+    // Drift along a short portion of the flyby without ever cutting away.
+    // Stay farther back for Saturn so the whole ring system fits.
+    const drift = Math.sin(this.elapsed / 11);
+    const phase = this.subject.solarIndex === 6 ? 0.14 + 0.11 * drift : 0.56 + 0.15 * drift;
+    this.draw(renderer, phase);
+  }
+}
+
+export class TourScene extends FlybyScene {
+  private pending?: ReturnType<TourQueue['next']>;
+  private manual = false;
+  private duration = 0;
+
   constructor(
     private queue: TourQueue,
     private overlay: TourOverlay,
   ) {
-    document.addEventListener('visibilitychange', this.resetTime);
+    super();
   }
 
   step(direction: -1 | 1) {
@@ -204,26 +268,17 @@ export class TourScene {
   render(renderer: WebGLRenderer, now: number) {
     if (document.hidden) return;
     // Hold the scene until we can distinguish a tap from a swipe.
-    if (this.last && !this.overlay.pressed()) this.elapsed += Math.max(0, now - this.last) / 1000;
-    this.last = now;
-    if (!this.shot || this.pending || this.elapsed >= this.shot.duration) {
+    this.advance(now, this.overlay.pressed());
+    if (this.pending || this.elapsed >= this.duration) {
       this.manual = !!this.pending;
       const { index, seed, path } = this.pending ?? this.queue.next();
       this.pending = undefined;
       const target = getTourCatalog()[index];
-      // Keep shared GPU textures alive across the cut, then release the
-      // previous objects before rendering the new frame.
-      const next = shot(this.scene, target, seed, path);
-      this.shot?.dispose();
-      this.shot = next;
-      this.elapsed = 0;
+      this.duration = this.load(target, seed, path);
       this.overlay.caption(target);
     }
-    const { width, height } = renderer.domElement;
-    const tag = this.shot.frame(this.camera, Math.max(0.1, width / Math.max(1, height)), this.elapsed);
-    this.sky.update(this.camera, false, this.shot.backdrop);
-    renderer.render(this.scene, this.camera);
-    const remaining = this.shot.duration - this.elapsed;
+    const tag = this.draw(renderer);
+    const remaining = this.duration - this.elapsed;
     // Shorten only the entrance fade when browsing by hand.
     const intro = this.manual ? this.elapsed * 3 : this.elapsed;
     this.overlay.frame(
@@ -231,11 +286,5 @@ export class TourScene {
       MathUtils.smoothstep(intro, 0.22, 0.88),
       tag,
     );
-  }
-
-  dispose() {
-    document.removeEventListener('visibilitychange', this.resetTime);
-    this.shot?.dispose();
-    this.sky.dispose();
   }
 }

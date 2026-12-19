@@ -53,6 +53,7 @@ import { useIdleControls } from './useIdleControls';
 import { useScreensaver } from './useScreensaver';
 import { ScreensaverControls } from './ScreensaverControls';
 import { Screensaver } from './Screensaver';
+import { Discoveries } from './Discoveries';
 import { ObjectFinder } from './ObjectFinder';
 import type { TourDestination } from './engine/tourCatalog';
 import { tourTarget, type TourTarget } from './engine/tourTarget';
@@ -173,6 +174,8 @@ export default function App() {
   }, []);
   const [menu, setMenu] = useState<Menu>(null);
   const [finding, setFinding] = useState(false);
+  const [discovering, setDiscovering] = useState(false);
+  const discoveryButton = useRef<HTMLButtonElement>(null);
   const [evolution, setEvolution] = useState<EvolutionTarget | null>(null);
   const openFinder = () => setFinding(true);
   const visitNumber = useRef(0);
@@ -189,6 +192,7 @@ export default function App() {
   const browsing =
     guiding ||
     finding ||
+    discovering ||
     !!evolution ||
     (menu !== null &&
       !(
@@ -248,6 +252,7 @@ export default function App() {
         if (state && engine.current === app) {
           setGalaxy(null);
           setEvolution(null);
+          setDiscovering(false);
           guide.interrupt();
           app.restore(state);
           notify('Shared simulation loaded and paused');
@@ -282,6 +287,7 @@ export default function App() {
   const explore = (target: TourTarget) => {
     if (!simulation) return;
     setFinding(false);
+    setDiscovering(false);
     // Sandboxes keep moving during a search. Never follow a removed object
     // or a different object that reused its ID after loading a snapshot.
     if (target.kind === 'scene' && !simulation.searchBodies?.includes(target.body))
@@ -364,7 +370,7 @@ export default function App() {
   }
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (guiding || tour.active || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      if (guiding || discovering || tour.active || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
       const key = e.key.toLowerCase();
       if (
         key === '/' &&
@@ -432,6 +438,7 @@ export default function App() {
     menu,
     galaxy,
     guiding,
+    discovering,
     tour.active,
     tour.start,
     stats?.isAiming,
@@ -459,17 +466,18 @@ export default function App() {
   const placing = tool.id === 'launch' || tool.id === 'orbit';
   const controls = simulation && { engine: simulation, close, notify };
   const elapsed = stats ? stats.simTime / pace(preset) : 0;
+  const touring = tour.active || discovering;
   return (
     <main
       className={
-        'app' + (evolution ? ' evolving' : tour.active ? ' touring' : hide ? ' cinema' : idle ? ' idle' : '')
+        'app' + (evolution ? ' evolving' : touring ? ' touring' : hide ? ' cinema' : idle ? ' idle' : '')
       }
     >
       <div
         className="canvas-host"
         data-tool={settings.tool}
         ref={host}
-        inert={tour.active || !!evolution}
+        inert={touring || !!evolution}
         onPointerDownCapture={galaxy ? undefined : close}
         aria-label="Interactive orbital simulation"
       />
@@ -512,7 +520,7 @@ export default function App() {
         tool.id === 'focus' && (
           <SolarTimeline engine={simulation} days={days} watch={settings.watchSun} idle={idle} />
         )}
-      <div className="hud" ref={guide.hud} hidden={hide || error || !!galaxy} inert={idle || tour.active}>
+      <div className="hud" ref={guide.hud} hidden={hide || error || !!galaxy} inert={idle || touring}>
         <header>
           <div className="identity">
             <div className="wordmark">
@@ -880,17 +888,34 @@ export default function App() {
               <ChevronDown />
             </button>
           </nav>
-          <button
-            className="help"
-            data-guide="Review keyboard shortcuts and camera gestures or replay the guided tour. Tap the scene to wake hidden controls."
-            data-updated={guide.updated || undefined}
-            aria-label="Controls"
-            onClick={() => toggle('help')}
-          >
-            <Keyboard />
-            <span>Controls</span>
-            <CircleHelp />
-          </button>
+          <div className="shortcuts">
+            <button
+              className="discover"
+              ref={discoveryButton}
+              aria-label="Today’s discovery"
+              title="Today’s discovery"
+              aria-haspopup="dialog"
+              data-guide="See a new world or star each day. Swipe or use the arrows to browse, then choose Explore to visit it."
+              onClick={() => {
+                if (!tour.pressed()) setDiscovering(true);
+              }}
+            >
+              <Sparkles />
+              <span>Today’s discovery</span>
+              <span>Discover</span>
+            </button>
+            <button
+              className="help"
+              data-guide="Review keyboard shortcuts and camera gestures or replay the guided tour. Tap the scene to wake hidden controls."
+              data-updated={guide.updated || undefined}
+              aria-label="Controls"
+              onClick={() => toggle('help')}
+            >
+              <Keyboard />
+              <span>Controls</span>
+              <CircleHelp />
+            </button>
+          </div>
         </footer>
 
         {!menu && !stats?.selected && tool.id !== 'focus' && (
@@ -1173,6 +1198,16 @@ export default function App() {
       )}
       {finding && (
         <ObjectFinder scene={simulation?.searchBodies} select={explore} close={() => setFinding(false)} />
+      )}
+      {discovering && simulation && (
+        <Discoveries
+          engine={simulation}
+          close={() => {
+            setDiscovering(false);
+            requestAnimationFrame(() => discoveryButton.current?.focus({ preventScroll: true }));
+          }}
+          explore={(subject) => explore(tourTarget(subject))}
+        />
       )}
       {tour.active && simulation && (
         <Screensaver

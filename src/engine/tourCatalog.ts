@@ -42,31 +42,34 @@ function period(days: number) {
   return n + ' ' + unit + (n === '1' ? '' : 's');
 }
 
-// Keep the opening choices visually varied even on a first visit.
-const featured = new Set([
-  'Earth',
-  'Mars',
-  'Jupiter',
-  'Saturn',
-  'Uranus',
-  'Neptune',
-  'Moon',
-  'Pluto',
-  'Charon',
-  'Titan',
-  'Ganymede',
-  'Kepler-16 b',
-  'Kepler-47 d',
-  'TOI-1338 b',
-  'TRAPPIST-1 e',
-  'HR 8799 e',
-  'Proxima Cen b',
-  '51 Peg b',
-  'Sirius A',
-  'Alpha Centauri B',
-  'Kepler-16 A',
-  'Proxima Centauri',
-]);
+// Pair each nearby stop with a distant one. Keep the sequence independent
+// of how the much larger screensaver catalog is sorted or shuffled.
+const featured = [
+  'solar/Saturn', 'planet/TRAPPIST-1 e',
+  'moon/Ganymede', 'component/Sirius A',
+  'solar/Mars', 'planet/Kepler-47 d',
+  'belt/Pluto', 'planet/51 Peg b',
+  'solar/Neptune', 'component/Alpha Centauri B',
+  'solar/Moon', 'planet/HR 8799 e',
+  'solar/Jupiter', 'component/Kepler-16 A',
+  'moon/Pluto/Charon', 'planet/Proxima Cen b',
+  'solar/Uranus', 'planet/TOI-1338 b',
+  'moon/Titan', 'component/Proxima Centauri',
+  'solar/Earth', 'planet/Kepler-16 b',
+];
+
+let cycle: TourDestination[] | undefined;
+
+export function discoveries(date: Date): TourDestination[] {
+  cycle ??= getTourCatalog()
+    .filter((d) => d.featured)
+    .sort((a, b) => featured.indexOf(a.id) - featured.indexOf(b.id));
+
+  // Count local calendar days from launch, even across 23- and 25-hour days.
+  const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const offset = ((day - Date.UTC(2026, 11, 19)) / 86400000) % cycle.length;
+  return cycle.slice(offset).concat(cycle.slice(0, offset));
+}
 
 // Radii, rotation rates and orbital geometry from solarData and solarRotation.
 // https://science.nasa.gov/saturn/facts/ and https://science.nasa.gov/moon/facts/
@@ -319,7 +322,7 @@ export function getTourCatalog(): TourDestination[] {
   if (!catalog) {
     const entries: TourDestination[] = [];
     const add = (entry: TourDestination) => {
-      if (featured.has(entry.title)) entry.featured = true;
+      if (featured.includes(entry.id)) entry.featured = true;
       entries.push(entry);
     };
     solarDestinations(add);

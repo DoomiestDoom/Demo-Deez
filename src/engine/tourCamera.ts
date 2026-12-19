@@ -44,7 +44,7 @@ export function flyby(
   const drift = (random() - 0.5) * 0.22;
   const reverse = random() < 0.35;
 
-  function sample(camera: PerspectiveCamera, aspect: number, t: number) {
+  function sample(camera: PerspectiveCamera, aspect: number, t: number, discovery = false) {
     const portrait = aspect < 1.05;
     const fit = Math.max(1, Math.min(3, 0.91 / aspect));
     const u = ease(t);
@@ -139,7 +139,21 @@ export function flyby(
         x += drift * (2 * t - 1);
         if (reverse) x = 1.08 - x;
       }
-      camera.position.copy(direction(sign * angle, elevation)).multiplyScalar(d * fit);
+      let distance = d * fit;
+      if (discovery) {
+        // Fit the limb (including the outer rings) between the controls.
+        // Unlike a passing screensaver shot, this view can stay paused.
+        const rings = type === 'rings';
+        const radius = rings ? 2.45 : 1;
+        const frame = portrait
+          ? Math.min(0.54, 0.91 * aspect)
+          : Math.min(rings ? 1.3 : 0.76, (rings ? 0.65 : 0.54) * aspect);
+        const slope = frame * Math.tan((fov * PI) / 360);
+        distance = Math.max(distance, radius * Math.hypot(1, 1 / slope));
+        x = portrait ? 0.58 : rings ? 0.61 : 0.66;
+        y = 0.45;
+      }
+      camera.position.copy(direction(sign * angle, elevation)).multiplyScalar(distance);
     }
 
     camera.clearViewOffset();

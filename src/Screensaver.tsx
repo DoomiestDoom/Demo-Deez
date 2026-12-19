@@ -8,7 +8,7 @@ const distance = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 })
 
 type Explore = (subject: TourDestination) => void;
 
-function Caption({ subject: d, explore }: { subject: TourDestination; explore: Explore }) {
+export function DestinationInfo({ subject: d }: { subject: TourDestination }) {
   const local = d.system === 'Solar System';
   const Icon = d.multiple
     ? Eclipse
@@ -27,22 +27,32 @@ function Caption({ subject: d, explore }: { subject: TourDestination; explore: E
       ? distance.format(d.distanceLy) + ' light-years'
       : undefined;
   const impression = !local || (d.solarIndex === undefined && d.title !== 'Pluto' && d.title !== 'Charon');
-  const accent =
+  return (
+    <div className="tour-category" style={{ color: accent(d) }}>
+      <Icon aria-hidden="true" />
+      <span>
+        {[d.category, location, impression ? 'Artist’s impression' : ''].filter(Boolean).join('  ·  ')}
+      </span>
+    </div>
+  );
+}
+
+function accent(d: TourDestination) {
+  return (
     d.kind === 'star' || d.solarIndex === 6
       ? '#ffcf93'
       : d.kind === 'moon'
         ? '#dbdaef'
         : d.kind === 'belt'
           ? '#ecd0af'
-          : '#93deff';
+          : '#93deff'
+  );
+}
+
+function Caption({ subject: d, explore }: { subject: TourDestination; explore: Explore }) {
   return (
     <section className="tour-caption" aria-label="Current destination">
-      <div className="tour-category" style={{ color: accent }}>
-        <Icon aria-hidden="true" />
-        <span>
-          {[d.category, location, impression ? 'Artist’s impression' : ''].filter(Boolean).join('  ·  ')}
-        </span>
-      </div>
+      <DestinationInfo subject={d} />
       <h1 className={d.title.length > 18 ? 'tour-long' : ''}>
         <button
           key={d.id}
@@ -51,7 +61,7 @@ function Caption({ subject: d, explore }: { subject: TourDestination; explore: E
           onClick={() => explore(d)}
         >
           <span>{d.title}</span>
-          <ChevronRight aria-hidden="true" style={{ color: accent }} />
+          <ChevronRight aria-hidden="true" style={{ color: accent(d) }} />
         </button>
       </h1>
       <div className="tour-fact">{d.fact}</div>

@@ -69,6 +69,21 @@ An amber dot marks new guidance. Choose **What’s new** there for just
 the added or changed controls. Orbitona remembers your choice in this
 browser when local storage is available.
 
+## Today’s discovery
+
+Choose **Today’s discovery** beside **Controls**. On a phone, look for
+the amber sparkles beside the question mark. The first flyby changes
+at local midnight, independently of the simulation date.
+
+Swipe across the scene or use the left and right arrows to browse
+22 destinations, from Saturn’s rings to the twin suns of Kepler-16 b.
+Pause a flyby to study it, or choose **Explore** to open the object
+in the simulator. **Back to today** returns to the daily pick.
+
+Close the viewer with **×** or Escape to resume your previous scene.
+Browsing keeps your place in the screensaver and works offline.
+If your device requests reduced motion, the flyby starts paused.
+
 ## Find an object
 
 Choose the **magnifying glass** or press **/** in the main app. Search a

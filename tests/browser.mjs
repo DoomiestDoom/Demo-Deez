@@ -161,6 +161,46 @@ async function checkPortrait(page, button) {
   await button('Reset view').tap();
 }
 
+async function checkDiscoveries(page, button) {
+  const viewer = page.getByRole('dialog', { name: 'Discoveries' });
+  const title = viewer.getByRole('heading');
+  const launcher = button('Today’s discovery');
+  const progress = () => page.evaluate(() => localStorage.getItem('orbitona.tour.v1'));
+  const before = await progress();
+  const date = await button('Simulation date').textContent();
+  await launcher.tap();
+  await viewer.waitFor();
+  const first = await title.textContent();
+  assert.equal(first, 'Saturn');
+  assert.match(await viewer.locator('.tour-fact').textContent(), /Cassini Division/);
+  assert.equal(await page.locator('canvas:not(.hdr-output)').count(), 1);
+  assert.ok(await page.locator('.hud').isHidden());
+  // Reduced motion starts the flyby paused. Browsing doesn't change this preference.
+  await button('Play flyby').tap();
+  await button('Pause flyby').tap();
+  await button('Next discovery').tap();
+  assert.notEqual(await title.textContent(), first);
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await title.textContent(), first);
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await viewer.locator('nav span').textContent(), '22 / 22');
+  await button('Back to today').tap();
+  assert.equal(await title.textContent(), first);
+  await page.keyboard.press('Escape');
+  await viewer.waitFor({ state: 'detached' });
+  await page.locator('.discover:focus').waitFor();
+  assert.equal(await button('Simulation date').textContent(), date);
+  assert.equal(await progress(), before);
+  assert.ok(await button('Rewind one checkpoint').isDisabled());
+  await launcher.press('Enter');
+  await viewer.waitFor();
+  assert.equal(await title.textContent(), first);
+  await button('Explore ' + first).tap();
+  await viewer.waitFor({ state: 'detached' });
+  await page.getByRole('heading', { name: first, exact: true }).waitFor();
+  assert.equal(await progress(), before);
+}
+
 async function checkGuide(page, button, activate) {
   const guide = page.locator('dialog.guide');
   const title = guide.locator('h2');
@@ -264,6 +304,13 @@ async function checkGuide(page, button, activate) {
   await page.reload();
   await button('Controls').waitFor();
   assert.equal(await guide.isVisible(), false);
+  // The update marker must not push the discovery button into the calendar.
+  for (const width of [320, 384, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const date = await button('Simulation date').boundingBox();
+    const discover = await button('Today’s discovery').boundingBox();
+    assert.ok(date.x + date.width <= discover.x, 'Overlapping shortcuts at ' + width);
+  }
   await activate('Controls');
   await activate('What’s new');
   await picker.waitFor();
@@ -332,6 +379,11 @@ test(
     await page.clock.setFixedTime(new Date('2028-02-28T23:59:30Z'));
     await page.goto(new URL('../dist/Orbitona.html', import.meta.url).href);
     await checkGuide(page, button, activate);
+    // Browse a known local discovery independently of the simulation date.
+    await page.clock.setFixedTime(new Date(2026, 11, 19, 12));
+    await checkDiscoveries(page, button);
+    await page.clock.setFixedTime(new Date('2028-02-28T23:59:30Z'));
+    await page.reload();
     await count(10);
     assert.match(await page.title(), /^Orbitona ·/);
     assert.equal((await page.locator('.wordmark').textContent()).trim(), 'ORBITONA');

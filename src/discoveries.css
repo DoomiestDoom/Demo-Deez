@@ -1,0 +1,216 @@
+.shortcuts,
+.discover,
+.discovery-bar,
+.discovery-actions,
+.discovery-explore,
+.discovery-today {
+  display: flex;
+  align-items: center;
+}
+.shortcuts {
+  gap: 12px;
+}
+.discover {
+  padding: 8px 11px;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  border-radius: 10px;
+  color: var(--amber);
+}
+.discover svg {
+  width: 18px;
+  height: 18px;
+}
+.discover span:last-child {
+  display: none;
+}
+@media (max-width: 1020px) {
+  .shortcuts {
+    gap: 4px;
+  }
+  .discover span:first-of-type {
+    display: none;
+  }
+  .discover span:last-child {
+    display: inline;
+  }
+}
+@media (max-width: 740px) {
+  .discover {
+    padding: 6px 8px;
+    gap: 5px;
+    font-size: 11px;
+    min-height: 36px;
+  }
+  .discover svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (max-width: 565px) {
+  .shortcuts {
+    position: fixed;
+    top: calc(var(--top) + 43px);
+    right: var(--edge);
+    gap: 0;
+  }
+  .shortcuts .help {
+    position: relative;
+    inset: auto;
+  }
+  .shortcuts .help[data-updated]::after {
+    position: absolute;
+    top: 3px;
+    right: 0;
+  }
+  footer:has(.future-model) .discover span:last-child {
+    display: none;
+  }
+}
+@media (orientation: portrait) and (max-width: 565px) {
+  .shortcuts {
+    top: calc(var(--top) + 37px);
+  }
+}
+@media (max-width: 383px), (min-width: 566px) and (max-width: 635px) {
+  .discover span:last-child {
+    display: none;
+  }
+}
+
+.discoveries {
+  --display: 'Space Grotesk Variable', system-ui, sans-serif;
+  inset: 0;
+  margin: 0;
+  border: none;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  color: var(--ink);
+  padding: max(4vh, env(safe-area-inset-top)) max(5.3vw, var(--edge)) max(6vh, env(safe-area-inset-bottom));
+  background:
+    linear-gradient(#0009, transparent 21%),
+    radial-gradient(ellipse 77% 57% at bottom left, #000 4%, #000b 56%, transparent);
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.discoveries[open] {
+  display: flex;
+  flex-direction: column;
+}
+.discoveries::backdrop {
+  background: transparent;
+}
+.discovery-bar {
+  margin-bottom: auto;
+  gap: 10px;
+}
+.discovery-today {
+  margin-right: auto;
+  min-height: 44px;
+  gap: 9px;
+  color: var(--ink);
+  font: 550 clamp(15px, 1.25vw, 24px) var(--display);
+  text-shadow: 0 2px 6px #000;
+}
+.discovery-today[aria-disabled='true'] {
+  color: var(--amber);
+  cursor: default;
+}
+.discovery-today svg {
+  color: var(--amber);
+}
+.discoveries .icon {
+  border-radius: 50%;
+  border: 1px solid #ffffff38;
+  background: #080d15a8;
+  width: 44px;
+  height: 44px;
+}
+.discovery-copy {
+  text-shadow: 0 2px 12px #000;
+  width: min(63%, 80ch);
+}
+.discovery-copy h1 {
+  margin: 0.14em 0 0.22em;
+  font: 500 clamp(44px, 5.4vw, 112px)/1.05 var(--display);
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+.discovery-copy .tour-fact {
+  max-width: 51ch;
+}
+.discovery-actions {
+  margin-top: clamp(20px, 4vh, 52px);
+  justify-content: space-between;
+  gap: 10px;
+}
+.discovery-explore {
+  background: var(--amber);
+  color: #28190a;
+  font-weight: 750;
+  font-size: clamp(14px, 1.1vw, 21px);
+  gap: 14px;
+  min-height: 46px;
+  padding: 0.8em 1.5em;
+  border-radius: 30px;
+}
+.discovery-explore svg {
+  stroke-width: 2;
+}
+.discovery-actions nav {
+  gap: clamp(6px, 1.2vw, 18px);
+  font: 500 clamp(12px, 1vw, 19px) var(--mono);
+  text-shadow: 0 1px 4px #000;
+}
+.discovery-actions nav span {
+  width: 7.5ch;
+  white-space: nowrap;
+  text-align: center;
+}
+@media (max-aspect-ratio: 1.05) {
+  .discoveries {
+    background: linear-gradient(#0009, transparent 24%, transparent 40%, #000a 70%, #000f);
+  }
+  .discovery-copy {
+    width: 100%;
+  }
+  .discovery-copy h1 {
+    font-size: clamp(32px, 9.2vw, 72px);
+  }
+}
+@media (max-width: 400px) {
+  .discovery-actions nav {
+    gap: 2px;
+  }
+  .discovery-explore {
+    padding-inline: 14px;
+    gap: 6px;
+  }
+}
+@media (max-height: 540px) {
+  .discoveries {
+    padding-block: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom));
+  }
+  .discovery-actions {
+    margin-top: 14px;
+  }
+  .discovery-copy h1 {
+    font-size: clamp(26px, 8vh, 40px);
+  }
+}
+@media (hover: hover) {
+  .discover:hover,
+  .discoveries .icon:hover {
+    background: #253041;
+    color: white;
+  }
+  .discovery-today:not([aria-disabled='true']):hover {
+    color: white;
+  }
+  .discovery-explore:hover {
+    background: #ffd196;
+  }
+}

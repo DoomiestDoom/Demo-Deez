@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, Search, Circle, Columns2, MoveHorizontal, Rotate3D, Ruler, X } from 'lucide-react';
 import { SizeFinder } from './SizeFinder';
 import { solarRotationInfo, formatSpinTime } from './engine/solarRotation';
-import { compareSizes, formatDiameter, formatRatio, sizeBody, sizeLayout } from './engine/sizeComparison';
+import { compareSizes, formatDiameter, formatRatio, initialSizePair, sizeBody, sizeLayout } from './engine/sizeComparison';
 import { spinLayout } from './engine/spinComparison';
 import { SpinView } from './SpinView';
 import type { OrbitalEngine } from './engine/orbitalEngine';
@@ -10,6 +10,7 @@ import type { SizeScene } from './engine/sizeScene';
 import './sizeComparison.css';
 
 type Pair = [number, number];
+const spinHint = 'Spin covers the Sun, eight planets and Earth’s Moon';
 
 function name(index: number, first = false) {
   const article = index === 9 || index === 0 ? first ? 'The ' : 'the ' : '';
@@ -48,10 +49,11 @@ export function SizeComparison({
   initial: number;
   close: () => void;
 }) {
-  const [pair, setPair] = useState<Pair>(initial === 3 ? [3, 4] : [3, initial]);
+  const [pair, setPair] = useState<Pair>(() => initialSizePair(initial));
   const [view, setView] = useState<'side' | 'overlay' | 'spin'>('side');
   const [picking, setPicking] = useState<0 | 1>();
-  const solar = pair.every((index) => sizeBody(index).kind === 'solar');
+  const canSpin = pair.every((index) => sizeBody(index).kind === 'solar');
+  const smallWorld = pair.some((index) => 'id' in sizeBody(index));
   const overlay = view === 'overlay';
   const spinning = view === 'spin';
   const [layout, setLayout] = useState<ReturnType<typeof spinLayout>>();
@@ -122,8 +124,8 @@ export function SizeComparison({
           </button>
           <button
             aria-pressed={spinning}
-            disabled={!solar}
-            title={solar ? undefined : 'Spin requires two Solar System bodies'}
+            disabled={!canSpin}
+            title={canSpin ? undefined : spinHint}
             onClick={() => setView('spin')}
           >
             <Rotate3D aria-hidden="true" />Spin
@@ -203,9 +205,10 @@ export function SizeComparison({
             </p>
             <small>
               <MoveHorizontal aria-hidden="true" /> Drag to turn
-              <span>{solar ? 'Mean diameters · Rings omitted' : 'Estimated sizes · Artist’s impressions'}</span>
+              <span>{canSpin ? 'Mean diameters · Rings omitted' :
+                smallWorld ? 'Estimated sizes · Shown as spheres' : 'Estimated sizes · Artist’s impressions'}</span>
               {tiny && <span>Dashed circle locates {name(smaller)}</span>}
-              {!solar && <span>Spin requires two Solar System bodies</span>}
+              {!canSpin && <span>{spinHint}</span>}
             </small>
           </div>
         </>

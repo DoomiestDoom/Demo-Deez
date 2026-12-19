@@ -294,13 +294,26 @@ by name or alias. Choose **All**, **Solar System**,
 **TRAPPIST-1 e**, then choose **Overlay** to see how closely they match.
 Compare the Sun with **Sirius A** to see the difference between two stars.
 
+Open **Solar System** in the picker to browse **Moons**, **Main belt** or
+**Kuiper & more**. Search for **Europa** to compare Jupiter's icy moon with
+the asteroid **(52) Europa**. The picker also recognizes **MPC 52**.
+In **Moons & belts**, tap **Compare** on an individual object's panel for
+a suggested pair. Ganymede opens beside Mercury, Juno beside Ceres, and
+Pluto beside Charon. You can then change either body.
+
 Drag across the view to turn both bodies together. With the view focused,
 use the left and right arrows to turn by 15° or Home to reset the angle.
 Close the comparison to resume the scene where you left it.
 
-The [size catalog](src/engine/sizeCatalog.ts) includes the Sun, Moon and eight
-planets, plus 4,865 exoplanets and 6,962 other stars with published or fitted
-radii. It skips planets flagged as controversial. The
+The [size catalog](src/engine/sizeCatalog.ts) includes the Sun, eight planets,
+574 moons including Earth's, 893 main-belt objects and 159 outer objects
+including two Centaurs. It uses [catalog radii](src/engine/catalog.ts) and
+[companion estimates](docs/tno-sources.md), excluding objects without radii
+and unconfirmed companions. Small, irregular bodies are shown as spheres
+with the listed diameter. Diameters below one kilometer appear in meters.
+
+Beyond the Solar System, 4,865 exoplanets and 6,962 other stars have
+published or fitted radii. The picker skips planets flagged as controversial. The
 [NASA Exoplanet Archive](docs/exoplanets.md) supplies exoplanet and host radii. For stars
 in multiple systems, individual component fits take precedence. Other
 stellar radii come from [Gaia DR3 and the literature](docs/stellar-parameters.md).

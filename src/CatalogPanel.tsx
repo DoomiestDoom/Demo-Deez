@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Crosshair, Focus, Orbit, Pause, Play, Search } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Crosshair, Focus, Orbit, Pause, Play, Ruler, Search } from 'lucide-react';
 import { CenterPanel } from './CenterPanel';
 import { hasMajorOrbit } from './engine/majorMoons';
 import { Panel } from './controls';
@@ -17,6 +17,7 @@ import { catalogEntries, catalogTitle, type CatalogEntry } from './engine/catalo
 import { DAYS_PER_UNIT, KM_PER_UNIT, solarDate } from './engine/solar';
 import { MAX_DAY, ONE_YEAR } from './engine/calendar';
 import { nextCrossing } from './engine/solarCenter';
+import { comparisonSubject } from './engine/sizeComparison';
 import { AU_KM, SOLAR_DATA } from './engine/solarData';
 import type { CatalogFocus, CatalogGroup, CenterStats, SunStats } from './types';
 import './catalog.css';
@@ -26,6 +27,7 @@ interface CatalogProps {
   watchSun?: boolean;
   focus: CatalogFocus | null;
   initialCompanion?: CompanionEntry;
+  compare: (index: number, from: HTMLButtonElement) => void;
   select: (focus: CatalogFocus | null) => void;
   close: () => void;
   hosts: number[];
@@ -412,6 +414,7 @@ export function CatalogPanel(props: CatalogProps) {
   const [browse, setBrowse] = useState(!!props.initialCompanion);
   const [detail, show] = useState(props.initialCompanion);
   const [query, search] = useState('');
+  const subject = useMemo(() => comparisonSubject(focus, detail), [focus, detail]);
   const system = focus?.system ? systemFor(focus.name) : undefined;
   const satellite = focus ? focus.satellite : detail?.moon.name;
   const companionName = satellite === 'Companion' ? (focus?.name ?? detail?.host) + ' companion' : satellite;
@@ -433,7 +436,21 @@ export function CatalogPanel(props: CatalogProps) {
       ? (companionName ?? 'TNO moons')
       : 'Moons & belts';
   return (
-    <Panel side="catalog" title={title} close={close}>
+    <Panel
+      side="catalog"
+      title={title}
+      close={close}
+      action={subject && (
+        <button
+          className="catalog-compare"
+          aria-haspopup="dialog"
+          aria-label="Compare sizes"
+          onClick={(event) => props.compare(subject.index, event.currentTarget)}
+        >
+          <Ruler aria-hidden="true" /> Compare
+        </button>
+      )}
+    >
       {focus?.group === 0 && props.sun ? (
         <SunPanel {...props} sun={props.sun} />
       ) : focus?.center && typeof focus.group === 'number' && focus.group !== 0 && props.center ? (

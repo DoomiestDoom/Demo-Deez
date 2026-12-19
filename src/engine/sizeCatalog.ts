@@ -1,5 +1,8 @@
+import beltAliases from './beltAliases.json' with { type: 'json' };
+import { catalogEntries } from './catalog.ts';
 import { componentStyle } from './exoArt.ts';
 import { planetLabels, type Host, type Planet } from './exoplanets.ts';
+import { MOON_DATA } from './moonData.ts';
 import { multipleFor } from './multipleSystems.ts';
 import type { Component } from './multipleTypes.ts';
 import { SOLAR_DATA } from './solarData.ts';
@@ -9,7 +12,7 @@ import { fromStar } from './stellarTravel.ts';
 import { getTourCatalog } from './tourCatalog.ts';
 
 export type SizeBody = {
-  // Only the Solar System indices are stable across catalog revisions.
+  // Only indices 0–9 are stable across catalog revisions.
   index: number;
   name: string;
   radiusKm: number;
@@ -17,14 +20,66 @@ export type SizeBody = {
   aliases: readonly string[];
 } & (
   | { kind: 'solar' }
+  | { kind: 'moon' | 'main' | 'kuiper'; rawName: string; id: string; parentName?: string }
   | { kind: 'planet'; planet: Planet }
   | { kind: 'star'; star: Pick<Host, 'name' | 'spectral' | 'temperature' | 'radius'> }
 );
 
 const local: SizeBody[] = SOLAR_DATA.map(({ name, radiusKm }, index) => ({
   index, name, radiusKm, kind: 'solar', detail: 'Solar System',
-  aliases: index === 0 ? ['Sol'] : index === 3 ? ['Terra'] : index === 9 ? ['Luna', 'The Moon'] : [],
+  aliases: index === 0 ? ['Sol'] : index === 3 ? ['Terra'] : index === 9 ? ['Luna', 'The Moon', 'Earth’s Moon'] : [],
 }));
+
+const minorPlanets: Record<string, string[]> = beltAliases;
+
+function smallWorlds(occupied: Set<string>) {
+  const byId = new Map<string, Extract<SizeBody, { id: string }>>();
+  const estimatedMoons = new Set(MOON_DATA.filter((m) => m.estimatedRadius).map((m) => m.name));
+  const estimatedBelt = new Set(
+    [...catalogEntries('main'), ...catalogEntries('kuiper')].filter((b) => b.estimatedRadius).map((b) => b.name),
+  );
+  for (const d of getTourCatalog()) {
+    const { id, title: rawName, radiusKm, parentName, companion } = d;
+    const kind = d.kind === 'moon' ? 'moon' : d.belt;
+    if (!kind || d.solarIndex !== undefined || !radiusKm || radiusKm <= 0 || !Number.isFinite(radiusKm)) continue;
+    const record = companion?.moon.record;
+    if (record && record.status !== 'confirmed') continue;
+
+    // Planetary moons precede the belts in the tour. Keep Europa for
+    // Jupiter’s moon, (52) Europa for the asteroid and Atlas for the star.
+    const aliases = new Set<string>([rawName]);
+    let name = rawName;
+    let detail = d.category;
+    if (kind === 'moon') {
+      const title = companion?.moon.name ?? rawName;
+      if (occupied.has(name)) name += ' (' + parentName + ')';
+      aliases.add(parentName + ' ' + title).add(title + ' ' + parentName);
+      aliases.add(rawName + ' moon').add(parentName + ' moons');
+      for (const alias of record?.aliases ?? []) aliases.add(alias);
+      if (record?.designation) aliases.add(record.designation + ' ' + title);
+      detail = (record ? 'Companion' : 'Moon') + ' · ' + parentName;
+      if (record || estimatedMoons.has(rawName)) detail += ' · Estimated';
+    } else {
+      const otherNames = minorPlanets[rawName] ?? [];
+      for (const alias of otherNames) aliases.add(alias);
+      const number = [rawName, ...otherNames].find((s) => /^\d+$/.test(s));
+      if (number) {
+        aliases.add('MPC ' + number);
+        if (number !== rawName) aliases.add(number + ' ' + rawName);
+      }
+      if (occupied.has(name)) {
+        name = number ? '(' + number + ') ' + rawName : rawName + ' (' + d.category + ')';
+        aliases.add(rawName + ' ' + d.category).add(d.category + ' ' + rawName);
+      }
+      if (d.category === 'Dwarf planet') detail += kind === 'main' ? ' · Main belt' : ' · Beyond Neptune';
+      if (estimatedBelt.has(rawName)) detail += ' · Estimated';
+    }
+    occupied.add(name);
+    aliases.delete(name);
+    byId.set(id, { index: 0, id, kind, rawName, name, parentName, radiusKm, detail, aliases: [...aliases] });
+  }
+  return byId;
+}
 
 // Catalog Earth units follow exoScene.ts. The Solar System comparison
 // itself keeps Earth's mean radius, not the nominal equatorial radius.
@@ -99,36 +154,54 @@ function buildCatalog() {
   const collator = new Intl.Collator('en-US', { numeric: true });
   extras.sort((a, b) => (order.get(a.name) ?? order.size) - (order.get(b.name) ?? order.size)
     || collator.compare(a.name, b.name));
-  extras.forEach((body, i) => { body.index = i + local.length; });
-  return [...local, ...extras];
+  const byId = smallWorlds(new Set([...local, ...extras].map((body) => body.name)));
+  const nearby = [...byId.values()].sort((a, b) => b.radiusKm - a.radiusKm || collator.compare(a.name, b.name));
+  const all = [...local, ...extras, ...nearby];
+  all.forEach((body, i) => { body.index = i; });
+  // Keep the original indices and put a sample of each collection in easy reach.
+  const picks = new Set(['moon/Ganymede', 'belt/Pluto', 'belt/Ceres']);
+  const highlights = [
+    local[3], ...extras.slice(0, 2), local[0], ...extras.slice(2, 4),
+    ...nearby.filter((body) => picks.has(body.id)),
+    ...local.filter((body) => body.index !== 0 && body.index !== 3), ...extras.slice(4),
+    ...nearby.filter((body) => !picks.has(body.id)),
+  ];
+  return { all, byId, highlights };
 }
 
-let catalog: SizeBody[] | undefined;
-let highlights: SizeBody[] | undefined;
+let catalog: ReturnType<typeof buildCatalog> | undefined;
 let search: { body: SizeBody; name: string; aliases: string[] }[] | undefined;
 
-export function sizeCatalog(): readonly SizeBody[] {
+function getCatalog() {
   return catalog ??= buildCatalog();
+}
+
+export function sizeCatalog(): readonly SizeBody[] {
+  return getCatalog().all;
+}
+
+export function catalogSize(id: string): SizeBody | undefined {
+  return getCatalog().byId.get(id);
 }
 
 export function sizeBody(index: number): SizeBody {
   return local[index] ?? sizeCatalog()[index];
 }
 
-export function searchSizes(query: string, kind?: SizeBody['kind']): SizeBody[] {
+type Filter = SizeBody['kind'] | 'system';
+
+function matchesKind(body: SizeBody, kind?: Filter) {
+  if (!kind || body.kind === kind) return true;
+  if (kind === 'system') return body.kind !== 'star' && body.kind !== 'planet';
+  return kind === 'moon' && body.index === 9;
+}
+
+export function searchSizes(query: string, kind?: Filter): SizeBody[] {
   const raw = query.trim();
   if (!raw) {
     if (kind === 'solar') return local;
-    if (kind) return sizeCatalog().filter((body) => body.kind === kind);
-    // Keep familiar choices in reach and surface distant examples immediately.
-    if (!highlights) {
-      const extras = sizeCatalog().slice(local.length);
-      highlights = [
-        local[3], ...extras.slice(0, 2), local[0], ...extras.slice(2, 4),
-        ...local.filter((body) => body.index !== 0 && body.index !== 3), ...extras.slice(4),
-      ];
-    }
-    return highlights;
+    if (kind) return sizeCatalog().filter((body) => matchesKind(body, kind));
+    return getCatalog().highlights;
   }
   const term = catalogKey(raw);
   if (!term) return [];
@@ -137,7 +210,7 @@ export function searchSizes(query: string, kind?: SizeBody['kind']): SizeBody[] 
   }));
   const matches = Array.from({ length: 6 }, () => [] as SizeBody[]);
   for (const { body, name, aliases } of search) {
-    if (kind && body.kind !== kind) continue;
+    if (!matchesKind(body, kind)) continue;
     // Kepler-16 b is a planet, Kepler-16 B a star. Keep both searchable.
     if (name === term) matches[raw.at(-1) === body.name.at(-1) ? 0 : 1].push(body);
     else if (aliases.includes(term)) matches[2].push(body);

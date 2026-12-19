@@ -119,6 +119,23 @@
   flex: 1 auto;
   white-space: nowrap;
 }
+.size-filters.size-groups {
+  margin-top: 3px;
+  background: transparent;
+}
+.segments.size-groups button {
+  text-transform: none;
+}
+.size-groups button[aria-pressed='true'] {
+  background: #82daff14;
+  box-shadow: inset 0 0 0 1px #82daff40;
+  color: #a2e3fb;
+}
+@media (max-height: 420px) {
+  .size-filters button {
+    padding-block: 6px;
+  }
+}
 .size-km {
   text-align: right;
   margin-left: auto;

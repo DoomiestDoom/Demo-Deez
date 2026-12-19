@@ -110,17 +110,20 @@ export function Panel({
   title,
   close,
   children,
+  action,
   side = 'right',
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
+  action?: ReactNode;
   side?: string;
 }) {
   return (
     <section aria-label={title} className={'panel surface ' + side}>
       <div className="panel-head">
         <h2>{title}</h2>
+        {action}
         <button className="icon" aria-label="Close panel" onClick={close}>
           <X />
         </button>

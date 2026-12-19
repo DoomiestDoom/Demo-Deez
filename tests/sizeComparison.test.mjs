@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compareSizes, formatDiameter, formatRatio, sizeLayout } from '../src/engine/sizeComparison.ts';
+import {
+  compareSizes, comparisonSubject, formatDiameter, formatRatio, initialSizePair,
+  searchSizes, sizeBody, sizeLayout,
+} from '../src/engine/sizeComparison.ts';
 import { SOLAR_DATA } from '../src/engine/solarData.ts';
 
 test('size comparisons use the mean diameter and cube its unrounded ratio for volume', () => {
@@ -54,4 +57,48 @@ test('equal bodies give unity and a Sun–Moon comparison preserves a subpixel d
   assert.ok(moon.radius > 0 && 2 * moon.radius < 1);
   assert.ok(Math.abs(sun.radius / moon.radius - 400.425924) < 1e-6);
   assert.equal(formatRatio(compareSizes(9, 0).volumeRatio), '64,200,000×');
+});
+
+test('the inspector starts with the selected object and a useful reference at one scale', () => {
+  assert.deepEqual(initialSizePair(3), [3, 4]);
+  assert.deepEqual(initialSizePair(5), [3, 5]);
+  const names = (subject) => initialSizePair(subject.index).map((index) => sizeBody(index).name);
+  for (const [focus, pair] of [
+    [{ group: 5, name: 'Europa' }, ['Moon', 'Europa']],
+    [{ group: 'main', name: 'Europa' }, ['Ceres', '(52) Europa']],
+    [{ group: 5, name: 'Ganymede' }, ['Mercury', 'Ganymede']],
+    [{ group: 6, name: 'Titan' }, ['Mercury', 'Titan']],
+    [{ group: 'main', name: 'Ceres' }, ['Vesta', 'Ceres']],
+    [{ group: 'kuiper', name: 'Eris' }, ['Pluto', 'Eris']],
+    [{ group: 'kuiper', name: 'Pluto' }, ['Pluto', 'Charon']],
+    [{ group: 'kuiper', name: 'Pluto', system: true, closeUp: true, satellite: 'Hydra' }, ['Pluto', 'Hydra']],
+  ]) assert.deepEqual(names(comparisonSubject(focus)), pair);
+  const companion = (host) => comparisonSubject(null, { host, moon: { name: 'Companion' } });
+  assert.deepEqual(names(companion('Huya')), ['Huya', 'Huya companion']);
+  assert.equal(companion('Quaoar'), undefined);
+  assert.equal(comparisonSubject({ group: 'kuiper', name: 'Pluto', system: true }), undefined);
+  assert.equal(comparisonSubject({ group: 5, name: 'Europa', center: true }), undefined);
+  assert.equal(comparisonSubject({ group: 6, name: 'S/2020 S 49' }), undefined);
+  assert.equal(comparisonSubject(null), undefined);
+  for (const body of searchSizes('', 'system')) {
+    const [a, b] = initialSizePair(body.index);
+    assert.notEqual(a, b);
+    assert.ok(body.index === a || body.index === b);
+  }
+});
+
+test('sub-kilometer diameters stay visible and volume uses the unrounded radii', () => {
+  const index = (name) => searchSizes(name)[0].index;
+  const tiny = index('S/2009 S 1');
+  assert.equal(formatDiameter(tiny), '300 m');
+  assert.equal(formatDiameter(index('Aegaeon')), '654 m');
+  assert.equal(formatDiameter(index('Phobos')), '22.2 km');
+  const giant = index('Betelgeuse');
+  const { volumeRatio, diameterRatio } = compareSizes(giant, tiny);
+  assert.equal(formatRatio(volumeRatio), '4.449 × 10²⁸ times');
+  for (const overlay of [false, true]) {
+    const { disks: [a, b] } = sizeLayout(giant, tiny, 320, 310, overlay);
+    assert.ok(b.radius > 0 && Math.abs(a.radius / b.radius / diameterRatio - 1) < 1e-12);
+  }
+  for (const body of searchSizes('', 'system')) assert.doesNotMatch(formatDiameter(body.index), /^0 /);
 });

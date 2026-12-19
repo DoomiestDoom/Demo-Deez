@@ -1,4 +1,5 @@
-import { sizeBody } from './sizeCatalog.ts';
+import { catalogSize, sizeBody } from './sizeCatalog.ts';
+import type { CatalogFocus } from '../types.ts';
 export { searchSizes, sizeBody, sizeCatalog, type SizeBody } from './sizeCatalog.ts';
 
 const ratio = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
@@ -6,9 +7,52 @@ const largeRatio = new Intl.NumberFormat('en-US', {
   notation: 'compact', compactDisplay: 'long', maximumSignificantDigits: 4,
 });
 const km = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const smallKm = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 });
 
-export const formatRatio = (value: number) => (value >= 1e9 ? largeRatio : ratio).format(value) + '×';
-export const formatDiameter = (index: number) => km.format(2 * sizeBody(index).radiusKm) + ' km';
+export function formatRatio(value: number) {
+  // Compact English units stop at trillions. A star and a tiny moon can
+  // have a volume ratio above 10²⁸.
+  if (value >= 1e15) {
+    const [mantissa, exponent] = value.toExponential(3).split('e+');
+    const power = exponent.replace(/\d/g, (digit) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(digit)]);
+    return Number(mantissa) + ' × 10' + power + ' times';
+  }
+  return (value >= 1e9 ? largeRatio : ratio).format(value) + '×';
+}
+
+export function formatDiameter(index: number) {
+  const diameter = 2 * sizeBody(index).radiusKm;
+  if (diameter < 1) return km.format(diameter * 1000) + ' m';
+  return (diameter < 100 ? smallKm : km).format(diameter) + ' km';
+}
+
+// Use the flyby identity, including the host of an unnamed companion.
+// A bare search for Europa would silently select the wrong object.
+export function comparisonSubject(focus: CatalogFocus | null, detail?: { host: string; moon: { name: string } }) {
+  if (!focus) return detail && catalogSize('moon/' + detail.host + '/' + detail.moon.name);
+  if (!focus.name || focus.center || (focus.system && !focus.closeUp)) return;
+  if (focus.satellite) return catalogSize('moon/' + focus.name + '/' + focus.satellite);
+  return catalogSize((typeof focus.group === 'number' ? 'moon/' : 'belt/') + focus.name);
+}
+
+export function initialSizePair(index: number): [number, number] {
+  const body = sizeBody(index);
+  if (body.kind === 'moon') {
+    // These two flyby subjects are larger than Mercury.
+    if (body.rawName === 'Ganymede' || body.rawName === 'Titan') return [1, index];
+    const host = body.parentName && catalogSize('belt/' + body.parentName);
+    return [host ? host.index : 9, index];
+  }
+  if (body.kind === 'main') {
+    const other = body.rawName === 'Ceres' ? 'Vesta' : 'Ceres';
+    return [catalogSize('belt/' + other)?.index ?? 9, index];
+  }
+  if (body.kind === 'kuiper') {
+    if (body.rawName === 'Pluto') return [index, catalogSize('moon/Pluto/Charon')?.index ?? 9];
+    return [catalogSize('belt/Pluto')?.index ?? 9, index];
+  }
+  return index === 3 ? [3, 4] : [3, index];
+}
 
 export function compareSizes(a: number, b: number) {
   const [larger, smaller] = sizeBody(a).radiusKm >= sizeBody(b).radiusKm ? [a, b] : [b, a];

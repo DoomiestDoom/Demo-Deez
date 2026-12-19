@@ -193,6 +193,29 @@
 .catalog dd {
   overflow-wrap: anywhere;
 }
+.catalog .panel-head {
+  gap: 8px;
+}
+.catalog-compare {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #a2e3fb;
+  background: #82daff10;
+}
+.catalog-compare svg {
+  width: 16px;
+  height: 16px;
+}
+.catalog-compare:hover {
+  background: #82daff24;
+}
 .catalog .note a {
   color: #a3dafa;
 }

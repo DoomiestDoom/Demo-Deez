@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BodyClass } from '../types';
 import { createEarthMask, createNoiseVolume, emissionGLSL, noiseGLSL, planetGLSL } from './celestialTextures';
 import { createImpactMap, impactGLSL, roughen } from './rockyTerrain';
+import { MOON_DATA } from './moonData';
 import { catalogFrame, solarFrame } from './solarRotation';
 import { DAYS_PER_UNIT, KM_PER_UNIT } from './solar';
 import type { StellarSample } from './stellarTracks';
@@ -76,6 +77,7 @@ const smallWorlds: MoonAppearance[] = [
   ['Proteus', 6, '#90867e', '#494144', [218, 208, 201]],
 ];
 // Asteroids and moons can share names, including Europa, Io and Dione.
+const moonNames = new Set(MOON_DATA.map((moon) => moon.name));
 const beltWorlds: MoonAppearance[] = [
   // Dawn shape models of Ceres and Vesta, and stellar occultation of Haumea:
   // https://sbnarchive.psi.edu/pds3/dawn/grav/DWNCGRS_2_v3_181005/DOCUMENT/CERES_COORD_SYS_180628.PDF
@@ -718,10 +720,12 @@ export function createBodyArt(
   const moonIndex =
     bodyClass === 'moon' && !frame && !isComet ? appearances.findIndex(([key]) => key === name) : -1;
   const moon = appearances[moonIndex];
-  const hash =
-    options.catalog && name
-      ? Array.from(name).reduce((sum, ch) => (Math.imul(sum, 31) + ch.charCodeAt(0)) >>> 0, 0)
-      : 0;
+  // A same-named moon and asteroid must not share their procedural
+  // craters. Keep all unrelated terrain stable between releases.
+  const key = options.catalog === 'belt' && name && moonNames.has(name) ? 'belt/' + name : name;
+  const hash = options.catalog && key
+    ? Array.from(key).reduce((sum, ch) => (Math.imul(sum, 31) + ch.charCodeAt(0)) >>> 0, 0)
+    : 0;
   const phase = (hash % 6371) / 100;
   const offset = bodyClass === 'moon' && !frame && !options.catalog ? (seed % 6371) / 100 : phase;
   const [, base, bands, air, contrast] = colors ?? palette[index];

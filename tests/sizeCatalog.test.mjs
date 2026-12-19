@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { catalogSize } from '../src/engine/sizeCatalog.ts';
 import {
   compareSizes, formatDiameter, formatRatio, searchSizes, sizeBody, sizeCatalog, sizeLayout,
 } from '../src/engine/sizeComparison.ts';
 import { SOLAR_DATA } from '../src/engine/solarData.ts';
+import { getTourCatalog } from '../src/engine/tourCatalog.ts';
 
-test('the collection preserves solar indices and offers each measured world and star once', () => {
+test('the collection preserves solar indices and offers each world and star once', () => {
   const catalog = sizeCatalog();
   assert.equal(sizeCatalog(), catalog);
   assert.deepEqual(new Set(searchSizes('')), new Set(catalog));
@@ -19,6 +21,8 @@ test('the collection preserves solar indices and offers each measured world and 
       assert.equal(body.kind, 'solar');
       assert.equal(body.name, SOLAR_DATA[index].name);
       assert.equal(body.radiusKm, SOLAR_DATA[index].radiusKm);
+    } else if ('id' in body) {
+      assert.equal(catalogSize(body.id), body);
     } else if (body.kind === 'planet') {
       assert.ok(!body.planet.controversial);
       assert.equal(body.radiusKm, body.planet.radius * 6378.1);
@@ -34,6 +38,61 @@ test('the collection preserves solar indices and offers each measured world and 
   for (const query of ['Vega', 'Proxima Centauri b', '51 Peg b', 'Kepler-452 b']) {
     assert.deepEqual(searchSizes(query), [], query);
   }
+});
+
+test('the Solar System includes catalog radii and confirmed companions, with spin kept to the original ten', () => {
+  const solar = searchSizes('', 'solar');
+  assert.deepEqual(solar, sizeCatalog().slice(0, 10));
+  assert.deepEqual(searchSizes('Europa', 'solar'), []);
+  const system = searchSizes('', 'system');
+  assert.equal(system.length, 1635);
+  for (const [kind, total, first] of [
+    ['moon', 574, ['Moon', 'Ganymede', 'Titan']],
+    ['main', 893, ['Ceres', 'Vesta', 'Pallas']],
+    ['kuiper', 159, ['Pluto', 'Eris', 'Haumea']],
+  ]) {
+    const group = searchSizes('', kind);
+    assert.equal(group.length, total);
+    assert.deepEqual(group.slice(0, 3).map((x) => x.name), first);
+    assert.ok(group.every((x) => system.includes(x)));
+  }
+  assert.equal(searchSizes("Earth's moon", 'moon')[0], sizeBody(9));
+  const expected = getTourCatalog().filter((d) =>
+    d.system === 'Solar System' && d.solarIndex === undefined && d.radiusKm > 0
+    && d.companion?.moon.record?.status !== 'probable');
+  assert.equal(expected.length, system.length - solar.length);
+  for (const d of expected) {
+    const body = catalogSize(d.id);
+    assert.equal(body?.rawName, d.title, d.id);
+    assert.equal(body.radiusKm, d.radiusKm, d.id);
+    assert.equal(body.parentName, d.parentName, d.id);
+    assert.equal(body.kind, d.belt ?? 'moon');
+  }
+  for (const id of [
+    'solar/Moon', 'planet/TRAPPIST-1 e', 'belt/Albion', 'moon/S/2020 S 49',
+    'moon/2004 VU75/Companion', 'moon/139775/S/2003 (139775) 1',
+  ]) assert.equal(catalogSize(id), undefined, id);
+  assert.equal(catalogSize('moon/Pluto/Charon').radiusKm, 606);
+  assert.equal(catalogSize('moon/Quaoar/Weywot').radiusKm, 73);
+  assert.equal(catalogSize('belt/Orcus').radiusKm, 455);
+  assert.match(catalogSize('moon/S/2009 S 1').detail, /Estimated/);
+  assert.match(catalogSize('moon/Huya/Companion').detail, /Estimated/);
+  assert.match(catalogSize('belt/Eris').detail, /Estimated/);
+});
+
+test('shared names, planet designations and companion aliases lead to the correct physical body', () => {
+  assert.deepEqual(searchSizes('Europa').slice(0, 2).map((x) => x.name), ['Europa', '(52) Europa']);
+  assert.equal(searchSizes('Europa', 'main')[0], catalogSize('belt/Europa'));
+  assert.equal(searchSizes('Io', 'system')[0], catalogSize('moon/Io'));
+  assert.equal(searchSizes('Atlas')[0].kind, 'star');
+  assert.equal(searchSizes('Atlas', 'system')[0].name, 'Atlas (Saturn)');
+  assert.equal(searchSizes('Pluto moons', 'moon').length, 5);
+  for (const [query, id] of [
+    ['Europa asteroid', 'belt/Europa'], ['Europa moon', 'moon/Europa'],
+    ['Jupiter Europa', 'moon/Europa'], ['(52) Europa', 'belt/Europa'], ['A858 CA', 'belt/Europa'],
+    ['MPC 52', 'belt/Europa'], ['134340', 'belt/Pluto'], ['2003 UB313', 'belt/Eris'],
+    ['Eris I', 'moon/Eris/Dysnomia'], ['1995 TL8 companion', 'moon/48639/Companion'],
+  ]) assert.equal(searchSizes(query)[0]?.id, id, query);
 });
 
 test('search understands aliases, short fragments, and planet vs stellar component suffixes', () => {

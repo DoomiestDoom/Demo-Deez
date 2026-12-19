@@ -628,7 +628,7 @@ export default function App() {
             <IconButton
               label="Experiments"
               step={9}
-              guide="Compare planet and star sizes, watch two worlds spin or try a gravity drop. In the Solar System, you can also time a light pulse from Earth."
+              guide="Compare the sizes of planets, moons, asteroids and stars. Try Ganymede next to Mercury, watch planets spin, drop a ball or time a light pulse from Earth."
               active={experiments}
               click={() => toggle('experiments')}
             >
@@ -751,7 +751,7 @@ export default function App() {
             )}
             <button
               data-step={4}
-              data-guide="Visit a planet’s moons or explore the asteroid and Kuiper belts. Try Pluto to see it orbit a shared center of mass with Charon."
+              data-guide="Visit moons, asteroids and distant worlds. Tap Compare on a body with a known size. Try Pluto and Charon, then see how they orbit their shared center of mass."
               aria-pressed={!!stats.solarView.focus && stats.solarView.focus.group !== 0}
               onClick={() => {
                 if (stats.solarView?.focus?.group === 0) simulation?.solarRegion(false);
@@ -1051,6 +1051,9 @@ export default function App() {
           <CatalogPanel
             key={companion ? companion.host + '/' + companion.moon.name : 'catalog'}
             initialCompanion={companion}
+            compare={(initial, from) => {
+              if (!tour.pressed()) compare({ kind: 'size', initial, from });
+            }}
             reference={stats.solarView.reference}
             watchSun={settings.watchSun}
             focus={stats.solarView.focus}

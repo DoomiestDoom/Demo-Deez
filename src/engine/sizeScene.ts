@@ -9,7 +9,7 @@ import type { BodyClass } from '../types';
 
 function world(index: number, light: Vector3) {
   const body = sizeBody(index);
-  if (body.kind !== 'solar') {
+  if (body.kind === 'planet' || body.kind === 'star') {
     const art = body.kind === 'planet' ? makePlanet(body.planet) : makeStar(body.star);
     const { group, dispose } = art;
     // ExoArt adds an opaque unit sphere followed by a luminous billboard.
@@ -20,15 +20,20 @@ function world(index: number, light: Vector3) {
     const bodyClass: BodyClass = body.kind;
     return { index, group, coreMesh, bodyClass, pos: group.position, mass: 0, dispose };
   }
-  const bodyClass: BodyClass = index === 0 ? 'star' : index === 9 ? 'moon' : index >= 5 ? 'giant' : 'planet';
+  const solar = body.kind === 'solar';
+  const bodyClass: BodyClass =
+    !solar || index === 9 ? 'moon' : index === 0 ? 'star' : index >= 5 ? 'giant' : 'planet';
+  // Use the catalog for materials only. A unit sphere avoids the small-rock
+  // vertex displacement used on flybys. The layout applies the actual radius.
   const { group, coreMesh } = createBodyArt(bodyClass, 1, 0, {
-    name: body.name,
-    solarIndex: index,
+    name: solar ? body.name : body.rawName,
+    solarIndex: solar ? index : undefined,
+    catalog: solar ? undefined : body.kind === 'moon' ? 'moon' : 'belt',
     flyby: true,
     hasRings: false,
   });
-  // Compare spheres at mean radius with north up. Remove the polar
-  // flattening and hide rings, atmosphere and corona outside the limb.
+  // Compare spheres at mean radius with north up. Remove axial stretching
+  // and hide rings, atmosphere and corona outside the limb.
   group.quaternion.identity();
   coreMesh.scale.setScalar(1);
   for (const child of group.children) child.visible = child === coreMesh;
@@ -93,10 +98,14 @@ export class SizeScene {
     }
     this.sky.update(this.skyCamera, false, undefined, true);
     for (const body of this.worlds) {
-      const pose = this.spinHours === undefined || sizeBody(body.index).kind !== 'solar'
+      const entry = sizeBody(body.index);
+      const pose = this.spinHours === undefined || entry.kind !== 'solar'
         ? null : spinPose(body.index, this.spinHours);
+      // Pluto's high-resolution New Horizons hemisphere is centered at 180°.
+      const pluto = entry.kind === 'kuiper' && entry.rawName === 'Pluto';
+      const longitude = pluto ? Math.PI : body.index === 3 ? -0.3 : 0;
       body.group.rotation.z = pose?.roll ?? 0;
-      body.coreMesh.rotation.y = (pose?.phase ?? this.angle) + (body.index === 3 ? -0.3 : 0);
+      body.coreMesh.rotation.y = (pose?.phase ?? this.angle) + longitude;
     }
     renderer.render(this.scene, this.camera);
   }

@@ -1,13 +1,64 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { closestApproaches, distanceKm } from '../src/engine/approaches.ts';
+import { Vector3 } from 'three';
+import { closestApproaches, distanceKm, planetDisk } from '../src/engine/approaches.ts';
 import { dayOf, isoDay, MAX_DAY, MIN_DAY, PlanetCalendar, yearAt } from '../src/engine/calendar.ts';
 import { PlanetPaths } from '../src/engine/planetPaths.ts';
 import { AU_KM, SOLAR_DATA } from '../src/engine/solarData.ts';
 
 const calendar = new PlanetCalendar(readFileSync(new URL('../src/engine/planetEpochs.bin', import.meta.url)));
 const paths = new PlanetPaths(calendar);
+
+test('the sunlit limb faces the projected Sun with ecliptic north up and east left', () => {
+  // Earth looks along +X. In the Y-up scene, north is +Y and east is −Z.
+  const target = new Vector3(1, 0, 0);
+  for (const [direction, fraction, angle] of [
+    [[1, 0, 0], 0],
+    [[-1, 0, 0], 1],
+    [[0, 1, 0], 0.5, -Math.PI / 2],
+    [[0, -1, 0], 0.5, Math.PI / 2],
+    [[0, 0, 1], 0.5, 0],
+    [[0, 0, -1], 0.5, Math.PI],
+    [[1, 1, 1], (1 - 1 / Math.sqrt(3)) / 2, -Math.PI / 4],
+  ]) {
+    const sun = target.clone().add(new Vector3(...direction));
+    const sky = { positionAt: (index) => [sun, target, null, new Vector3()][index].clone() };
+    const disk = planetDisk(sky, 1, 0);
+    assert.ok(Math.abs(disk.illuminated - fraction) < 1e-12);
+    if (angle !== undefined) assert.ok(Math.cos(disk.angle - angle) > 1 - 1e-12);
+  }
+});
+
+test('Venus grows into a thin crescent while Mars looks nearly full at its close pass', () => {
+  const venus = closestApproaches(paths, 2026).find((p) => p.index === 2);
+  const day = Math.round(venus.day * 1440) / 1440;
+  const before = planetDisk(paths, 2, day - 30);
+  const closest = planetDisk(paths, 2, day);
+  const after = planetDisk(paths, 2, day + 30);
+  assert.equal(before.arcseconds.toFixed(1), '43.6');
+  assert.equal((100 * before.illuminated).toFixed(1), '20.3');
+  assert.equal(closest.arcseconds.toFixed(1), '61.2');
+  assert.equal((100 * closest.illuminated).toFixed(1), '0.6');
+  assert.ok(Math.cos(before.angle) > 0.98 && Math.cos(after.angle) < -0.98);
+  const mars = planetDisk(paths, 4, dayOf('2003-08-27') + (9 * 60 + 52) / 1440);
+  assert.equal(mars.arcseconds.toFixed(1), '25.1');
+  assert.equal((100 * mars.illuminated).toFixed(1), '99.8');
+});
+
+test('angular widths use the whole mean diameter at the plotted distance, including calendar limits', () => {
+  for (const day of [MIN_DAY, 0, MAX_DAY]) {
+    for (const index of [1, 2, 4, 5, 6, 7, 8]) {
+      const disk = planetDisk(paths, index, day);
+      assert.equal(disk.km, distanceKm(paths, index, day));
+      const halfAngle = disk.arcseconds * Math.PI / (2 * 180 * 3600);
+      assert.ok(Math.abs(disk.km * Math.sin(halfAngle) - SOLAR_DATA[index].radiusKm) < 1e-8);
+      assert.ok(disk.illuminated >= 0 && disk.illuminated <= 1 && Number.isFinite(disk.angle));
+    }
+  }
+  for (const index of [0, 3, 9, NaN]) assert.throws(() => planetDisk(paths, index, 0), RangeError);
+  for (const day of [MIN_DAY - 1, MAX_DAY + 1, NaN]) assert.throws(() => planetDisk(paths, 2, day), RangeError);
+});
 
 test('distances use all three axes, Earth as origin and kilometers at the reference epoch', () => {
   const earth = SOLAR_DATA[3].position;

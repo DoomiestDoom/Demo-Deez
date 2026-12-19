@@ -1,12 +1,13 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { ArrowLeft, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Radio, RotateCcw } from 'lucide-react';
-import { closestApproaches, distanceKm, type Approach } from './engine/approaches';
+import { closestApproaches, planetDisk, type Approach } from './engine/approaches';
 import { dayOf, MAX_DAY, MIN_DAY, solarClock, yearAt } from './engine/calendar';
 import { formatDelay, lightSeconds } from './engine/lightTime';
 import type { OrbitalEngine } from './engine/orbitalEngine';
 import type { PlanetPaths } from './engine/planetPaths';
 import { DAYS_PER_UNIT, solarDate } from './engine/solar';
 import { SOLAR_DATA } from './engine/solarData';
+import { solarMap } from './engine/surfaceMaps';
 import { World } from './LightTime';
 import './approachCalendar.css';
 
@@ -25,7 +26,7 @@ export function ApproachLink({ day, open, returning }: { day: number; open: () =
       type="button" className="approach-link" aria-label="Closest approaches" onClick={open} autoFocus={returning}
     >
       <span className="approach-icon"><World index={3} /><World index={4} /></span>
-      <span>Closest approaches<small>Planet distances from Earth in {yearAt(day)}</small></span>
+      <span>Closest approaches<small>Distances and phases in {yearAt(day)}</small></span>
       <ChevronRight aria-hidden="true" />
     </button>
   );
@@ -138,7 +139,9 @@ export const ApproachCalendar = memo(function ApproachCalendar({
           <DistanceCurve paths={paths} event={chosen} offset={offset} seek={seek} />
         </div>
         <p className="note">
-          Each pass marks a minimum distance from Earth. For Mars and the giant planets, distances use the center of mass shared with their moons.
+          Disk widths in Earth’s sky use arcseconds (″). The scale stays fixed for each pass.
+          {chosen.index >= 4 && ' Distances use the center of mass of ' + SOLAR_DATA[chosen.index].name + ' and its moons.'}
+          {chosen.index === 6 && ' Rings are omitted.'}
         </p>
         {!reference && <p className="note">Go to date restores the original system. Rewind returns to your edits.</p>}
         <div className="row">
@@ -160,18 +163,49 @@ function sampleCurve(paths: PlanetPaths, event: Approach) {
   const min = Math.max(-30, Math.ceil(MIN_DAY - center));
   const max = Math.min(30, Math.floor(MAX_DAY - center));
   const values = Array.from({ length: max - min + 1 }, (_, i) =>
-    distanceKm(paths, event.index, center + min + i)
+    planetDisk(paths, event.index, center + min + i)
   );
-  const hi = Math.max(...values);
-  const lo = Math.min(...values);
-  const points = values.map((km, i) => ({
-    km,
+  const distances = values.map(({ km }) => km);
+  const hi = Math.max(...distances);
+  const lo = Math.min(...distances);
+  const points = values.map((disk, i) => ({
+    disk,
     x: 300 * i / (max - min),
-    y: 8 + 80 * (hi - km) / (hi - lo),
+    y: 8 + 80 * (hi - disk.km) / (hi - lo),
   }));
   const line = points.map(({ x, y }) => x.toFixed(2) + ',' + y.toFixed(2)).join(' ');
   return { min, max, hi, lo, line, points, center };
 }
+
+type Disk = ReturnType<typeof planetDisk>;
+
+function diskLabel({ illuminated, arcseconds }: Disk, spoken = false) {
+  const percent = illuminated * 100;
+  const lit = percent < 0.05 ? (spoken ? 'less than 0.1' : '<0.1')
+    : percent >= 99.95 ? (spoken ? 'over 99.9' : '>99.9') : percent.toFixed(1);
+  return lit + '% lit · ' + arcseconds.toFixed(1) + (spoken ? ' arcseconds wide' : '″ wide');
+}
+
+// The terminator is a projected semicircle. Shade the night side, then
+// turn the bright limb toward the Sun. Keep the map illustrative and fixed.
+const PhaseDisk = memo(function PhaseDisk({ index, disk, largest }: {
+  index: number;
+  disk: Disk;
+  largest: number;
+}) {
+  const edge = disk.illuminated * 2 - 1;
+  const night = 'M0 -1 A' + Math.abs(edge) + ' 1 0 0 ' + (edge > 0 ? 0 : 1) + ' 0 1 H-1 V-1 Z';
+  return (
+    <i className="phase-disk" aria-hidden="true">
+      <svg
+        viewBox="-1 -1 2 2"
+        style={{ width: 100 * disk.arcseconds / largest + '%', backgroundImage: 'url(' + solarMap(index) + ')' }}
+      >
+        <path d={night} transform={'rotate(' + disk.angle * 180 / Math.PI + ')'} fill="#080f1bf0" />
+      </svg>
+    </i>
+  );
+});
 
 function DistanceCurve({
   paths, event, offset, seek,
@@ -182,18 +216,36 @@ function DistanceCurve({
   seek: (offset: number) => void;
 }) {
   const { min, max, hi, lo, line, points, center } = useMemo(() => sampleCurve(paths, event), [paths, event]);
-  const { km, x, y } = points[offset - min];
+  const { disk, x, y } = points[offset - min];
+  const { km } = disk;
+  const largest = points[-min].disk.arcseconds;
   const dateTime = time(center + offset);
   return (
     <>
       <div className="approach-readout" role="status" aria-atomic="true">
-        <World index={event.index} />
+        <PhaseDisk index={event.index} disk={disk} largest={largest} />
         <div>
           <strong>{SOLAR_DATA[event.index].name}</strong>
           <time>{dateTime}</time>
           <b>{millions(km)} million km</b>
+          <span className="disk-label" role="img" aria-label={diskLabel(disk, true)}>{diskLabel(disk)}</span>
           <span><Radio aria-hidden="true" /> Light time {formatDelay(lightSeconds(km))}</span>
         </div>
+      </div>
+      <div className="approach-phases" role="group" aria-label="Planet phases from Earth">
+        {[min, Math.round(min / 2), 0, Math.round(max / 2), max].map((step) => {
+          const sample = points[step - min].disk;
+          return (
+            <button
+              key={step} aria-pressed={offset === step}
+              aria-label={date(center + step) + ' · ' + diskLabel(sample, true)}
+              onClick={() => seek(step)}
+            >
+              <PhaseDisk index={event.index} disk={sample} largest={largest} />
+              <time>{shortDate(center + step)}</time>
+            </button>
+          );
+        })}
       </div>
       <div className="approach-tools">
         <span>Distance (million km)</span>
@@ -220,7 +272,7 @@ function DistanceCurve({
           <input
             type="range"
             aria-label="Days from closest approach"
-            aria-valuetext={dateTime + ', ' + millions(km) + ' million km'}
+            aria-valuetext={dateTime + ', ' + millions(km) + ' million km, ' + diskLabel(disk, true)}
             min={min} max={max} step={1} value={offset}
             onChange={(e) => seek(Number(e.target.value))}
           />
@@ -231,7 +283,7 @@ function DistanceCurve({
           <span>{shortDate(center + max)}</span>
         </div>
       </div>
-      <small className="distance-tip">Drag or use ← → to change the day</small>
+      <small className="distance-tip">Tap a disk, drag the graph or use ← →</small>
     </>
   );
 }

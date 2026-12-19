@@ -374,13 +374,44 @@ async function checkApproaches(page, button, activate) {
   await button('Closest approaches').tap();
   await panel.getByText('40.81 million km', { exact: true }).waitFor();
   assert.equal(await panel.locator('.approach-list button').count(), 8);
+  const phases = panel.getByRole('group', { name: 'Planet phases from Earth' });
+  const preview = panel.locator('.approach-readout .phase-disk svg');
+  const width = async () => (await preview.boundingBox()).width;
+  const largest = await width();
+  assert.ok(largest > 0);
+  assert.equal(await phases.getByRole('button').count(), 5);
+  // Probe the rendered shadows on both sides of the pass. The thin
+  // sunlit limb moves from right to left, leaving the center dark.
+  const shadows = await phases.locator('svg path').evaluateAll((paths) =>
+    [paths[0], paths[4]].map((path) => {
+      const inverse = path.transform.baseVal.getItem(0).matrix.inverse();
+      return [-0.85, 0, 0.85].map((x) => path.isPointInFill(new DOMPoint(x, 0).matrixTransform(inverse)));
+    })
+  );
+  assert.deepEqual(shadows, [[true, true, false], [false, true, true]]);
+  assert.match(await panel.getByRole('status').textContent(), /0\.6% lit · 61\.2″ wide/);
+  await phases.getByRole('button', { name: /25 Sep 2026 · 20\.3% lit · 43\.6 arcseconds/ }).tap();
+  assert.equal(await chart.inputValue(), '-30');
+  assert.ok(Math.abs(await width() / largest - 43.6 / 61.2) < 0.01);
+  assert.match(await panel.getByRole('status').textContent(), /25 Sep 2026 · 01:43 TDB/);
+  assert.equal(await date.textContent(), '01 Jan 2026');
+  await phases.getByRole('button', { name: /25 Oct 2026/ }).press('Enter');
+  assert.equal(await chart.inputValue(), '0');
   await chart.press('ArrowRight');
   assert.match(await chart.getAttribute('aria-valuetext'), /26 Oct 2026/);
+  assert.equal(await phases.locator('[aria-pressed=true]').count(), 0);
   await button('Closest').tap();
   assert.equal(await chart.inputValue(), '0');
+  assert.equal(await phases.locator('[aria-pressed=true]').textContent(), '25 Oct');
+  await year.selectOption('2149');
+  await panel.locator('.approach-list button').filter({ hasText: 'Saturn' }).tap();
+  await phases.getByRole('button', { name: /31 Dec 2149/ }).tap();
+  assert.equal(await chart.inputValue(), '16');
+  assert.equal(await chart.getAttribute('max'), '16');
   await year.selectOption('2003');
   await panel.locator('.approach-list button').filter({ hasText: 'Mars' }).tap();
   assert.match(await panel.getByRole('status').textContent(), /27 Aug 2003 · 09:52 TDB/);
+  assert.match(await chart.getAttribute('aria-valuetext'), /99\.8% lit · 25\.1 arcseconds wide/);
   await button('Date entry').tap();
   await page.locator('.approach-link:focus').waitFor();
   assert.equal(await page.locator('input[type=date]').inputValue(), '2026-10-20');

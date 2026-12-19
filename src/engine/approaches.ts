@@ -1,6 +1,8 @@
+import { Vector3 } from 'three';
 import { dayOf, MAX_DAY, MIN_DAY } from './calendar.ts';
 import type { PlanetPaths } from './planetPaths.ts';
 import { KM_PER_UNIT } from './solar.ts';
+import { SOLAR_DATA } from './solarData.ts';
 
 export type Approach = { index: number; day: number; km: number };
 
@@ -9,6 +11,28 @@ export type Approach = { index: number; day: number; km: number };
 export function distanceKm(paths: PlanetPaths, index: number, day: number) {
   if (!(day >= MIN_DAY && day <= MAX_DAY)) throw new RangeError('Outside the DE440s calendar');
   return paths.positionAt(3, day).distanceTo(paths.positionAt(index, day)) * KM_PER_UNIT;
+}
+
+// Geometric view from Earth at the same instant as the distance graph.
+// The projected Sun points toward the bright limb. In the Y-up scene,
+// put J2000 ecliptic north at the top and measure clockwise from the right.
+export function planetDisk(paths: PlanetPaths, index: number, day: number) {
+  if (!(day >= MIN_DAY && day <= MAX_DAY)) throw new RangeError('Outside the DE440s calendar');
+  if (!Number.isInteger(index) || index < 1 || index > 8 || index === 3)
+    throw new RangeError('Expected a planet other than Earth');
+  const planet = paths.positionAt(index, day);
+  const toEarth = paths.positionAt(3, day).sub(planet);
+  const km = toEarth.length() * KM_PER_UNIT;
+  toEarth.normalize();
+  const toSun = paths.positionAt(0, day).sub(planet).normalize();
+  const right = new Vector3(0, 1, 0).cross(toEarth).normalize();
+  const up = new Vector3().crossVectors(toEarth, right);
+  return {
+    km,
+    illuminated: Math.max(0, Math.min(1, (1 + toEarth.dot(toSun)) / 2)),
+    arcseconds: 2 * Math.asin(SOLAR_DATA[index].radiusKm / km) * (180 * 3600 / Math.PI),
+    angle: Math.atan2(-toSun.dot(up), toSun.dot(right)),
+  };
 }
 
 export function closestApproaches(paths: PlanetPaths, year: number): Approach[] {

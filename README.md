@@ -392,6 +392,13 @@ Choose **Simulation date → Closest approaches** for any year from
 planet. Mercury can appear several times in a year, while Mars can skip
 a year. Try **2003 → Mars** to see the August 27 pass at 55.76 million km.
 
+Choose **2026 → Venus** and tap the disks for **25 Sep** and **25 Oct**.
+As Venus passes between Earth and the Sun, its disk grows from 43.6 to
+61.2 arcseconds (″) across, while the sunlit part we see shrinks from
+20.3% to 0.6%. Compare **24 Nov** to see the crescent on the other side.
+The five previews share a scale for that pass. Choose another pass and
+the scale adjusts to fit.
+
 Drag the distance graph or use the left and right arrows to explore
 up to 30 days on either side. **Closest** returns to the minimum.
 **Go to date** pauses at the displayed minute with Earth on the left
@@ -405,6 +412,14 @@ of barycentric dynamical time (TDB). Distances use simultaneous positions
 of Earth's center and the planet's center, or the planet–moon system's
 center of mass for Mars and the giants. Light time is a one-way estimate
 at that distance. The calendar does not predict local sky visibility.
+
+The phase preview uses the Sun–planet–Earth angle at the displayed
+minute. The [illuminated fraction](https://ssd.jpl.nasa.gov/horizons/manual.html#illuminated-fraction)
+is the sunlit share of the disk as seen from Earth’s center. The
+angular diameter uses a sphere of the planet’s [mean radius](src/engine/solarData.ts).
+Ecliptic north is up. Lighting and size follow the geometry, while
+surface maps stay fixed. The preview omits rings, atmospheric effects
+and light travel corrections.
 
 ## Browse Moon phases
 

@@ -139,15 +139,49 @@
 .approach-readout {
   gap: 22px;
   justify-content: center;
-  padding: 10px 0 16px;
-  border-bottom: 1px solid var(--rule);
+  padding: 8px 0 14px;
 }
-.approach-readout .signal-world {
-  width: 74px;
-  font-size: 46px;
+.approach-readout > div {
+  flex-basis: 182px;
 }
-.approach-readout .signal-world[data-world='6']::after {
-  border-width: 5px;
+.phase-disk {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 88px;
+  aspect-ratio: 1;
+}
+.phase-disk svg {
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #bacce6 center / cover;
+  box-shadow: inset 0 0 12px #080e1b66, 0 0 0 1px #aacaff44;
+}
+.approach-phases {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+}
+.approach-phases button {
+  display: grid;
+  justify-items: center;
+  padding: 6px 0;
+  gap: 4px;
+  border-radius: 9px;
+  background: #82daff10;
+  font: 500 11px var(--mono);
+}
+.approach-phases .phase-disk {
+  width: 32px;
+}
+.approach-phases [aria-pressed='true'] {
+  color: var(--amber);
+  background: #ffbb731a;
+  box-shadow: inset 0 0 0 1px #ffbc70ab;
+}
+.approach-phases button:focus-visible {
+  outline-offset: -2px;
 }
 .approach-readout strong {
   display: block;
@@ -165,7 +199,12 @@
   color: #d1d9e5;
   gap: 5px;
 }
-.approach-readout svg,
+.approach-readout .disk-label {
+  margin-bottom: 4px;
+  color: var(--ink);
+  font: 500 12px var(--mono);
+}
+.approach-readout span svg,
 .approach-tools svg {
   width: 15px;
   height: 15px;
@@ -252,6 +291,7 @@
 @media (hover: hover) {
   .approach-link:hover,
   .approach-list [aria-pressed='false']:hover,
+  .approach-phases [aria-pressed='false']:hover,
   .approach-year button:enabled:hover,
   .approach-tools button:enabled:hover {
     background: #d5e5ff17;
@@ -280,8 +320,8 @@
     font-size: 11px;
   }
   .approach-readout {
-    padding: 14px 0;
-    margin-top: 10px;
+    padding: 10px 0;
+    margin-top: 6px;
     border-top: 1px solid var(--rule);
   }
   .approach-readout strong {
@@ -291,7 +331,7 @@
     height: 82px;
   }
 }
-@media (max-width: 374px), (max-height: 740px) {
+@media (max-width: 374px), (max-height: 740px), (max-width: 699px) and (max-height: 840px) {
   .app .panel.approaches {
     padding: 8px 12px 12px;
     bottom: var(--bottom);
@@ -320,9 +360,19 @@
     gap: 16px;
     padding: 6px 0;
   }
-  .approach-readout .signal-world {
-    width: 54px;
-    font-size: 32px;
+  .approach-readout .phase-disk {
+    width: 68px;
+  }
+  .approach-readout > div {
+    flex-basis: 166px;
+  }
+  .approach-phases button {
+    padding: 4px 0;
+    gap: 3px;
+    font-size: 10px;
+  }
+  .approach-phases .phase-disk {
+    width: 25px;
   }
   .approach-readout strong {
     font-size: 18px;
@@ -331,7 +381,7 @@
     font-size: 13px;
     margin: 4px 0;
   }
-  .approach-readout time, .approach-readout span {
+  .approach-readout time, .approach-readout span, .approach-readout .disk-label {
     font-size: 11px;
   }
   .distance-graph {
@@ -348,7 +398,8 @@
 .approach-choice {
   display: none;
 }
-@media (max-width: 530px) and (max-height: 700px), (orientation: landscape) and (max-height: 470px) {
+@media (max-width: 699px) and (orientation: portrait) and (max-height: 760px),
+       (orientation: landscape) and (max-height: 470px) {
   .app .panel.approaches {
     max-height: calc(100% - var(--top) - var(--bottom));
   }
@@ -410,11 +461,45 @@
     padding-bottom: 3px;
   }
   .approaches .row svg,
-  .approach-tools svg,
-  .approach-readout .signal-world {
+  .approach-tools svg {
     display: none;
+  }
+  .approach-readout {
+    gap: 6px;
+  }
+  .approach-readout .phase-disk {
+    width: 42px;
   }
   .approach-tools {
     font-size: 11px;
+  }
+}
+@media (max-height: 610px) and (orientation: portrait), (max-height: 375px) {
+  .approaches .panel-head {
+    padding-bottom: 3px;
+  }
+  .distance-tip {
+    display: none;
+  }
+  .approach-tools {
+    margin: 0;
+  }
+  .approach-tools button {
+    min-height: 32px;
+  }
+  .approaches .note {
+    margin: 6px 0;
+    line-height: 1.35;
+  }
+  .distance-graph {
+    height: 48px;
+  }
+}
+@media (max-height: 340px) {
+  .distance-dates {
+    display: none;
+  }
+  .app .panel.approaches {
+    padding-block: 4px 8px;
   }
 }

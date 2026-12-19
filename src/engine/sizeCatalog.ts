@@ -9,7 +9,7 @@ import { SOLAR_DATA } from './solarData.ts';
 import { catalogKey, STARS } from './stars.ts';
 import { stellarParameters } from './stellarParameters.ts';
 import { fromStar } from './stellarTravel.ts';
-import { getTourCatalog } from './tourCatalog.ts';
+import { getTourCatalog, type TourDestination } from './tourCatalog.ts';
 
 export type SizeBody = {
   // Only indices 0–9 are stable across catalog revisions.
@@ -106,13 +106,13 @@ function buildCatalog() {
 
   // The flyby catalog already unifies stars with their planet-host and
   // multiple-system entries. Use only published or catalog-fitted radii.
-  const extras: SizeBody[] = [];
+  const destinations = new Map<string, SizeBody>();
   for (const d of getTourCatalog()) {
     if (d.system === 'Solar System') continue;
     const { planet, host, star, component, title: name } = d;
     if (planet && host) {
       if (planet.controversial || !planet.radius || planet.radius <= 0) continue;
-      extras.push({
+      destinations.set(d.id, {
         index: 0, name, kind: 'planet', planet, radiusKm: planet.radius * earthKm,
         detail: 'Exoplanet · NASA Archive',
         aliases: planetLabels(host, planet).filter((alias) => alias !== name),
@@ -137,7 +137,7 @@ function buildCatalog() {
       ...(component ? labels.get(component) ?? [] : []),
     ]);
     aliases.delete(name);
-    extras.push({
+    destinations.set(d.id, {
       index: 0, name, kind: 'star', radiusKm: radius * sunKm, aliases: [...aliases],
       detail: (component ? d.category : 'Star') + ' · ' + source,
       // Match the flyby's color palette even for components with no
@@ -152,6 +152,7 @@ function buildCatalog() {
 
   const order = new Map(featured.map((name, i) => [name, i]));
   const collator = new Intl.Collator('en-US', { numeric: true });
+  const extras = [...destinations.values()];
   extras.sort((a, b) => (order.get(a.name) ?? order.size) - (order.get(b.name) ?? order.size)
     || collator.compare(a.name, b.name));
   const byId = smallWorlds(new Set([...local, ...extras].map((body) => body.name)));
@@ -166,7 +167,7 @@ function buildCatalog() {
     ...local.filter((body) => body.index !== 0 && body.index !== 3), ...extras.slice(4),
     ...nearby.filter((body) => !picks.has(body.id)),
   ];
-  return { all, byId, highlights };
+  return { all, byId, destinations, highlights };
 }
 
 let catalog: ReturnType<typeof buildCatalog> | undefined;
@@ -182,6 +183,14 @@ export function sizeCatalog(): readonly SizeBody[] {
 
 export function catalogSize(id: string): SizeBody | undefined {
   return getCatalog().byId.get(id);
+}
+
+// Flybys may use illustrative sizes. Only compare an exact destination
+// with a catalog radius, never a namesake, alias or its host star.
+export function discoverySizeIndex({ id, solarIndex }: TourDestination): number | undefined {
+  if (solarIndex !== undefined) return solarIndex;
+  const { byId, destinations } = getCatalog();
+  return (byId.get(id) ?? destinations.get(id))?.index;
 }
 
 export function sizeBody(index: number): SizeBody {

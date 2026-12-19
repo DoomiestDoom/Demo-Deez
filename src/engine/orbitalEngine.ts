@@ -185,7 +185,8 @@ export class OrbitalEngine {
   private galaxy?: GalaxyField;
   private flight?: FlightView;
   private visit?: ExoScene;
-  private tour?: TourScene | DiscoveryScene | SizeScene;
+  private tour?: TourScene | DiscoveryScene;
+  private sizeComparison?: SizeScene;
   private evolution?: EvolutionScene;
   private tourQueue?: ReturnType<typeof createTourQueue>;
   private overlay: OrbitOverlay;
@@ -930,7 +931,10 @@ export class OrbitalEngine {
   }
 
   private showPreview(scene: TourScene | DiscoveryScene | SizeScene) {
-    this.tour = scene;
+    // A comparison can cover a discovery. Keep its flyby, textures and
+    // clock alive without advancing the simulation beneath either view.
+    if (scene instanceof SizeScene) this.sizeComparison = scene;
+    else this.tour = scene;
     this.controls.enabled = false;
     this.flight?.suspend(true);
   }
@@ -951,6 +955,19 @@ export class OrbitalEngine {
     if (!this.tour) return;
     this.tour.dispose();
     this.tour = undefined;
+    this.resumeAfterPreview();
+  }
+
+  public endSizeComparison() {
+    if (!this.sizeComparison) return;
+    this.sizeComparison.dispose();
+    this.sizeComparison = undefined;
+    this.tour?.resetTime();
+    this.resumeAfterPreview();
+  }
+
+  private resumeAfterPreview() {
+    if (this.tour || this.sizeComparison) return;
     this.controls.enabled = !this.flight;
     this.flight?.suspend(!!this.visit);
     this.lastFrameTime = performance.now();
@@ -2332,7 +2349,8 @@ export class OrbitalEngine {
     // The Galactic map has its own million-year clock. Leave the calendar
     // and the WebGL scene untouched until the user returns to them.
     const map = this.flight?.options.tab === 'orbit' || this.flight?.options.tab === 'nearby';
-    if (!this.tour && !this.visit && !this.evolution && map) return;
+    const preview = this.sizeComparison ?? this.tour;
+    if (!preview && !this.visit && !this.evolution && map) return;
 
     // Separate successive multisampled frames. On ANGLE a clear batched
     // with the previous frame can intermittently drop a disk or its halo.
@@ -2342,8 +2360,8 @@ export class OrbitalEngine {
       this.hdr.present();
       return;
     }
-    if (this.tour) {
-      this.tour.render(this.renderer, now);
+    if (preview) {
+      preview.render(this.renderer, now);
       this.hdr.present();
       return;
     }
@@ -2638,6 +2656,7 @@ export class OrbitalEngine {
   };
 
   public dispose() {
+    this.endSizeComparison();
     this.endTour();
     this.setFlight(null);
     cancelAnimationFrame(this.rafId);

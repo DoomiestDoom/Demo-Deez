@@ -46,10 +46,10 @@ export function SizeComparison({
   engine, initial, close,
 }: {
   engine: OrbitalEngine;
-  initial: number;
+  initial: number | Pair;
   close: () => void;
 }) {
-  const [pair, setPair] = useState<Pair>(() => initialSizePair(initial));
+  const [pair, setPair] = useState<Pair>(() => typeof initial === 'number' ? initialSizePair(initial) : initial);
   const [view, setView] = useState<'side' | 'overlay' | 'spin'>('side');
   const [picking, setPicking] = useState<0 | 1>();
   const canSpin = pair.every((index) => sizeBody(index).kind === 'solar');
@@ -78,7 +78,7 @@ export function SizeComparison({
     el.showModal();
     scene.current = engine.startSizeComparison();
     return () => {
-      engine.endTour();
+      engine.endSizeComparison();
       scene.current = null;
       el.close();
     };

@@ -90,6 +90,12 @@ Swipe across the scene or use the left and right arrows to browse
 Pause a flyby to study it, or choose **Explore** to open the object
 in the simulator. **Back to today** returns to the daily pick.
 
+Choose **Compare** below the flyby fact to see the destination beside
+Earth at the same scale. Try **Overlay** to line up their outlines.
+Close the comparison to resume where you left off. Earth's flyby uses
+the Moon as its reference. Of the 22 flybys, only 51 Peg b and Proxima
+Cen b lack a catalog radius, so those two omit the comparison.
+
 Choose **Gallery** between the arrows to see all 22 flybys. Filter by
 **Solar System** or **Beyond**, then tap a preview to jump there.
 Keyboard users can move between previews with the arrow keys, press

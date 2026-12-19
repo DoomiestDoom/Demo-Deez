@@ -1010,7 +1010,7 @@ export default function App() {
               aria-label="Today’s discovery"
               title="Today’s discovery"
               aria-haspopup="dialog"
-              data-guide="Pick a flyby in Gallery or save a favorite with the heart. Use the camera to make a postcard. Share copies a link with a preview of the destination."
+              data-guide="Pick a flyby in Gallery or save a favorite with the heart. Tap Compare to see its size next to Earth or the Moon. The camera makes a postcard with a shareable destination preview."
               onClick={() => {
                 if (!tour.pressed()) setDiscovery({});
               }}

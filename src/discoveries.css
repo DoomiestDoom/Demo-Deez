@@ -103,6 +103,9 @@
 .discoveries::backdrop {
   background: transparent;
 }
+.discoveries[data-comparing='true'] {
+  visibility: hidden;
+}
 .discovery-bar {
   margin-bottom: auto;
   gap: 10px;
@@ -142,10 +145,50 @@
 .discovery-copy .tour-fact {
   max-width: 51ch;
 }
+.discovery-scale,
+.discovery-scale b {
+  display: flex;
+  align-items: center;
+}
+.discovery-scale {
+  min-height: 44px;
+  max-width: 100%;
+  margin-top: clamp(6px, 1.5vh, 18px);
+  gap: 9px;
+  color: var(--ink);
+  text-shadow: 0 1px 6px #000;
+  font-size: clamp(13px, 1.05vw, 20px);
+  font-weight: 600;
+  border-radius: 8px;
+}
+.discovery-scale svg {
+  color: var(--amber);
+  width: 1.25em;
+  height: 1.25em;
+}
+.discovery-scale b {
+  color: var(--amber);
+  border-left: 1px solid #ffffff42;
+  padding-left: 12px;
+  margin-left: 3px;
+  gap: 2px;
+}
+.discovery-scale b svg {
+  stroke-width: 2.2;
+  width: 1.1em;
+}
+.discovery-scale:hover b {
+  color: #ffe0bd;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .discovery-actions {
   margin-top: clamp(20px, 4vh, 52px);
   justify-content: space-between;
   gap: 10px;
+}
+.discovery-copy:has(.discovery-scale) + .discovery-actions {
+  margin-top: clamp(6px, 1.5vh, 20px);
 }
 .discovery-explore {
   background: var(--amber);
@@ -181,7 +224,26 @@
     font-size: clamp(32px, 9.2vw, 72px);
   }
 }
+@media (max-aspect-ratio: 1.05) and (max-height: 660px) {
+  .discoveries.flyby:has(.discovery-scale) {
+    background: linear-gradient(#0009, transparent 24%, transparent 38%, #000c 60%, #000f);
+  }
+}
+@media (orientation: landscape) and (max-width: 600px) {
+  .discoveries.flyby:has(.discovery-scale) {
+    background:
+      linear-gradient(#0009, transparent 22%),
+      radial-gradient(ellipse 81% 80% at 16% 82%, #000e 18%, #000b 56%, transparent 85%);
+  }
+}
 @media (max-width: 400px) {
+  .discovery-scale {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .discovery-scale b {
+    padding-left: 8px;
+  }
   .discovery-actions nav {
     gap: 2px;
   }
@@ -191,6 +253,11 @@
   }
 }
 @media (max-height: 540px) {
+  .discovery-scale {
+    margin-top: 0;
+    min-height: 36px;
+    font-size: 12px;
+  }
   .discoveries {
     padding-block: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom));
   }

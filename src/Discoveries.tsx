@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Camera, ChevronLeft, ChevronRight, LayoutGrid, Pause, Play, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Camera, ChevronLeft, ChevronRight, LayoutGrid, Pause, Play, Ruler, Sparkles, X } from 'lucide-react';
 import { discoveries, type TourDestination } from './engine/tourCatalog';
+import { discoverySizeIndex, sizeBody } from './engine/sizeCatalog';
+import { formatRatio } from './engine/sizeComparison';
 import { galleryStops, type GalleryFilter } from './engine/discoveryGallery';
 import type { OrbitalEngine } from './engine/orbitalEngine';
 import type { DiscoveryScene } from './engine/tourScene';
@@ -9,6 +11,7 @@ import { DestinationInfo } from './Screensaver';
 import './discoveries.css';
 import { Postcard } from './Postcard';
 import { DiscoveryGallery, FavoriteButton, type Favorites } from './DiscoveryGallery';
+import { SizeComparison } from './SizeComparison';
 
 export function Discoveries({
   engine,
@@ -29,12 +32,17 @@ export function Discoveries({
   const [paused, setPaused] = useState(() => !!card || matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [view, setView] = useState<'flyby' | 'gallery' | 'postcard' | 'received'>(card ? 'received' : 'flyby');
   const [filter, setFilter] = useState<GalleryFilter>('All');
+  const [pair, setPair] = useState<[number, number]>();
   const returnTo = useRef('.discovery-explore');
   const back = () => {
     returnTo.current = view === 'gallery' ? '.gallery-trigger' : '.discovery-camera';
     setView('flyby');
   };
   const subject = stops[index];
+  const body = view === 'flyby' ? discoverySizeIndex(subject) : undefined;
+  const reference = body === 3 ? 9 : 3;
+  const against = reference === 9 ? 'the Moon' : 'Earth';
+  const diameter = body === undefined ? '' : formatRatio(sizeBody(body).radiusKm / sizeBody(reference).radiusKm);
   const dialog = useRef<HTMLDialogElement>(null);
   const [scene, setScene] = useState<DiscoveryScene>();
   const swipe = useRef<{ x: number; y: number } | null>(null);
@@ -51,10 +59,10 @@ export function Discoveries({
   }, [engine]);
 
   useLayoutEffect(() => {
-    if (view === 'flyby') {
+    if (view === 'flyby' && !pair) {
       dialog.current?.querySelector<HTMLButtonElement>(returnTo.current)?.focus({ preventScroll: true });
     }
-  }, [view]);
+  }, [view, pair]);
 
   useLayoutEffect(() => {
     if (!scene) return;
@@ -70,9 +78,10 @@ export function Discoveries({
     flyby: 'Discoveries',
   }[view];
 
-  return (
+  const viewer = (
     <dialog
       ref={dialog}
+      data-comparing={!!pair}
       className={'discoveries ' + (view === 'postcard' ? 'editing' : view)}
       aria-label={title}
       onCancel={(event) => {
@@ -166,6 +175,23 @@ export function Discoveries({
               <FavoriteButton stop={subject} favorites={favorites} />
             </div>
             <div className="tour-fact">{subject.fact}</div>
+            {body !== undefined && (
+              <button
+                className="discovery-scale"
+                aria-label={'Compare ' + subject.title + ' with ' + against}
+                aria-description={'About ' + diameter + ' ' + against + '’s diameter'}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  swipe.current = null;
+                  returnTo.current = '.discovery-scale';
+                  setPair([reference, body]);
+                }}
+              >
+                <Ruler aria-hidden="true" />
+                <span>≈ {diameter} {against}’s diameter</span>
+                <b>Compare <ChevronRight aria-hidden="true" /></b>
+              </button>
+            )}
           </div>
           <div className="discovery-actions">
             <button className="discovery-explore" aria-label={'Explore ' + subject.title} onClick={() => explore(subject)}>
@@ -196,5 +222,12 @@ export function Discoveries({
         </>
       )}
     </dialog>
+  );
+
+  return (
+    <>
+      {viewer}
+      {pair && <SizeComparison engine={engine} initial={pair} close={() => setPair(undefined)} />}
+    </>
   );
 }

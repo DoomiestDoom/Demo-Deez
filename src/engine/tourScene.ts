@@ -194,7 +194,7 @@ class FlybyScene {
   private shot?: ReturnType<typeof shot>;
   protected elapsed = 0;
   private last = 0;
-  private resetTime = () => {
+  resetTime = () => {
     this.last = 0;
   };
 

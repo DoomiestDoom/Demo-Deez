@@ -1,11 +1,45 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { catalogSize } from '../src/engine/sizeCatalog.ts';
+import { catalogSize, discoverySizeIndex } from '../src/engine/sizeCatalog.ts';
 import {
   compareSizes, formatDiameter, formatRatio, searchSizes, sizeBody, sizeCatalog, sizeLayout,
 } from '../src/engine/sizeComparison.ts';
 import { SOLAR_DATA } from '../src/engine/solarData.ts';
-import { getTourCatalog } from '../src/engine/tourCatalog.ts';
+import { discoveries, getTourCatalog } from '../src/engine/tourCatalog.ts';
+
+test('discovery flybys use the measured or fitted radius for their exact destination', () => {
+  const stops = discoveries(new Date(2026, 11, 19));
+  assert.equal(stops.length, 22);
+  const missing = [];
+  for (const stop of stops) {
+    const index = discoverySizeIndex(stop);
+    if (index === undefined) {
+      assert.equal(stop.planet?.radius, null, stop.id);
+      missing.push(stop.id);
+      continue;
+    }
+    const body = sizeBody(index);
+    const radius = stop.radiusKm ?? (stop.planet ? stop.planet.radius * 6378.1 : stop.component.radius * 695700);
+    assert.equal(body.radiusKm, radius, stop.id);
+    assert.equal(body.name, stop.title, stop.id);
+    if (stop.solarIndex !== undefined) assert.equal(index, stop.solarIndex);
+    assert.equal(discoverySizeIndex({ ...stop, title: 'A different caption' }), index);
+  }
+  assert.deepEqual(missing.sort(), ['planet/51 Peg b', 'planet/Proxima Cen b']);
+});
+
+test('flyby size lookup separates namesakes without widening catalogSize or reordering search', () => {
+  const before = searchSizes('').map((body) => body.index);
+  const stops = new Map(getTourCatalog().map((d) => [d.id, d]));
+  for (const [id, name] of [
+    ['moon/Europa', 'Europa'], ['belt/Europa', '(52) Europa'], ['solar/Sun', 'Sun'],
+    ['planet/Kepler-16 b', 'Kepler-16 b'], ['component/Kepler-16 B', 'Kepler-16 B'],
+  ]) assert.equal(sizeBody(discoverySizeIndex(stops.get(id))).name, name);
+  assert.equal(discoverySizeIndex({ ...stops.get('moon/Europa'), id: 'unknown/Europa' }), undefined);
+  assert.equal(catalogSize('solar/Sun'), undefined);
+  assert.equal(catalogSize('planet/Kepler-16 b'), undefined);
+  assert.deepEqual(searchSizes('').map((body) => body.index), before);
+});
 
 test('the collection preserves solar indices and offers each world and star once', () => {
   const catalog = sizeCatalog();

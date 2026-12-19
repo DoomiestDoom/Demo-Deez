@@ -56,7 +56,7 @@ export const scenes: { id: ScenePresetId; title: string; description: string; ic
   {
     id: 'galaxy',
     title: 'Galaxy Collision',
-    description: 'Two star clusters graze each other',
+    description: 'Spiral disks stretch into tidal tails',
     icon: Sparkles,
   },
   { id: 'challenge', title: 'Orbit Challenge', description: 'Guide a planet around the Sun', icon: Rocket },
@@ -614,6 +614,18 @@ export function Library({ engine, close, notify, title }: ActionProps & { title:
 }
 
 function readings(b: SelectedBodyInfo) {
+  if (b.galactic !== undefined) {
+    return [
+      ['Mass', Number(b.mass.toPrecision(4))],
+      ['Core speed', b.speed.toFixed(2)],
+      ...(b.galactic
+        ? [
+            ['Core separation', b.galactic.separation.toFixed(2)],
+            ['Radial speed', b.galactic.radialSpeed.toFixed(2)],
+          ]
+        : []),
+    ];
+  }
   if (b.solar) {
     const { periodDays, inclination } = b.solar;
     const spin = b.solar.index === undefined ? null : solarRotationInfo(b.solar.index);
@@ -684,8 +696,17 @@ export function Inspector({
     <Panel title={b.name} close={close} side="inspect">
       <div className="body-type">
         <i className={'mini ' + b.bodyClass} />
-        {b.solar?.index === 7 || b.solar?.index === 8 ? 'Ice giant' : BODY_SPECS[b.bodyClass].label}
-        <span>{b.orbitState}</span>
+        {b.galactic !== undefined ? (
+          <>
+            Simulation units
+            <span>{b.galactic && (b.galactic.radialSpeed < 0 ? 'Approaching' : 'Separating')}</span>
+          </>
+        ) : (
+          <>
+            {b.solar?.index === 7 || b.solar?.index === 8 ? 'Ice giant' : BODY_SPECS[b.bodyClass].label}
+            <span>{b.orbitState}</span>
+          </>
+        )}
       </div>
       <dl>
         {readings(b).map(([label, val]) => (
@@ -695,6 +716,12 @@ export function Inspector({
           </div>
         ))}
       </dl>
+      {b.galactic !== undefined && (
+        <p className="note">
+          The arms start out trailing the rotation of each disk. As the galaxies pass, gravity draws stars
+          into long tidal tails.
+        </p>
+      )}
       {b.solar?.index === 0 && (
         <>
           <p className="note">

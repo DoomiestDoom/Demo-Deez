@@ -124,10 +124,10 @@ export class Sky {
     scene.add(this.sphere, this.peaks);
   }
 
-  update(camera: THREE.PerspectiveCamera, astronomy = false, backdrop?: THREE.Matrix4) {
+  update(camera: THREE.PerspectiveCamera, astronomy = false, backdrop?: THREE.Matrix4, starsOnly = false) {
     const mode = astronomy ? 'Rotating' : this.mode;
     this.peaks.visible = mode !== 'Off';
-    this.sphere.visible = this.peaks.visible && !!this.texture.image;
+    this.sphere.visible = this.peaks.visible && !!this.texture.image && !starsOnly;
     if (!this.peaks.visible) return;
     const steady = mode === 'Steady';
     // Only the default steady crop can use the pre-culled point set.
@@ -294,7 +294,7 @@ export class OrbitOverlay {
       let label = this.labels.get(id);
 
       const inner = body.solarIndex !== undefined && body.solarIndex > 0 && body.solarIndex < 5;
-      if (!settings.showLabels || occupied.length >= 24) continue;
+      if (body.galaxyIndex !== undefined || !settings.showLabels || occupied.length >= 24) continue;
       if (!active && ((minor && !lunarOrbit && !body.isComet) || (inner && distance > 550))) continue;
       const p = body.group.position.clone().applyMatrix4(camera.matrixWorldInverse);
       const size = (-body.displayRadius * focal) / p.z;

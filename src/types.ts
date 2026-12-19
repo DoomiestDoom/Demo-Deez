@@ -39,6 +39,7 @@ export interface CatalogFocus {
 }
 
 export interface SelectedBodyInfo {
+  galactic?: { separation: number; radialSpeed: number } | null;
   id: number;
   name: string;
   bodyClass: BodyClass;

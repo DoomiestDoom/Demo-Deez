@@ -560,6 +560,15 @@ test(
     await count(10);
     await activate('Pause');
     await activate('Solar System');
+    await page.locator('.scenes .choice').filter({ hasText: 'Galaxy Collision' }).press('Enter');
+    await count(2);
+    assert.equal(await page.locator('.body-labels button:visible').count(), 0);
+    // Tap the upper nucleus in the initial portrait framing, without relying on a label.
+    await page.touchscreen.tap(145, 338);
+    await page.locator('.inspect').getByText('Approaching').waitFor();
+    await activate('Focus camera');
+    await activate('Close panel');
+    await activate('Galaxy Collision');
     await page.locator('.scenes .choice').filter({ hasText: 'Orbit Challenge' }).press('Enter');
     await count(1);
     // Chrome can synthesize a click over a button revealed by the wake tap.

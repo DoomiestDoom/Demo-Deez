@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { nucleus } from './galaxy.ts';
 import type { BodyClass, ScenePresetId, CameraPreset } from '../types';
 import { DAYS_PER_SECOND, DAYS_PER_UNIT, solarBodies } from './solar.ts';
 import type { OrbitalEngine } from './orbitalEngine';
 
 export function pace(id: ScenePresetId) {
   if (id === 'solar') return DAYS_PER_SECOND / DAYS_PER_UNIT;
+  if (id === 'galaxy') return 0.18;
   return id === 'orrery' ? 0.045 : 0.38;
 }
 
@@ -15,7 +17,7 @@ const distance: Record<ScenePresetId, number> = {
   figure8: 62,
   blackhole: 102,
   trojans: 93,
-  galaxy: 115,
+  galaxy: 111,
   challenge: 92,
 };
 
@@ -26,7 +28,8 @@ function portraitWeight(aspect: number) {
 }
 
 function overviewFit(id: ScenePresetId, aspect: number) {
-  const width = id === 'solar' ? 1.59 - 0.14 * portraitWeight(aspect) : 1.59;
+  const weight = id === 'solar' ? 0.14 : id === 'galaxy' ? 0.36 : 0;
+  const width = 1.59 - weight * portraitWeight(aspect);
   return Math.max(1, width / Math.max(0.32, aspect));
 }
 
@@ -40,7 +43,9 @@ export function framing(id: ScenePresetId, aspect: number, view: CameraPreset | 
           ? 1.12
           : id === 'solar' || id === 'orrery'
             ? 0.42 + 0.52 * portraitWeight(aspect)
-            : 0.62;
+            : id === 'galaxy'
+              ? 0.82
+              : 0.62;
   const fit = overviewFit(id, aspect);
   const offset = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch));
   if (id === 'solar') {
@@ -48,6 +53,7 @@ export function framing(id: ScenePresetId, aspect: number, view: CameraPreset | 
     const yaw = view === 'inner' ? 1.1 : -0.86;
     return offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiplyScalar(span * fit);
   }
+  if (id === 'galaxy') offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.74 * portraitWeight(aspect));
   return offset.multiplyScalar(distance[id] * fit);
 }
 
@@ -55,8 +61,8 @@ export function framing(id: ScenePresetId, aspect: number, view: CameraPreset | 
 // A drag selects a custom direction that should survive folding or turning.
 export function resizeOverview(offset: THREE.Vector3, id: ScenePresetId, from: number, to: number) {
   const length = offset.length() * (overviewFit(id, to) / overviewFit(id, from));
-  if (id === 'solar' || id === 'orrery') {
-    for (const view of ['angled', 'inner'] as const) {
+  if (id === 'solar' || id === 'orrery' || id === 'galaxy') {
+    for (const view of ['angled', 'inner', 'top', 'ecliptic'] as const) {
       if (offset.angleTo(framing(id, from, view)) < 1e-6) {
         return offset.copy(framing(id, to, view)).setLength(length);
       }
@@ -272,74 +278,10 @@ export function populate(preset: ScenePresetId, G: number, spawn: OrbitalEngine[
         spawn('asteroid', pos, vel, { color: tint, mass: 0.05, radius: 0.25 });
       }
     });
-  } else {
-    // Galaxy Collision: two rotating miniature star clusters on a grazing encounter!
-    const buildMiniGalaxy = (
-      center: THREE.Vector3,
-      driftVel: THREE.Vector3,
-      coreMass: number,
-      tiltX: number,
-      tiltZ: number,
-      tintA: string,
-      tintB: string,
-      starVariant: number,
-      coreName: string,
-    ) => {
-      spawn('star', center, driftVel, {
-        name: coreName,
-        mass: coreMass,
-        radius: 2.1,
-        starVariant,
-      });
-
-      const rotQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(tiltX, 0, tiltZ));
-      const count = 30;
-      for (let i = 0; i < count; i++) {
-        const arm = i % 2;
-        const t = i / count;
-        const r = 5.2 + t * 14.5 + Math.random() * 1.4;
-        const angle = arm * Math.PI + t * 4.2 + (Math.random() - 0.5) * 0.35;
-
-        const localPos = new THREE.Vector3(
-          Math.cos(angle) * r,
-          (Math.random() - 0.5) * 0.7,
-          Math.sin(angle) * r,
-        );
-        const spd = Math.sqrt((G * coreMass) / r);
-        const localVel = new THREE.Vector3(-Math.sin(angle) * spd, 0, Math.cos(angle) * spd);
-
-        localPos.applyQuaternion(rotQ).add(center);
-        localVel.applyQuaternion(rotQ).add(driftVel);
-
-        spawn(i % 6 === 0 ? 'moon' : 'asteroid', localPos, localVel, {
-          color: i % 2 === 0 ? tintA : tintB,
-          mass: 0.12,
-          radius: i % 6 === 0 ? 0.36 : 0.25,
-        });
-      }
-    };
-
-    buildMiniGalaxy(
-      new THREE.Vector3(-24, 2, -10),
-      new THREE.Vector3(8.5, -0.4, 4.2),
-      420,
-      0.22,
-      0.1,
-      '#38BDF8',
-      '#818CF8',
-      1,
-      'Andromeda Core',
-    );
-    buildMiniGalaxy(
-      new THREE.Vector3(24, -2, 10),
-      new THREE.Vector3(-8.5, 0.4, -4.2),
-      380,
-      -0.28,
-      -0.15,
-      '#FBBF24',
-      '#FB7185',
-      0,
-      'Milky Core',
-    );
+  } else if (preset === 'galaxy') {
+    for (const galaxyIndex of [0, 1] as const) {
+      const { pos, vel, mass } = nucleus(galaxyIndex, G);
+      spawn('star', pos, vel, { name: 'Galactic nucleus', mass, radius: 1.8, galaxyIndex });
+    }
   }
 }

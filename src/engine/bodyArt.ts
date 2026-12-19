@@ -431,53 +431,6 @@ const holeFragment = /* glsl */ `
   }
 `;
 
-// Each luminous clump carries its own diffuse swarm through the encounter.
-// These subpixel grains add depth without becoming separate gravity sources.
-function galaxyDust(seed: number, tint: THREE.Color) {
-  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  const cloud = new THREE.BufferGeometry();
-  const count = 240;
-  const data = new Float32Array(count * 3);
-  const sizes = new Float32Array(count);
-  for (let i = 0; i < count; i++) {
-    const a = random() * 2 * Math.PI;
-    const r = -Math.log(0.006 + 0.994 * random()) * 3.7;
-    data[i * 3] = r * Math.sin(a);
-    data[i * 3 + 1] = (random() - 0.5) * (0.42 * r + 0.8);
-    data[i * 3 + 2] = r * Math.cos(a);
-    sizes[i] = 0.5 + 1.3 * random() ** 3;
-  }
-  cloud.setAttribute('position', new THREE.BufferAttribute(data, 3));
-  cloud.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
-  return new THREE.Points(
-    cloud,
-    new THREE.ShaderMaterial({
-      uniforms: { uTint: { value: tint } },
-      vertexShader: /* glsl */ `
-      attribute float size;
-      varying float vLight;
-      void main() {
-        vec4 p = modelViewMatrix * vec4(position,1.);
-        vLight = size * .52;
-        gl_PointSize = clamp(45. * projectionMatrix[1][1] * size / -p.z, 1., 5.);
-        gl_Position = projectionMatrix * p;
-      }
-    `,
-      fragmentShader: /* glsl */ `
-      varying float vLight;
-      uniform vec3 uTint;
-      void main() {
-        float a = (1. - smoothstep(.0,.5,length(gl_PointCoord - .5))) * vLight;
-        gl_FragColor = vec4(mix(uTint, vec3(1.),.32 * vLight), a);
-      }
-    `,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    }),
-  );
-}
-
 function cometTail(radius: number) {
   const tail = new THREE.PlaneGeometry(1, 1);
   tail.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 10 * radius), 11 * radius);
@@ -525,7 +478,7 @@ interface ArtOptions {
   paletteIdx?: number;
   hasRings?: boolean;
   isComet?: boolean;
-  galaxy?: boolean;
+  galaxyIndex?: 0 | 1;
 }
 
 interface BodyArt {
@@ -649,9 +602,8 @@ export function createBodyArt(
 
   function illuminateDust(accentColor: string) {
     const tint = srgb(accentColor);
-    if (options.galaxy) group.add(galaxyDust(seed, tint));
     billboard(
-      options.galaxy ? 22 : 5,
+      5,
       /* glsl */ `
       uniform vec3 uTint;
       uniform float uExtent;
@@ -666,6 +618,30 @@ export function createBodyArt(
       { uTint: { value: tint } },
       1,
     );
+  }
+
+  if (options.galaxyIndex !== undefined) {
+    // A transparent picking volume sits inside a resolved stellar bulge.
+    const coreMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(radius, 20, 12),
+      new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+    );
+    group.add(coreMesh);
+    billboard(
+      6,
+      /* glsl */ `
+      varying vec2 vPlane;
+      void main() {
+        float r=length(vPlane);
+        vec3 glow=vec3(1.,.96,.84)*exp(-3.6*r)
+          +vec3(.73,.53,.34)*exp(-.96*r)
+          +vec3(.27,.22,.19)*exp(-.57*r);
+        gl_FragColor=vec4(glow*(1.-smoothstep(4.,6.,r)),1.);
+      }
+    `,
+      {},
+    );
+    return { group, coreMesh, accentColor: '#ffe4b7' };
   }
 
   if (bodyClass === 'star') {

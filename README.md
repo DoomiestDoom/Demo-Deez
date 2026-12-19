@@ -580,6 +580,30 @@ The sandbox scenes use softened gravity, velocity Verlet and a playback
 clock in model units. The black hole, dust and gravity grid are illustrative.
 The engine supports 185 bodies and recycles small bodies first at the limit.
 
+**Galaxy Collision** starts with two unnamed spiral disks. At 1× speed,
+watch for the first close pass around 15 seconds and a single remnant
+around 58 seconds. Tap either bright nucleus to follow it and see how
+fast the separation is changing. A negative radial speed means the cores
+are approaching.
+
+![Two spiral disks at the beginning of Galaxy Collision](docs/galaxy-collision.png)
+
+The disks begin with [trailing spiral arms](https://galaxiesbook.org/chapters/IV-04.-Internal-Evolution-in-Galaxies_3-Spiral-structure.html).
+Trace an arm outward and it curves against the spin. The inner stars
+orbit faster than the outer stars. Following the [restricted encounter
+model of Toomre and Toomre](https://www.giss.nasa.gov/pubs/abs/to03000u.html),
+4,096 groups of stars move under the gravity of both galaxies. Their paths
+form bridges and tidal tails. The body count tracks the massive cores
+and any sandbox objects you add.
+
+The [simulation](src/engine/galaxy.ts) uses softened, extended masses and
+an approximate drag during halo overlap. The stellar groups exert no
+gravity of their own. The [renderer](src/engine/galaxyField.ts) illustrates
+dust and star-forming regions using [M51 as a visual reference](https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-51/).
+The encounter uses model units and omits gas dynamics and star formation.
+Saves and links include each group's position and velocity, so links for
+this scene are longer than for the other presets.
+
 Orbital paths are instantaneous two-body estimates. Trails record actual motion.
 The slingshot predicts moving bodies through the first contact using a copy of
 the simulation. In dense systems it simplifies interactions between the lightest

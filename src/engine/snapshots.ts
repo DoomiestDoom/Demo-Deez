@@ -2,6 +2,7 @@ import type { CatalogFocus, BodyClass, EngineSettings, ScenePresetId } from '../
 import { LAST_DAY, MIN_DAY, ONE_YEAR, REAL_TIME, DEEP_RATES } from './calendar.ts';
 import { DAYS_PER_UNIT } from './solar.ts';
 import { isEngulfed, solarEnd } from './liveSun.ts';
+import { decodeGalaxyState } from './galaxy.ts';
 
 type Point = [number, number, number];
 type Vector = { x: number; y: number; z: number };
@@ -9,6 +10,7 @@ type Vector = { x: number; y: number; z: number };
 interface BodyState {
   id: number;
   solarIndex?: number;
+  galaxyIndex?: 0 | 1;
   name: string;
   bodyClass: BodyClass;
   color: string;
@@ -30,6 +32,7 @@ export interface Snapshot {
   preset: ScenePresetId;
   reference?: boolean;
   catalog?: CatalogFocus;
+  galaxyState?: string;
   settings: EngineSettings;
   simTime: number;
   mergers: number;
@@ -54,13 +57,14 @@ interface LiveState extends Omit<Snapshot, 'version' | 'bodies' | 'position' | '
 
 const point = ({ x, y, z }: Vector): Point => [x, y, z];
 
-// The renderer, trail buffers, particles and cached accelerations are transient.
+// The renderer, trail buffers, visual effects and cached accelerations are transient.
 // Explicitly copy vectors so even in-memory checkpoints survive later integration.
 export function captureSnapshot(state: LiveState): Snapshot {
   return {
     version: 2,
     preset: state.preset,
     reference: state.reference,
+    galaxyState: state.preset === 'galaxy' ? state.galaxyState : undefined,
     catalog: state.catalog && { name: undefined, wide: undefined, closeUp: undefined, ...state.catalog },
     settings: {
       ...state.settings,
@@ -81,6 +85,7 @@ export function captureSnapshot(state: LiveState): Snapshot {
     bodies: state.bodies.map((b) => ({
       id: b.id,
       solarIndex: b.solarIndex,
+      galaxyIndex: state.preset === 'galaxy' && b.bodyClass === 'star' ? b.galaxyIndex : undefined,
       name: b.name,
       bodyClass: b.bodyClass,
       color: b.color,
@@ -210,8 +215,14 @@ function parseSnapshot(value: unknown): Snapshot {
   check((s.version === 1 || s.version === 2) && Array.isArray(s.bodies) && s.bodies.length <= 185);
   // Older Solar System saves used a compressed orrery with different physics.
   const preset = s.version === 1 && s.preset === 'solar' ? 'orrery' : choice(s.preset, presets);
+  const galaxyState = s.galaxyState;
+  if (galaxyState !== undefined) {
+    check(preset === 'galaxy' && typeof galaxyState === 'string');
+    decodeGalaxyState(galaxyState);
+  }
   const nextId = integer(s.nextId, 1);
   const ids = new Set<number>();
+  const cores = new Set<number>();
   const bodies = s.bodies.map((item): BodyState => {
     const b = object(item);
     const id = integer(b.id, 1, nextId - 1);
@@ -219,9 +230,15 @@ function parseSnapshot(value: unknown): Snapshot {
     ids.add(id);
     const color = label(b.color, 7);
     check(/^#[\da-f]{6}$/i.test(color));
+    const galaxyIndex = b.galaxyIndex === undefined ? undefined : choice(b.galaxyIndex, [0, 1]);
+    if (galaxyIndex !== undefined) {
+      check(preset === 'galaxy' && b.bodyClass === 'star' && !cores.has(galaxyIndex));
+      cores.add(galaxyIndex);
+    }
     return {
       id,
       solarIndex: preset === 'solar' && b.solarIndex !== undefined ? integer(b.solarIndex, 0, 9) : undefined,
+      galaxyIndex,
       color,
       name: label(b.name, 64),
       bodyClass: choice(b.bodyClass, classes),
@@ -291,6 +308,7 @@ function parseSnapshot(value: unknown): Snapshot {
     preset,
     reference,
     catalog,
+    galaxyState,
     settings,
     simTime,
     mergers: integer(s.mergers),

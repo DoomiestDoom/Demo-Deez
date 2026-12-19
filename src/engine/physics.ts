@@ -1,11 +1,13 @@
 import { Vector3 } from 'three';
-import { DAYS_PER_UNIT, KM_PER_UNIT, SPEED_KMS } from './solar.ts';
+import { haloSq } from './galaxy.ts';
+import { BASE_G, DAYS_PER_UNIT, KM_PER_UNIT, SPEED_KMS } from './solar.ts';
 import { solarFrame } from './solarRotation.ts';
 import type { CollisionMode } from '../types';
 
 // The live scene and the launch preview share these calculations. No render
 // objects, sound effects or clocks are needed to advance a system.
 export interface Particle {
+  galaxyIndex?: 0 | 1;
   solarIndex?: number;
   mass: number;
   radius: number;
@@ -44,7 +46,12 @@ export function gravity(bodies: Particle[], G: number, sources = bodies.length) 
       const z = b.pos.z - a.pos.z;
       // Solar bodies have physical radii. Softening at the sandbox scale
       // would noticeably change Mercury's perihelion and orbital period.
-      const softening = a.solarIndex === undefined && b.solarIndex === undefined ? SOFTENING_SQ : 0;
+      const softening =
+        a.galaxyIndex !== undefined || b.galaxyIndex !== undefined
+          ? haloSq
+          : a.solarIndex === undefined && b.solarIndex === undefined
+            ? SOFTENING_SQ
+            : 0;
       const d2 = x * x + y * y + z * z + softening;
       if (!d2) continue;
       const f = G / (d2 * Math.sqrt(d2));
@@ -54,6 +61,14 @@ export function gravity(bodies: Particle[], G: number, sources = bodies.length) 
       b.acc.x -= x * f * a.mass;
       b.acc.y -= y * f * a.mass;
       b.acc.z -= z * f * a.mass;
+      if (a.galaxyIndex !== undefined && b.galaxyIndex !== undefined) {
+        // Overlapping halos absorb orbital energy. This illustrative drag
+        // damps relative motion with equal and opposite momentum changes.
+        const drag = (0.58 * Math.sqrt(G / BASE_G) * Math.exp(-(d2 - haloSq) / 240)) / (a.mass + b.mass);
+        const dv = b.vel.clone().sub(a.vel);
+        a.acc.addScaledVector(dv, drag * b.mass);
+        b.acc.addScaledVector(dv, -drag * a.mass);
+      }
       if (a.solarIndex === 3 && b.solarIndex === 9) lunarPerturbation(a, b, G);
       if (a.solarIndex === 9 && b.solarIndex === 3) lunarPerturbation(b, a, G);
     }
@@ -113,7 +128,9 @@ export function circularVelocity(
   retrograde = false,
 ) {
   const r = pos.clone().sub(primary.pos);
-  const d2 = r.lengthSq() + (primary.solarIndex === undefined ? SOFTENING_SQ : 0);
+  const d2 =
+    r.lengthSq() +
+    (primary.galaxyIndex !== undefined ? haloSq : primary.solarIndex === undefined ? SOFTENING_SQ : 0);
   if (!d2) return primary.vel.clone();
   // For a softened force, angular velocity squared is G (M + m) / (r² + ε²)³ᐟ².
   const omega = Math.sqrt((G * (primary.mass + mass)) / (d2 * Math.sqrt(d2)));
@@ -131,7 +148,7 @@ export function describeOrbit(pos: Vector3, vel: Vector3, mass: number, primary:
   const mu = G * (primary.mass + mass);
   if (!d || !mu) return null;
   const solar = primary.solarIndex !== undefined;
-  const softened = solar ? d : Math.sqrt(d * d + SOFTENING_SQ);
+  const softened = solar ? d : Math.sqrt(d * d + (primary.galaxyIndex === undefined ? SOFTENING_SQ : haloSq));
   const escape = 0.5 * v.lengthSq() >= mu / softened;
   // Match the effective central force at this radius for osculating elements.
   const effectiveMu = mu * (d / softened) ** 3;
@@ -183,6 +200,7 @@ export function merge(survivor: Particle, absorbed: Particle) {
 
 function copyParticle(b: Omit<Particle, 'acc'>): Particle {
   return {
+    galaxyIndex: b.galaxyIndex,
     solarIndex: b.solarIndex,
     mass: b.mass,
     radius: b.radius,

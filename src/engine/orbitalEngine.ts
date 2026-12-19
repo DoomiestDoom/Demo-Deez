@@ -18,6 +18,8 @@ import { ExoScene, type VisitOptions } from './exoScene';
 import { createTourQueue, TourScene, type TourOverlay } from './tourScene';
 import type { SceneBody, TourTarget } from './tourTarget';
 import { FlightView } from './flightView';
+import { GalaxyField } from './galaxyField';
+import { advanceDisk, encodeGalaxyState } from './galaxy';
 import { HdrOutput } from './hdr';
 import type { EvolutionScene } from './evolutionScene';
 import type { FlightOptions } from './flightPaths';
@@ -72,6 +74,7 @@ export const BODY_SPECS: Record<BodyClass, BodyBlueprint> = {
 };
 
 export interface CelestialBody {
+  galaxyIndex?: 0 | 1;
   solarIndex?: number;
   displayRadius: number;
   initialRadius: number;
@@ -175,6 +178,7 @@ export class OrbitalEngine {
   private activePointer: number | null = null;
   private touches = new Set<number>();
   private sky: Sky;
+  private galaxy?: GalaxyField;
   private flight?: FlightView;
   private visit?: ExoScene;
   private tour?: TourScene;
@@ -511,6 +515,7 @@ export class OrbitalEngine {
     return captureSnapshot({
       preset: this.currentPreset,
       catalog: this.catalogFocus ?? undefined,
+      galaxyState: this.galaxy ? encodeGalaxyState(this.galaxy.state) : undefined,
       reference: this.currentPreset === 'solar' ? this.reference : undefined,
       settings: this.settings,
       simTime: this.simTime,
@@ -570,6 +575,8 @@ export class OrbitalEngine {
     this.nameCounter = state.nameCounter;
     this.mergers = state.mergers;
     this.simTime = state.simTime;
+    if (state.galaxyState)
+      this.galaxy = new GalaxyField(this.scene, BASE_G * this.settings.gravityG, state.galaxyState);
     this.reference = state.reference ?? false;
     if (this.reference && this.simTime * DAYS_PER_UNIT > MAX_DAY)
       this.placeReference(this.simTime * DAYS_PER_UNIT);
@@ -998,6 +1005,8 @@ export class OrbitalEngine {
       }
       this.bodyView = true;
       offset.setLength(body.radius * (body.hasRings ? 16 : 10) * bodyFit(this.camera.aspect));
+    } else if (body.galaxyIndex !== undefined) {
+      offset.setLength(0.6 * framing('galaxy', this.camera.aspect).length());
     } else offset.setLength(Math.max(7, body.radius * 10));
     this.camLerpTarget = { pos: body.pos.clone().add(offset), look: body.pos.clone() };
   }
@@ -1021,6 +1030,8 @@ export class OrbitalEngine {
 
   private resetScene() {
     this.setFlight(null);
+    this.galaxy?.dispose();
+    this.galaxy = undefined;
     this.reference = false;
     this.releaseHidden();
     this.catalog.hide();
@@ -1108,6 +1119,7 @@ export class OrbitalEngine {
     opts?: {
       name?: string;
       solarIndex?: number;
+      galaxyIndex?: 0 | 1;
       mass?: number;
       radius?: number;
       color?: string;
@@ -1138,7 +1150,6 @@ export class OrbitalEngine {
       ...opts,
       name,
       hasRings,
-      galaxy: this.currentPreset === 'galaxy',
     });
     group.position.copy(pos);
     this.scene.add(group);
@@ -1156,7 +1167,7 @@ export class OrbitalEngine {
       new THREE.LineBasicMaterial({
         vertexColors: true,
         transparent: true,
-        opacity: bodyClass === 'asteroid' ? 0.42 : 0.82,
+        opacity: opts?.galaxyIndex !== undefined ? 0.09 : bodyClass === 'asteroid' ? 0.42 : 0.82,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
@@ -1168,6 +1179,7 @@ export class OrbitalEngine {
     const body: CelestialBody = {
       id: this.nextId++,
       solarIndex: opts?.solarIndex,
+      galaxyIndex: opts?.galaxyIndex,
       initialRadius: radius,
       displayRadius: radius,
       name,
@@ -1179,9 +1191,11 @@ export class OrbitalEngine {
       vel: vel.clone(),
       acc: new THREE.Vector3(),
       spinSpeed:
-        opts?.solarIndex !== undefined
-          ? solarSpin(opts.solarIndex)
-          : (Math.random() > 0.5 ? 1 : -1) * (0.35 + Math.random() * 0.9),
+        opts?.galaxyIndex !== undefined
+          ? 0
+          : opts?.solarIndex !== undefined
+            ? solarSpin(opts.solarIndex)
+            : (Math.random() > 0.5 ? 1 : -1) * (0.35 + Math.random() * 0.9),
       group,
       coreMesh,
       trailLine,
@@ -1258,6 +1272,7 @@ export class OrbitalEngine {
 
     this.buildingScene = true;
     populate(preset, G, this.spawnBody.bind(this));
+    if (preset === 'galaxy') this.galaxy = new GalaxyField(this.scene, G);
     this.reference = preset === 'solar';
     this.buildingScene = false;
     this.aimCamera();
@@ -1442,7 +1457,7 @@ export class OrbitalEngine {
   }
 
   private stepPhysics(dt: number) {
-    if (dt <= 0 || !this.bodies.length) return;
+    if (dt <= 0 || (!this.bodies.length && !this.galaxy)) return;
     // Keep the step small at high warp without paying for eight updates when
     // the user slows the simulation to inspect a close approach.
     const solar = this.currentPreset === 'solar';
@@ -1454,6 +1469,15 @@ export class OrbitalEngine {
     this.resolveCollisions();
     refresh();
     for (let s = 0; s < substeps; s++) {
+      if (this.galaxy)
+        advanceDisk(
+          this.galaxy.state,
+          this.bodies,
+          h,
+          BASE_G * this.settings.gravityG,
+          this.wellActive ? this.wellPos : undefined,
+          (this.pointerShift ? -1 : 1) * BASE_G * 650,
+        );
       step(this.bodies, h, refresh, BASE_G * this.settings.gravityG);
       if (this.resolveCollisions()) refresh();
     }
@@ -1536,6 +1560,8 @@ export class OrbitalEngine {
         if (wasSelected) this.selectedBodyId = survivor.id;
 
         this.mergers++;
+        // Coalescing galactic nuclei leave a continuous stellar remnant.
+        if (survivor.galaxyIndex !== undefined && absorbed.galaxyIndex !== undefined) return true;
         this.spawnShockwave(impactPos, absorbedColor, Math.max(2.5, absorbed.radius * 4.2));
         this.spawnSparks(impactPos, absorbedColor, 12, 1.0);
         if (absorbed.mass >= 2) {
@@ -1549,7 +1575,11 @@ export class OrbitalEngine {
         // Stellar Evolution on extreme accretion!
         if (survivor.bodyClass === 'giant' && survivor.mass >= 180) {
           this.evolveBody(survivor, 'star', 'A new star ignited');
-        } else if (survivor.bodyClass === 'star' && survivor.mass >= 960) {
+        } else if (
+          survivor.bodyClass === 'star' &&
+          survivor.galaxyIndex === undefined &&
+          survivor.mass >= 960
+        ) {
           this.evolveBody(survivor, 'blackhole', 'A star collapsed into a black hole');
         }
 
@@ -2172,9 +2202,23 @@ export class OrbitalEngine {
         orbit.state === 'escape' ? 'Hyperbolic' : orbit.state === 'circular' ? 'Circular' : 'Elliptical';
     }
 
+    let galactic: SelectedBodyInfo['galactic'];
+    if (b.galaxyIndex !== undefined) {
+      const other = this.bodies.find((c) => c !== b && c.galaxyIndex !== undefined);
+      galactic = null;
+      if (other) {
+        const delta = other.pos.clone().sub(b.pos);
+        galactic = {
+          separation: delta.length(),
+          radialSpeed: other.vel.clone().sub(b.vel).dot(delta.normalize()),
+        };
+      }
+    }
+
     return {
       id: b.id,
       name: b.name,
+      galactic,
       bodyClass: b.bodyClass,
       color: b.color,
       mass: b.mass,
@@ -2388,9 +2432,10 @@ export class OrbitalEngine {
     if (this.currentPreset === 'solar') {
       // Keep enough depth precision to focus on a true-scale Mercury and
       // still frame Neptune's entire orbit in the overview.
-      const range = this.controls.getDistance();
-      this.camera.near = range * 0.002;
-      // Leave room for the inspector when following a planet on a phone.
+      this.camera.near = this.controls.getDistance() * 0.002;
+    }
+    if (this.currentPreset === 'solar' || this.galaxy) {
+      // Leave room for the inspector when following a body on a phone.
       const width = this.container.clientWidth,
         height = this.container.clientHeight;
       const viewport =
@@ -2414,6 +2459,9 @@ export class OrbitalEngine {
         this.camera.setViewOffset(width, height, 0, height * 0.13, width, height);
       } else if (this.camera.view?.enabled) this.camera.clearViewOffset();
       else this.camera.updateProjectionMatrix();
+    }
+    if (this.currentPreset === 'solar') {
+      const range = this.controls.getDistance();
       for (const b of this.bodies) {
         if (b.solarIndex === undefined) continue;
         b.displayRadius =
@@ -2450,7 +2498,8 @@ export class OrbitalEngine {
       );
     this.selectionRing.quaternion.copy(this.camera.quaternion);
     const camera = this.flight?.camera ?? this.camera;
-    this.sky.update(camera, !!this.flight);
+    this.galaxy?.update(this.bodies, this.renderer.domElement.height);
+    this.sky.update(camera, !!this.flight, undefined, !!this.galaxy);
     this.overlay.update(
       this.bodies,
       this.camera,

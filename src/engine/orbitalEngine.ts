@@ -873,7 +873,7 @@ export class OrbitalEngine {
   }
 
   public startDiscovery() {
-    const scene = new DiscoveryScene();
+    const scene = new DiscoveryScene(this.renderer);
     this.showPreview(scene);
     return scene;
   }

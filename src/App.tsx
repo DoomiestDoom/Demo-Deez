@@ -927,7 +927,7 @@ export default function App() {
               aria-label="Today’s discovery"
               title="Today’s discovery"
               aria-haspopup="dialog"
-              data-guide="See a new world or star each day. Swipe or use the arrows to browse, then choose Explore to visit it."
+              data-guide="See a new world or star each day. Browse with swipes or arrows. Use the camera to make a postcard, or choose Explore to visit."
               onClick={() => {
                 if (!tour.pressed()) setDiscovering(true);
               }}

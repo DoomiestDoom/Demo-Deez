@@ -1,6 +1,6 @@
 import type { BodyClass } from '../types';
-import { Group, MathUtils, Matrix4, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
-import { createBodyArt, disposeBodyArt, solarSpin, updateBodyArt } from './bodyArt';
+import { Group, MathUtils, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderTarget, type WebGLRenderer } from 'three';
+import { bodyArtReady, createBodyArt, disposeBodyArt, solarSpin, updateBodyArt } from './bodyArt';
 import { componentStyle, makePlanet, makeStar, type ExoArt, type StarLight } from './exoArt';
 import { Sky } from './sky';
 import { skyDirection } from './skyCoordinates';
@@ -63,7 +63,7 @@ function parentView({ parentIndex, parentName, title, radiusKm, axisKm, kind }: 
   };
 }
 
-function shot(scene: Scene, target: TourDestination, seed: number, path: number) {
+function shot(scene: Scene, target: TourDestination, seed: number, path: number, discovery: boolean) {
   const { solarIndex, kind, title, component, host, star, planet, parentIndex, radiusKm } = target;
   const { transit, companions, sunrise } = composeSystem(target, seed, path);
   const primary = parentView(target);
@@ -78,6 +78,7 @@ function shot(scene: Scene, target: TourDestination, seed: number, path: number)
   const flight = flyby(seed, path, type, transit, sunrise ?? primary?.rise);
   const extras: ExoArt[] = [];
   const solar: ReturnType<typeof solarModel>[] = [];
+  let cameraFrame: Quaternion | undefined;
   const lights: StarLight[] = [];
   const lamp = {
     group: new Group(),
@@ -108,7 +109,14 @@ function shot(scene: Scene, target: TourDestination, seed: number, path: number)
     const body = solarModel(title, solarIndex, kind === 'belt', radiusKm);
     solar.push(body);
     scene.add(body.group);
-    if (type === 'rings') lamp.pos.applyQuaternion(body.group.quaternion);
+    if (type === 'rings') cameraFrame = body.group.quaternion;
+    if (discovery && target.id === 'belt/Pluto') {
+      // Look north of Pluto's equator. The default path looks straight at
+      // the unobserved south pole instead of the New Horizons mosaic.
+      const north = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.5);
+      cameraFrame = body.group.quaternion.clone().multiply(north);
+    }
+    if (cameraFrame) lamp.pos.applyQuaternion(cameraFrame);
     if (primary) {
       const parent = solarModel(primary.name, parentIndex, true, primary.radiusKm);
       parent.group.scale.multiplyScalar(primary.radius);
@@ -140,6 +148,9 @@ function shot(scene: Scene, target: TourDestination, seed: number, path: number)
   const illumination = transit ? new Vector3(0, 0, -1) : flight.light;
   return {
     duration: flight.duration,
+    get ready() {
+      return solar.every((body) => bodyArtReady(body.group));
+    },
     // Vary the field along the Galactic plane, keeping the selected drift
     // mode. The panorama is a backdrop as seen from our Solar System.
     backdrop: new Matrix4()
@@ -149,12 +160,10 @@ function shot(scene: Scene, target: TourDestination, seed: number, path: number)
       ),
     frame(camera: PerspectiveCamera, aspect: number, seconds: number, discoveryPhase?: number) {
       const tag = flight.sample(camera, aspect, discoveryPhase ?? seconds / flight.duration, discoveryPhase !== undefined);
-      if (type === 'rings') {
-        // Work in the tilted ring plane. The reference point has already
-        // been projected by the equivalent camera in local coordinates.
-        const q = solar[0].group.quaternion;
-        camera.position.applyQuaternion(q);
-        camera.quaternion.premultiply(q);
+      if (cameraFrame) {
+        // Ring labels are already projected in the equivalent local frame.
+        camera.position.applyQuaternion(cameraFrame);
+        camera.quaternion.premultiply(cameraFrame);
         camera.updateMatrixWorld();
       }
       if (solar.length) {
@@ -198,18 +207,22 @@ class FlybyScene {
     this.last = now;
   }
 
-  protected load(target: TourDestination, seed: number, path: number) {
+  protected load(target: TourDestination, seed: number, path: number, discovery = false) {
     // Keep shared GPU textures alive across the cut, then release the
     // previous objects before rendering the new frame.
-    const next = shot(this.scene, target, seed, path);
+    const next = shot(this.scene, target, seed, path, discovery);
     this.shot?.dispose();
     this.shot = next;
     this.elapsed = 0;
     return next.duration;
   }
 
+  protected get ready() {
+    return this.sky.ready && this.shot?.ready;
+  }
+
   protected draw(renderer: WebGLRenderer, discoveryPhase?: number) {
-    const { width, height } = renderer.domElement;
+    const { width, height } = renderer.getRenderTarget() ?? renderer.domElement;
     const aspect = Math.max(0.1, width / Math.max(1, height));
     const tag = this.shot!.frame(this.camera, aspect, this.elapsed, discoveryPhase);
     this.sky.update(this.camera, false, this.shot!.backdrop);
@@ -227,6 +240,11 @@ class FlybyScene {
 export class DiscoveryScene extends FlybyScene {
   private subject?: TourDestination;
   paused = false;
+  editing = false;
+
+  constructor(private renderer: WebGLRenderer) {
+    super();
+  }
 
   show(target: TourDestination) {
     if (target === this.subject) return;
@@ -234,17 +252,51 @@ export class DiscoveryScene extends FlybyScene {
     // Returning to a subject restores its composition, even on another day.
     let seed = 0;
     for (const c of target.id) seed = (Math.imul(seed, 31) + c.charCodeAt(0)) >>> 0;
-    this.load(target, seed, 0);
+    this.load(target, seed, 0, true);
+  }
+
+  private get phase() {
+    // Drift along a short portion of the flyby without ever cutting away.
+    // Stay farther back for Saturn so the whole ring system fits.
+    const drift = Math.sin(this.elapsed / 11);
+    return this.subject?.solarIndex === 6 ? 0.14 + 0.11 * drift : 0.56 + 0.15 * drift;
   }
 
   render(renderer: WebGLRenderer, now: number) {
     if (document.hidden || !this.subject) return;
-    this.advance(now, this.paused);
-    // Drift along a short portion of the flyby without ever cutting away.
-    // Stay farther back for Saturn so the whole ring system fits.
-    const drift = Math.sin(this.elapsed / 11);
-    const phase = this.subject.solarIndex === 6 ? 0.14 + 0.11 * drift : 0.56 + 0.15 * drift;
-    this.draw(renderer, phase);
+    // The editor covers the moving scene. Keep the clock current without
+    // rendering a second full-screen view behind the postcard.
+    this.advance(now, this.paused || this.editing);
+    if (!this.editing) this.draw(renderer, this.phase);
+  }
+
+  // Reframe the paused 3D scene for the requested aspect without resizing
+  // the live canvas or including the viewer controls or HDR presentation.
+  capture(width: number, height: number) {
+    if (!this.ready) return;
+    const renderer = this.renderer;
+    const previous = renderer.getRenderTarget();
+    const target = new WebGLRenderTarget(width, height);
+    const pixels = new Uint8Array(width * height * 4);
+    try {
+      renderer.setRenderTarget(target);
+      this.draw(renderer, this.phase);
+      renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+      if (renderer.getContext().isContextLost()) throw new Error('WebGL unavailable');
+    } finally {
+      renderer.setRenderTarget(previous);
+      target.dispose();
+    }
+    // WebGL's origin is at the lower left. Export an opaque sky, including
+    // true-black regions where no stars or diffuse light were drawn.
+    const frame = new ImageData(width, height);
+    const stride = width * 4;
+    for (let y = 0; y < height; y++) {
+      const offset = (height - 1 - y) * stride;
+      frame.data.set(pixels.subarray(offset, offset + stride), y * stride);
+    }
+    for (let i = 3; i < frame.data.length; i += 4) frame.data[i] = 255;
+    return frame;
   }
 }
 

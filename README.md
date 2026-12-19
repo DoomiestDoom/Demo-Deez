@@ -80,6 +80,12 @@ Swipe across the scene or use the left and right arrows to browse
 Pause a flyby to study it, or choose **Explore** to open the object
 in the simulator. **Back to today** returns to the daily pick.
 
+Tap the **camera** to turn the current view into a postcard. Choose
+portrait, square or landscape, then keep the fact, write a message
+or clear the caption. **Download PNG** saves the image with its credits.
+The editor works offline and keeps your message on this device.
+**Back to flyby** or Escape returns to the same spot in the flyby.
+
 Close the viewer with **×** or Escape to resume your previous scene.
 Browsing keeps your place in the screensaver and works offline.
 If your device requests reduced motion, the flyby starts paused.

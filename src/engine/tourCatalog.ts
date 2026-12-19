@@ -31,6 +31,15 @@ export interface TourDestination {
 }
 
 const fmt = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 }).format;
+
+// Keep the same provenance on the live caption and the downloaded image.
+export function destinationLabel(d: TourDestination) {
+  const local = d.system === 'Solar System';
+  const location = local ? 'Solar System' : d.distanceLy ? fmt(d.distanceLy) + ' light-years' : undefined;
+  const impression = !local || (d.solarIndex === undefined && d.title !== 'Pluto' && d.title !== 'Charon');
+  return [d.category, location, impression ? 'Artist’s impression' : ''].filter(Boolean).join('  ·  ');
+}
+
 function compare(ratio: number, reference: string) {
   return ratio >= 2 ? `${fmt(ratio)} times ${reference}` : `${fmt(100 * ratio)}% of ${reference}`;
 }

@@ -31,6 +31,9 @@ export class Sky {
   }
 
   private texture: THREE.Texture;
+  get ready() {
+    return this.mode === 'Off' || !!this.texture.image;
+  }
   private sphere: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private peaks: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
 

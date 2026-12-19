@@ -178,6 +178,36 @@ async function checkDiscoveries(page, button) {
   // Reduced motion starts the flyby paused. Browsing doesn't change this preference.
   await button('Play flyby').tap();
   await button('Pause flyby').tap();
+
+  await button('Make a postcard').tap();
+  const editor = page.getByRole('dialog', { name: 'Make a postcard' });
+  const message = editor.getByRole('textbox', { name: 'Message' });
+  assert.match(await message.inputValue(), /Cassini Division/);
+  const greeting = 'Sending a little starlight from Saturn ✨';
+  await message.fill(greeting);
+  await message.press('ArrowLeft');
+  await button('Square').tap();
+  const link = editor.getByRole('link', { name: 'Download PNG' });
+  await link.waitFor();
+  const [download] = await Promise.all([page.waitForEvent('download'), link.tap()]);
+  assert.equal(download.suggestedFilename(), 'orbitona-saturn-square.png');
+  const png = readFileSync(await download.path());
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 1200]);
+  assert.ok(png.includes(greeting) && !png.includes('Cassini Division'));
+  assert.ok(png.includes('https://creativecommons.org/licenses/by/4.0/'));
+  // A successful encoding must include the rings and planet above the text.
+  assert.ok(await editor.locator('canvas').evaluate((canvas) => {
+    const pixels = canvas.getContext('2d').getImageData(200, 210, 800, 490).data;
+    let lit = 0;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] > 90) lit++;
+    return lit > 10000;
+  }));
+  await page.keyboard.press('Escape');
+  await viewer.locator('.discovery-camera:focus').waitFor();
+  assert.equal(await title.textContent(), first);
+  await button('Play flyby').waitFor();
+  assert.equal(await page.locator('canvas:not(.hdr-output)').count(), 1);
+
   await button('Next discovery').tap();
   assert.notEqual(await title.textContent(), first);
   await page.keyboard.press('ArrowLeft');

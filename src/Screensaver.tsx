@@ -1,15 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronRight, Eclipse, Globe, Moon, Orbit, Sun, Waypoints } from 'lucide-react';
 import type { OrbitalEngine } from './engine/orbitalEngine';
-import type { TourDestination } from './engine/tourCatalog';
+import { destinationLabel, type TourDestination } from './engine/tourCatalog';
 import './screensaver.css';
-
-const distance = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 });
 
 type Explore = (subject: TourDestination) => void;
 
 export function DestinationInfo({ subject: d }: { subject: TourDestination }) {
-  const local = d.system === 'Solar System';
   const Icon = d.multiple
     ? Eclipse
     : d.kind === 'star'
@@ -21,18 +18,10 @@ export function DestinationInfo({ subject: d }: { subject: TourDestination }) {
           : d.kind === 'belt'
             ? Waypoints
             : Orbit;
-  const location = local
-    ? 'Solar System'
-    : d.distanceLy
-      ? distance.format(d.distanceLy) + ' light-years'
-      : undefined;
-  const impression = !local || (d.solarIndex === undefined && d.title !== 'Pluto' && d.title !== 'Charon');
   return (
     <div className="tour-category" style={{ color: accent(d) }}>
       <Icon aria-hidden="true" />
-      <span>
-        {[d.category, location, impression ? 'Artist’s impression' : ''].filter(Boolean).join('  ·  ')}
-      </span>
+      <span>{destinationLabel(d)}</span>
     </div>
   );
 }

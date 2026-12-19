@@ -875,6 +875,13 @@ export function updateBodyArt(bodies: readonly LitBody[], simTime: number) {
   }
 }
 
+// A normal frame can use the shader's procedural fallback while the map
+// loads. A still image should wait for the mapped surface.
+export function bodyArtReady(group: THREE.Group) {
+  const map = surfaceMaps.get(group);
+  return !map || !!map.image;
+}
+
 export function disposeBodyArt(group: THREE.Group) {
   if (!lighting.delete(group)) return;
   solarArt.delete(group);

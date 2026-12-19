@@ -24,7 +24,7 @@
   grid-template-rows: auto minmax(260px, 1fr) auto;
   gap: var(--gap);
 }
-.drop-heading, .drop-heading h1, .drop-heading label,
+.drop-heading, .drop-heading .segments button, .drop-heading label,
 .drop-world, .drop-world label, .drop-buttons, .drop-buttons button,
 .drop-time {
   display: flex;
@@ -35,7 +35,21 @@
   margin: 0 auto 0 0;
   font: 600 clamp(20px, 2vw, 30px) var(--display);
 }
-.drop-heading h1 svg, .drop-time span:first-child {
+.drop-heading .segments {
+  background: var(--glass);
+  border: 1px solid var(--rule);
+  margin-right: auto;
+}
+.drop-heading .segments button {
+  gap: 6px;
+  padding: 9px 14px;
+  justify-content: center;
+}
+.drop-heading .segments svg {
+  width: 16px;
+  height: 16px;
+}
+.drop-time span:first-child {
   color: var(--amber);
 }
 .drop-heading label {
@@ -73,7 +87,7 @@
 }
 .drop-lane {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr auto auto;
   border: 1px solid color-mix(in srgb, var(--tint) 21%, transparent);
   border-radius: 19px;
   overflow: hidden;
@@ -168,9 +182,13 @@
   left: 50%;
   transform: translateX(-50%);
 }
+.drop-peak-line {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px dashed var(--tint);
+  opacity: 0.65;
+}
 .drop-trail {
-  top: 0;
-  height: var(--flight);
   border-left: 2px dotted var(--tint);
 }
 .drop-shadow {
@@ -208,6 +226,25 @@
 .drop-metrics dd {
   margin: 3px 0 0;
   font: 550 clamp(14px, 1.5vw, 20px) var(--mono);
+}
+.drop-peak {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  font-weight: 650;
+  background: color-mix(in srgb, var(--tint) 11%, #060b13);
+  color: var(--tint);
+}
+.drop-peak:focus-visible {
+  outline-offset: -4px;
+}
+.drop-peak:hover {
+  background: color-mix(in srgb, var(--tint) 20%, #060b13);
+}
+.drop-peak b {
+  font-family: var(--mono);
 }
 .drop-controls {
   text-align: center;
@@ -264,6 +301,16 @@
   font-size: 12px;
 }
 @media (max-width: 700px) {
+  .drop-heading .segments button {
+    padding-inline: 10px;
+  }
+  .drop-peak {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .drop-peak svg {
+    width: 15px;
+  }
   .drop-world {
     flex-direction: column;
     gap: 0;
@@ -308,6 +355,23 @@
     text-wrap: balance;
   }
 }
+@media (max-width: 530px) {
+  .drop-heading {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    row-gap: 4px;
+  }
+  .drop-heading h1, .drop-heading .icon {
+    grid-row: 1;
+  }
+  .drop-heading .icon {
+    grid-column: 2;
+    justify-self: end;
+  }
+  .drop-heading .segments {
+    width: 100%;
+  }
+}
 @media (max-width: 480px) {
   .gravity-drop {
     --gap: 12px;
@@ -332,6 +396,10 @@
   }
 }
 @media (max-width: 378px) {
+  .drop-scale span {
+    padding-left: 6px;
+    font-size: 10px;
+  }
   .drop-buttons button {
     padding-inline: 9px;
     font-size: 12px;
@@ -340,11 +408,35 @@
   .drop-buttons .drop-start {
     min-width: 95px;
   }
-  .drop-buttons button:nth-child(3) svg, .drop-heading h1 svg {
+  .drop-buttons button:nth-child(3) svg {
     display: none;
   }
   .drop-metrics dd {
     font-size: 11px;
+  }
+}
+@media (max-width: 530px) and (max-height: 680px) {
+  .gravity-drop {
+    --gap: 7px;
+  }
+  .drop-world {
+    padding-block: 2px;
+  }
+  .drop-world label {
+    min-height: 36px;
+  }
+  .drop-metrics {
+    padding-block: 7px;
+    gap: 3px;
+  }
+  .drop-metrics div {
+    padding-block: 1px;
+  }
+  .drop-peak {
+    min-height: 38px;
+  }
+  .drop-buttons {
+    margin-block: 7px;
   }
 }
 @media (orientation: landscape) and (max-height: 580px) {
@@ -378,6 +470,10 @@
   }
   .drop-metrics dt, .drop-metrics dd {
     font-size: 11px;
+  }
+  .drop-peak {
+    min-height: 34px;
+    font-size: 12px;
   }
   .drop-controls {
     align-self: center;

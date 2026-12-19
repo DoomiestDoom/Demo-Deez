@@ -35,3 +35,20 @@ export function fall(gravity: number, height: number, seconds: number) {
     landed,
   };
 }
+
+// Toss straight up from ground level. In vacuum the descent mirrors the
+// ascent. The speed fraction is zero at the peak and one at either endpoint.
+export function toss(gravity: number, speed: number, seconds: number) {
+  const peakTime = speed / gravity;
+  const peakHeight = speed ** 2 / (2 * gravity);
+  const duration = 2 * peakTime;
+  const fraction = peakTime > 0 ? Math.min(1, Math.abs(1 - seconds / peakTime)) : 1;
+  return {
+    peakTime,
+    peakHeight,
+    duration,
+    height: peakHeight * (1 - fraction ** 2),
+    speed: speed * fraction,
+    landed: seconds >= duration,
+  };
+}

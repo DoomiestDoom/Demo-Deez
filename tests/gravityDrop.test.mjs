@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fall, worlds } from '../src/engine/gravityDrop.ts';
+import { fall, toss, worlds } from '../src/engine/gravityDrop.ts';
 
 test('solid worlds use individual body gravity at their mean radii in m/s²', () => {
   assert.deepEqual(worlds.map(({ name, gravity }) => [name, gravity.toFixed(7)]), [
@@ -43,4 +43,36 @@ test('contact freezes altitude and impact speed on each world independently', ()
   assert.equal(moon.duration.toFixed(2), '3.51');
   assert.ok(earth.landed && !moon.landed);
   assert.equal(moon.height.toFixed(2), '6.75');
+});
+
+test('a vertical toss rises and falls symmetrically around its peak', () => {
+  const ascent = toss(2, 4, 1);
+  assert.deepEqual(ascent, {
+    peakTime: 2, peakHeight: 4, duration: 4, height: 3, speed: 2, landed: false,
+  });
+  assert.deepEqual(toss(2, 4, 3), ascent);
+  assert.deepEqual(toss(2, 4, 2), { ...ascent, height: 4, speed: 0 });
+});
+
+test('every toss starts and lands at ground level with the same speed', () => {
+  for (const { gravity } of worlds) {
+    for (const speed of [1, 2, 3, 4]) {
+      const start = toss(gravity, speed, 0);
+      const { peakTime, peakHeight, duration } = start;
+      assert.equal(start.height, 0);
+      assert.equal(start.speed, speed);
+      assert.equal(start.landed, false);
+      assert.deepEqual(toss(gravity, speed, -1), start);
+      assert.deepEqual(toss(gravity, speed, peakTime), { ...start, height: peakHeight, speed: 0 });
+      assert.deepEqual(toss(gravity, speed, duration), { ...start, landed: true });
+      assert.deepEqual(toss(gravity, speed, duration + 1), { ...start, landed: true });
+
+      // Check against the constant-acceleration equations on both legs.
+      for (const time of [duration / 3, 2 * duration / 3]) {
+        const sample = toss(gravity, speed, time);
+        assert.ok(Math.abs(sample.height - (speed * time - gravity * time ** 2 / 2)) < 1e-12);
+        assert.ok(Math.abs(sample.speed - Math.abs(speed - gravity * time)) < 1e-12);
+      }
+    }
+  }
 });

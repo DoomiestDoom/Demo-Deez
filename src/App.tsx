@@ -570,7 +570,7 @@ export default function App() {
         >
           <ArrowDownToLine aria-hidden="true" />
           {experiments ? (
-            <span>Gravity drop<small>Drop a ball on two worlds at once.</small></span>
+            <span>Gravity drop<small>Drop or toss a ball on two worlds.</small></span>
           ) : 'Gravity drop'}
           <ChevronRight aria-hidden="true" />
         </button>
@@ -680,7 +680,7 @@ export default function App() {
             <IconButton
               label="Experiments"
               step={9}
-              guide="Compare the sizes of planets, moons, asteroids and stars. Watch planets spin or drop a ball. In Light travel time, send a pulse from Jupiter to Saturn or try Earth to the Moon in real time."
+              guide="Compare sizes and spin, or send a light pulse between worlds. In Gravity drop, choose Toss to launch two balls at the same speed. Select a peak to see how high each ball goes."
               active={experiments}
               click={() => toggle('experiments')}
             >

@@ -1,11 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowDownToLine, ChevronDown, Pause, Play, RotateCcw, SkipForward, X } from 'lucide-react';
-import { fall, worlds } from './engine/gravityDrop';
+import { ArrowDownToLine, ArrowUpToLine, ChevronDown, Pause, Play, RotateCcw, SkipForward, X } from 'lucide-react';
+import { fall, toss, worlds } from './engine/gravityDrop';
 import { SOLAR_DATA } from './engine/solarData';
 import type { OrbitalEngine } from './engine/orbitalEngine';
 import './gravityDrop.css';
 
 type World = (typeof worlds)[number];
+type Sample = ReturnType<typeof fall | typeof toss>;
 const earth = worlds.find((body) => body.name === 'Earth')!;
 const moon = worlds.find((body) => body.name === 'Moon')!;
 const palette: Record<string, string> = {
@@ -17,6 +18,12 @@ const palette: Record<string, string> = {
 const seconds = (s: number) => s.toFixed(2) + ' s';
 const heightText = (m: number) => m > 0 && m < 0.005 ? '<0.01 m' : m.toFixed(2) + ' m';
 const place = (world: World) => world === moon ? 'the Moon' : world.name;
+
+function motion(sample: Sample, elapsed: number) {
+  if (sample.landed) return 'Impact';
+  if (!('peakTime' in sample)) return 'Speed';
+  return elapsed === sample.peakTime ? 'At peak' : elapsed < sample.peakTime ? 'Rising' : 'Falling';
+}
 
 // Deterministic silhouettes and stars are illustration only. Neither the
 // ball diameter nor the distant terrain is part of the vertical scale.
@@ -48,15 +55,20 @@ const Landscape = memo(function Landscape({ world }: { world: World }) {
 });
 
 function Lane({
-  world, label, choose, height, sample,
+  world, label, choose, height, sample, elapsed, seek,
 }: {
   world: World;
   label: string;
   choose: (world: World) => void;
   height: number;
-  sample: ReturnType<typeof fall>;
+  sample: Sample;
+  elapsed: number;
+  seek: (time: number) => void;
 }) {
   const progress = 1 - sample.height / height;
+  const tossSample = 'peakTime' in sample ? sample : null;
+  const peak = tossSample ? 1 - tossSample.peakHeight / height : 0;
+  const rising = tossSample && elapsed < tossSample.peakTime;
   return (
     <section
       className="drop-lane"
@@ -79,8 +91,12 @@ function Lane({
       <div className="drop-field" aria-hidden="true">
         <Landscape world={world} />
         <div className="drop-scale">
-          <span>{height} m</span><span>0 m</span>
-          <i className="drop-trail" />
+          <span>{tossSample ? heightText(height) : height + ' m'}</span><span>0 m</span>
+          {tossSample && <i className="drop-peak-line" style={{ top: peak * 100 + '%' }} />}
+          <i className="drop-trail" style={{
+            top: rising ? 'var(--flight)' : peak * 100 + '%',
+            bottom: rising ? 0 : 'calc(100% - var(--flight))',
+          }} />
           <i className="drop-shadow" style={{ opacity: 0.13 + 0.85 * progress ** 5 }} />
           <i className="drop-ball" />
         </div>
@@ -91,10 +107,19 @@ function Lane({
           <dd>{sample.landed ? seconds(sample.duration) : heightText(sample.height)}</dd>
         </div>
         <div>
-          <dt>{sample.landed ? 'Impact' : 'Speed'}</dt>
+          <dt>{motion(sample, elapsed)}</dt>
           <dd>{sample.speed.toFixed(2)} m/s</dd>
         </div>
       </dl>
+      {tossSample && (
+        <button
+          className="drop-peak"
+          aria-label={'Peak ' + heightText(tossSample.peakHeight) + ' on ' + place(world) + ', jump to ' + seconds(tossSample.peakTime)}
+          onClick={() => seek(tossSample.peakTime)}
+        >
+          <ArrowUpToLine aria-hidden="true" />Peak <b>{heightText(tossSample.peakHeight)}</b>
+        </button>
+      )}
     </section>
   );
 }
@@ -111,19 +136,30 @@ export function GravityDrop({
     return [earth, target && target !== earth ? target : moon];
   });
   const [height, setHeight] = useState(10);
+  const [tossing, setTossing] = useState(false);
+  const [speed, setSpeed] = useState(4);
   const [slow, setSlow] = useState(false);
   const [clock, setClock] = useState({ elapsed: 0, playing: false });
   const { elapsed, playing } = clock;
   const dialog = useRef<HTMLDialogElement>(null);
   const [a, b] = pair;
-  const samples = pair.map((w) => fall(w.gravity, height, elapsed));
+  const sampleAt = (world: World, time: number): Sample => tossing
+    ? toss(world.gravity, speed, time) : fall(world.gravity, height, time);
+  const samples = pair.map((w) => sampleAt(w, elapsed));
   const first = a.gravity > b.gravity ? 0 : 1;
   const last = 1 - first;
   const contact = samples[first].duration;
-  const duration = samples[last].duration;
+  const longest = samples[last];
+  const duration = longest.duration;
+  const scale = 'peakHeight' in longest ? longest.peakHeight : height;
   const finished = elapsed >= duration;
   const seek = (time: number) => setClock({ elapsed: time, playing: false });
   const toggle = () => setClock({ elapsed: finished ? 0 : elapsed, playing: !playing });
+  const changeMode = (next: boolean) => {
+    if (next === tossing) return;
+    seek(0);
+    setTossing(next);
+  };
   const choose = (i: number, world: World) => {
     seek(0);
     if (pair[1 - i] === world) setPair([b, a]);
@@ -165,15 +201,32 @@ export function GravityDrop({
     };
   }, [duration, playing, slow]);
 
-  // On Mercury and Mars a short drop can finish only milliseconds apart.
-  const gap = duration - contact;
-  const difference = gap < 0.01 ? Math.round(gap * 1000) + ' ms' : seconds(gap);
-  const result = 'The ball on ' + place(pair[first]) + ' lands ' + difference
-    + ' before the one on ' + place(pair[last]) + '.';
-  const remaining = fall(pair[last].gravity, height, contact).height;
-  const message = finished ? result
-    : elapsed >= contact ? 'At first landing, the ball on ' + place(pair[last]) + ' was still ' + heightText(remaining) + ' up.'
-    : 'Two balls, the same release height. Which will land first?';
+  function message() {
+    const early = place(pair[first]);
+    const late = place(pair[last]);
+    if (finished && tossing) {
+      // For equal launch speeds peak height is inversely proportional to gravity.
+      const ratio = (pair[first].gravity / pair[last].gravity).toFixed(2);
+      return `The ball rises ${ratio}× as high on ${late} as on ${early}.`;
+    }
+    if (finished) {
+      // On Mercury and Mars a short drop can finish only milliseconds apart.
+      const gap = duration - contact;
+      const difference = gap < 0.01 ? Math.round(gap * 1000) + ' ms' : seconds(gap);
+      return `The ball on ${early} lands ${difference} before the one on ${late}.`;
+    }
+    const peak = samples.findIndex((s) => 'peakTime' in s && elapsed === s.peakTime);
+    if (peak >= 0) {
+      return `On ${place(pair[peak])} the ball reaches ${heightText(samples[peak].height)} after ${seconds(elapsed)}.`;
+    }
+    if (elapsed >= contact) {
+      const other = sampleAt(pair[last], contact);
+      const direction = tossing ? ' and ' + motion(other, contact).toLowerCase() : '';
+      return `When the ball on ${early} lands, the one on ${late} is ${heightText(other.height)} up${direction}.`;
+    }
+    return tossing ? `Both balls launch straight up at ${speed} m/s. Choose a peak to pause there.`
+      : 'Two balls, the same release height. Which will land first?';
+  }
 
   return (
     <dialog
@@ -185,14 +238,26 @@ export function GravityDrop({
     >
       <div className="drop-lab">
         <div className="drop-heading">
-          <h1><ArrowDownToLine aria-hidden="true" />Gravity drop</h1>
+          <h1>Gravity drop</h1>
+          <div className="segments" role="group" aria-label="Ball motion">
+            <button aria-pressed={!tossing} onClick={() => changeMode(false)}>
+              <ArrowDownToLine aria-hidden="true" />Drop
+            </button>
+            <button aria-pressed={tossing} onClick={() => changeMode(true)}>
+              <ArrowUpToLine aria-hidden="true" />Toss
+            </button>
+          </div>
           <label>
-            <span>Release height</span>
-            <select aria-label="Release height" value={height} onChange={(e) => {
+            <span>{tossing ? 'Launch speed' : 'Release height'}</span>
+            <select aria-label={tossing ? 'Launch speed' : 'Release height'} value={tossing ? speed : height} onChange={(e) => {
               seek(0);
-              setHeight(Number(e.target.value));
+              const value = Number(e.target.value);
+              if (tossing) setSpeed(value);
+              else setHeight(value);
             }}>
-              {[1, 2, 10, 50, 100].map((m) => <option key={m} value={m}>{m} m</option>)}
+              {(tossing ? [1, 2, 3, 4] : [1, 2, 10, 50, 100]).map((value) => (
+                <option key={value} value={value}>{value} {tossing ? 'm/s' : 'm'}</option>
+              ))}
             </select>
           </label>
           <button className="icon" aria-label="Close gravity drop" onClick={close}><X /></button>
@@ -201,7 +266,7 @@ export function GravityDrop({
           {pair.map((world, i) => (
             <Lane
               key={i} world={world} label={i ? 'Right world' : 'Left world'}
-              choose={(next) => choose(i, next)} height={height} sample={samples[i]}
+              choose={(next) => choose(i, next)} height={scale} sample={samples[i]} elapsed={elapsed} seek={seek}
             />
           ))}
         </div>
@@ -212,7 +277,7 @@ export function GravityDrop({
               type="range" min={0} max={1000} step={1}
               aria-label="Elapsed time"
               aria-valuetext={[seconds(elapsed), ...samples.map((s, i) =>
-                pair[i].name + ' ' + (s.landed ? 'landed' : heightText(s.height))
+                pair[i].name + ' ' + (s.landed ? 'landed' : heightText(s.height) + (tossing ? ' ' + motion(s, elapsed) : ''))
               )].join(', ')}
               value={Math.round(1000 * elapsed / duration)}
               onPointerDown={() => seek(elapsed)}
@@ -221,17 +286,17 @@ export function GravityDrop({
             <span>{seconds(duration)}</span>
           </div>
           <div className="drop-buttons">
-            <button aria-label="Reset drop" className="icon" onClick={() => seek(0)}><RotateCcw /></button>
+            <button aria-label={tossing ? 'Reset toss' : 'Reset drop'} className="icon" onClick={() => seek(0)}><RotateCcw /></button>
             <button className="drop-start" onClick={toggle}>
               {playing ? <Pause /> : <Play />}
-              {playing ? 'Pause' : finished ? 'Replay' : elapsed > 0 ? 'Resume' : 'Drop both'}
+              {playing ? 'Pause' : finished ? 'Replay' : elapsed > 0 ? 'Resume' : tossing ? 'Toss both' : 'Drop both'}
             </button>
             <button onClick={() => seek(contact)}><SkipForward aria-hidden="true" />First landing</button>
             <button aria-label="¼× Slow motion" aria-pressed={slow} onClick={() => setSlow(!slow)}>
               ¼× <span>Slow motion</span>
             </button>
           </div>
-          <p role="status">{message}</p>
+          <p role="status">{message()}</p>
           <small>Vacuum · Constant gravity at mean radius · No rotation · Illustrative terrain</small>
         </div>
       </div>

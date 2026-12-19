@@ -446,16 +446,43 @@ async function checkGravityDrop(page, button, activate) {
   assert.equal(await world('Right').locator('option').count(), 14);
   await button('First landing').tap();
   assert.deepEqual(await readings.allTextContents(), ['1.43 s', '14.01 m/s', '8.35 m', '2.32 m/s']);
-  const heights = await drop.locator('.drop-scale').evaluateAll((scales) => scales.map((scale) => {
+  const ballHeights = () => drop.locator('.drop-scale').evaluateAll((scales) => scales.map((scale) => {
     const ball = scale.querySelector('.drop-ball').getBoundingClientRect();
     return (scale.getBoundingClientRect().bottom - ball.bottom - 1) / scale.clientHeight;
   }));
+  const heights = await ballHeights();
   assert.ok(Math.abs(heights[0]) < 0.01 && Math.abs(heights[1] - 0.835) < 0.01);
   const clock = drop.getByRole('slider', { name: 'Elapsed time' });
   await clock.press('End');
   assert.match(await drop.getByRole('status').textContent(), /2\.08 s before/);
   await clock.press('Home');
   assert.equal(await readings.first().textContent(), '10.00 m');
+
+  await activate('Toss');
+  const speed = drop.getByRole('combobox', { name: 'Launch speed' });
+  assert.equal(await speed.inputValue(), '4');
+  assert.deepEqual(await readings.allTextContents(), ['0.00 m', '4.00 m/s', '0.00 m', '4.00 m/s']);
+  await drop.getByRole('button', { name: /^Peak 0\.81 m on Earth/ }).tap();
+  assert.deepEqual(await readings.allTextContents(), ['0.81 m', '0.00 m/s', '1.49 m', '3.34 m/s']);
+  assert.match(await clock.getAttribute('aria-valuetext'), /Earth 0\.81 m At peak, Moon 1\.49 m Rising/);
+  const [earth, moon] = await ballHeights();
+  assert.ok(Math.abs(earth - 0.165) < 0.01 && Math.abs(moon - 0.303) < 0.01);
+  await activate('First landing');
+  assert.match(await drop.getByRole('status').textContent(), /2\.72 m up and rising/);
+  await drop.getByRole('button', { name: /^Peak 4\.93 m on the Moon/ }).press('Enter');
+  assert.deepEqual(await readings.allTextContents(), ['0.81 s', '4.00 m/s', '4.93 m', '0.00 m/s']);
+  await clock.press('ArrowRight');
+  assert.match(await clock.getAttribute('aria-valuetext'), /Falling/);
+  await clock.press('End');
+  assert.match(await drop.getByRole('status').textContent(), /6\.05× as high on the Moon/);
+  await speed.selectOption('2');
+  assert.equal(await clock.inputValue(), '0');
+  assert.equal(await readings.nth(1).textContent(), '2.00 m/s');
+  await activate('Toss both');
+  await activate('Drop');
+  assert.equal(await readings.first().textContent(), '10.00 m');
+  assert.equal(await button('Drop both').count(), 1);
+
   await world('Right').selectOption('Mars');
   await drop.getByRole('combobox', { name: 'Release height' }).selectOption('1');
   await activate('Drop both');

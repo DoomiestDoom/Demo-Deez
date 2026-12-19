@@ -368,9 +368,20 @@ Earth lands after 1.43 s, the other ball still has 8.35 m to fall. Drag
 the time slider, use its arrow keys or play at quarter speed to follow
 both balls. Each side records the landing time and speed at impact.
 
-The model starts both balls from rest in a vacuum. It uses each world's
-own gravitational parameter divided by its mean radius squared, holding
-gravity constant over the drop. It ignores rotation and local terrain.
+Switch to **Toss** to launch both balls straight up from the ground at
+the same speed. Choose 1, 2, 3 or 4 m/s and press **Toss both**. The
+dashed lines mark the peaks on a shared height scale. Select either
+**Peak** button to pause there. At 4 m/s, the ball on Earth reaches
+0.81 m after 0.41 s. By the time it lands, the ball on the Moon is
+still rising toward 4.93 m.
+
+Both experiments assume a vacuum. The model uses each world's own
+gravitational parameter divided by its mean radius squared, holding
+gravity constant throughout the flight. A ball dropped from rest falls
+a distance of ½gt². A ball tossed upward at speed v reaches its peak
+after v/g seconds at a height of v²/(2g). At the same launch speed,
+halving gravity doubles the peak height and the time in the air.
+The model ignores rotation and local terrain.
 The landscapes and ball sizes are illustrative. Closing the experiment
 returns to your previous simulation time and playback setting.
 

@@ -1,21 +1,32 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, ChevronDown, Circle, Columns2, MoveHorizontal, Ruler, X } from 'lucide-react';
+import { ArrowLeftRight, ChevronDown, Circle, Columns2, MoveHorizontal, Rotate3D, Ruler, X } from 'lucide-react';
 import { SOLAR_DATA } from './engine/solarData';
+import { solarRotationInfo, formatSpinTime } from './engine/solarRotation';
 import { compareSizes, formatDiameter, formatRatio, sizeLayout } from './engine/sizeComparison';
+import { spinLayout } from './engine/spinComparison';
+import { SpinView } from './SpinView';
 import type { OrbitalEngine } from './engine/orbitalEngine';
 import type { SizeScene } from './engine/sizeScene';
 import './sizeComparison.css';
 
 type Pair = [number, number];
 
-function Picker({ value, label, select }: { value: number; label: string; select: (index: number) => void }) {
+function Picker({ value, label, spinning, select }: {
+  value: number; label: string; spinning: boolean; select: (index: number) => void;
+}) {
+  const spin = spinning && solarRotationInfo(value);
   return (
     <label className="size-picker">
       <span>{SOLAR_DATA[value].name} <ChevronDown aria-hidden="true" /></span>
-      <small id={'diameter-' + value}>{formatDiameter(value)}</small>
+      <small id={'measure-' + value}>
+        {spin ? <>
+          {formatSpinTime(spin.periodHours, spin.periodHours, 'd')} per turn
+          <span className="axial-tilt">{spin.tiltDegrees.toFixed(2)}° tilt{spin.retrograde && ' · Retrograde'}</span>
+        </> : formatDiameter(value)}
+      </small>
       <select
         aria-label={label}
-        aria-describedby={'diameter-' + value}
+        aria-describedby={'measure-' + value}
         value={value}
         onChange={(e) => select(Number(e.target.value))}
       >
@@ -33,8 +44,10 @@ export function SizeComparison({
   close: () => void;
 }) {
   const [pair, setPair] = useState<Pair>(initial === 3 ? [3, 4] : [3, initial]);
-  const [overlay, setOverlay] = useState(false);
-  const [layout, setLayout] = useState<ReturnType<typeof sizeLayout>>();
+  const [view, setView] = useState<'side' | 'overlay' | 'spin'>('side');
+  const overlay = view === 'overlay';
+  const spinning = view === 'spin';
+  const [layout, setLayout] = useState<ReturnType<typeof spinLayout>>();
   const [angle, setAngle] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -61,7 +74,7 @@ export function SizeComparison({
     const position = () => {
       const { left, top, width, height } = area.getBoundingClientRect();
       if (!width || !height) return;
-      const frame = sizeLayout(a, b, width, height, overlay);
+      const frame = spinning ? spinLayout(width, height) : sizeLayout(a, b, width, height, overlay);
       scene.current?.show(pair, frame.disks, left, top);
       setLayout(frame);
     };
@@ -70,7 +83,7 @@ export function SizeComparison({
     observer.observe(area);
     observer.observe(dialog.current!);
     return () => observer.disconnect();
-  }, [engine, pair, overlay]);
+  }, [engine, pair, overlay, spinning]);
 
   useLayoutEffect(() => {
     if (scene.current) scene.current.angle = angle * Math.PI / 180;
@@ -80,91 +93,104 @@ export function SizeComparison({
     <dialog
       ref={dialog}
       className="compare-sizes"
-      aria-label="Compare sizes"
+      data-view={view}
+      aria-label="Compare sizes & spin"
       onCancel={close}
       onKeyDown={(event) => event.stopPropagation()}
     >
       <div className="size-heading">
-        <h1><Ruler aria-hidden="true" />Compare sizes</h1>
+        <h1><Ruler aria-hidden="true" />Compare sizes &amp; spin</h1>
         <div className="segments" role="group" aria-label="Comparison view">
-          <button aria-pressed={!overlay} onClick={() => setOverlay(false)}>
+          <button aria-pressed={view === 'side'} onClick={() => setView('side')}>
             <Columns2 aria-hidden="true" />Side by side
           </button>
-          <button aria-pressed={overlay} onClick={() => setOverlay(true)}>
+          <button aria-pressed={overlay} onClick={() => setView('overlay')}>
             <Circle aria-hidden="true" />Overlay
+          </button>
+          <button aria-pressed={spinning} onClick={() => setView('spin')}>
+            <Rotate3D aria-hidden="true" />Spin
           </button>
         </div>
         <button className="icon" onClick={close} aria-label="Close comparison"><X /></button>
       </div>
       <div className="size-pair">
-        <Picker value={a} label="First body" select={(value) => value === b ? swap() : setPair([value, b])} />
+        <Picker value={a} spinning={spinning} label="First body" select={(value) => value === b ? swap() : setPair([value, b])} />
         <button className="icon" aria-label="Swap bodies" onClick={swap}><ArrowLeftRight /></button>
-        <Picker value={b} label="Second body" select={(value) => value === a ? swap() : setPair([a, value])} />
+        <Picker value={b} spinning={spinning} label="Second body" select={(value) => value === a ? swap() : setPair([a, value])} />
       </div>
-      <div
-        className="size-stage"
-        data-vertical={layout?.vertical}
-        ref={stage}
-        role="slider"
-        aria-label="Rotate both bodies"
-        aria-valuemin={0}
-        aria-valuemax={360}
-        aria-valuenow={angle}
-        aria-valuetext={angle + ' degrees'}
-        tabIndex={0}
-        onKeyDown={(event) => {
-          const keys: Record<string, number> = {
-            ArrowLeft: angle - 15, ArrowDown: angle - 15, ArrowRight: angle + 15, ArrowUp: angle + 15,
-            Home: 0, End: 360,
-          };
-          if (!Object.hasOwn(keys, event.key)) return;
-          event.preventDefault();
-          const next = keys[event.key];
-          setAngle(next === 360 ? next : (next + 360) % 360);
-        }}
-        onPointerDown={(event) => {
-          if (!event.isPrimary || event.button !== 0) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          drag.current = { start: event.clientX, angle };
-        }}
-        onPointerMove={(event) => {
-          if (!event.isPrimary || !drag.current) return;
-          const delta = 360 * (event.clientX - drag.current.start) / event.currentTarget.clientWidth;
-          setAngle((Math.round(drag.current.angle + delta) % 360 + 360) % 360);
-        }}
-        onLostPointerCapture={() => { drag.current = null; }}
-      >
-        {layout?.disks.map(({ x, y, radius }, i) => {
-          const diameter = 2 * radius;
-          const marker = radius < 6;
-          const vertical = layout.vertical;
-          return (
-            <i
-              key={i}
-              aria-hidden="true"
-              className={marker ? 'size-marker' : overlay ? 'size-outline' : 'size-rule'}
-              style={marker || overlay
-                ? { left: x, top: y, width: marker ? 20 : diameter, height: marker ? 20 : diameter }
-                : vertical
-                  ? { left: x - radius - 12, top: y - radius, height: diameter }
-                  : { left: x - radius, top: y + radius + 12, width: diameter }}
-            />
-          );
-        })}
-      </div>
-      <div className="size-caption">
-        <p aria-live="polite" aria-atomic="true">
-          {larger === 0 ? 'The Sun' : SOLAR_DATA[larger].name}
-          {' '}has <strong>{formatRatio(diameterRatio)}</strong> the diameter and{' '}
-          <strong>{formatRatio(volumeRatio)}</strong> the volume of{' '}
-          {smaller === 9 ? 'the Moon' : SOLAR_DATA[smaller].name}.
-        </p>
-        <small>
-          <MoveHorizontal aria-hidden="true" /> Drag to turn
-          <span>Mean diameters · Rings omitted</span>
-          {tiny && <span>Dashed circle locates {smaller === 9 ? 'the Moon' : SOLAR_DATA[smaller].name}</span>}
-        </small>
-      </div>
+      {spinning ? (
+        <SpinView
+          key={Math.min(a, b) + '/' + Math.max(a, b)}
+          pair={pair} stage={stage} disks={layout?.disks} scene={scene}
+        />
+      ) : (
+        <>
+          <div
+            className="size-stage"
+            data-vertical={layout?.vertical}
+            ref={stage}
+            role="slider"
+            aria-label="Rotate both bodies"
+            aria-valuemin={0}
+            aria-valuemax={360}
+            aria-valuenow={angle}
+            aria-valuetext={angle + ' degrees'}
+            tabIndex={0}
+            onKeyDown={(event) => {
+              const keys: Record<string, number> = {
+                ArrowLeft: angle - 15, ArrowDown: angle - 15, ArrowRight: angle + 15, ArrowUp: angle + 15,
+                Home: 0, End: 360,
+              };
+              if (!Object.hasOwn(keys, event.key)) return;
+              event.preventDefault();
+              const next = keys[event.key];
+              setAngle(next === 360 ? next : (next + 360) % 360);
+            }}
+            onPointerDown={(event) => {
+              if (!event.isPrimary || event.button !== 0) return;
+              event.currentTarget.setPointerCapture(event.pointerId);
+              drag.current = { start: event.clientX, angle };
+            }}
+            onPointerMove={(event) => {
+              if (!event.isPrimary || !drag.current) return;
+              const delta = 360 * (event.clientX - drag.current.start) / event.currentTarget.clientWidth;
+              setAngle((Math.round(drag.current.angle + delta) % 360 + 360) % 360);
+            }}
+            onLostPointerCapture={() => { drag.current = null; }}
+          >
+            {layout?.disks.map(({ x, y, radius }, i) => {
+              const diameter = 2 * radius;
+              const marker = radius < 6;
+              const vertical = layout.vertical;
+              return (
+                <i
+                  key={i}
+                  aria-hidden="true"
+                  className={marker ? 'size-marker' : overlay ? 'size-outline' : 'size-rule'}
+                  style={marker || overlay
+                    ? { left: x, top: y, width: marker ? 20 : diameter, height: marker ? 20 : diameter }
+                    : vertical
+                      ? { left: x - radius - 12, top: y - radius, height: diameter }
+                      : { left: x - radius, top: y + radius + 12, width: diameter }}
+                />
+              );
+            })}
+          </div>
+          <div className="size-caption">
+            <p aria-live="polite" aria-atomic="true">
+              {larger === 0 ? 'The Sun' : SOLAR_DATA[larger].name}
+              {' '}has <strong>{formatRatio(diameterRatio)}</strong> the diameter and{' '}
+              <strong>{formatRatio(volumeRatio)}</strong> the volume of{' '}
+              {smaller === 9 ? 'the Moon' : SOLAR_DATA[smaller].name}.
+            </p>
+            <small>
+              <MoveHorizontal aria-hidden="true" /> Drag to turn
+              <span>Mean diameters · Rings omitted</span>
+              {tiny && <span>Dashed circle locates {smaller === 9 ? 'the Moon' : SOLAR_DATA[smaller].name}</span>}
+            </small>
+          </div>
+        </>
+      )}
     </dialog>
   );
 }

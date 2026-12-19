@@ -335,3 +335,214 @@
     line-height: 1.25;
   }
 }
+
+.size-picker .axial-tilt {
+  display: block;
+  color: var(--dim);
+  font: 500 12px/1.4 'Plus Jakarta Sans Variable', sans-serif;
+  margin-top: 3px;
+}
+.spin-stage {
+  position: relative;
+}
+.spin-axis {
+  position: absolute;
+  color: var(--first-world);
+  pointer-events: none;
+}
+.spin-axis:last-child {
+  color: var(--second-world);
+}
+.spin-axis svg {
+  position: absolute;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 1px 2px #000);
+}
+.spin-axis span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 600 clamp(14px, 1.6vw, 20px)/1.2 var(--display);
+  text-shadow: 0 1px 4px black;
+}
+.spin-axis em {
+  font-style: normal;
+}
+.spin-axis b {
+  margin-left: 4px;
+  color: var(--ink);
+  font: 500 0.9em var(--mono);
+}
+.spin-caption {
+  text-align: center;
+}
+.spin-caption p {
+  font: 500 clamp(18px, 1.8vw, 26px)/1.25 var(--display);
+  text-wrap: balance;
+}
+.spin-caption strong {
+  color: var(--amber);
+  font-weight: 600;
+}
+.spin-caption small, .spin-caption small span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.spin-caption small {
+  color: var(--dim);
+  font-size: 13px;
+  gap: 1.4em;
+}
+.spin-caption small svg {
+  width: 1.15em;
+  height: 1.15em;
+  color: var(--ink);
+}
+.spin-controls {
+  display: grid;
+  grid-template-columns: 119px minmax(60px, 1fr) auto auto;
+  align-items: center;
+  width: min(580px, 100%);
+  gap: 14px;
+  margin: clamp(8px, 1.5dvh, 15px) auto;
+}
+.spin-controls input[type='range'] {
+  margin: 0;
+  height: 36px;
+  outline-offset: -3px;
+}
+.spin-controls span {
+  font: 500 14px var(--mono);
+}
+.spin-controls .primary {
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .size-heading {
+    grid-template-columns: auto 1fr auto;
+    column-gap: 12px;
+  }
+  .size-heading .segments {
+    justify-self: center;
+  }
+  .size-heading .segments button {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 740px) {
+  .spin-caption small, .size-picker .axial-tilt {
+    font-size: 11px;
+  }
+  .spin-controls {
+    grid-template-columns: 101px minmax(50px, 1fr) auto auto;
+    gap: 8px;
+  }
+  .spin-controls .primary {
+    padding: 10px 4px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .spin-controls span {
+    font-size: 12px;
+  }
+  .spin-controls .icon {
+    width: 35px;
+    height: 35px;
+  }
+  .size-heading .segments button {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  .size-heading {
+    grid-template-columns: 1fr auto;
+  }
+}
+@media (max-width: 380px) {
+  .size-heading .segments svg {
+    display: none;
+  }
+  .size-heading .segments button {
+    padding-inline: 5px;
+  }
+  .size-picker .axial-tilt {
+    font-size: 10px;
+  }
+  .size-picker {
+    padding-inline: 3px;
+  }
+  .size-picker small {
+    font-size: 10px;
+  }
+  .spin-controls {
+    gap: 5px;
+    grid-template-columns: 78px minmax(44px, 1fr) auto auto;
+  }
+  .spin-controls .primary svg {
+    display: none;
+  }
+  .spin-axis span {
+    font-size: 12px;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .compare-sizes[data-view=spin] {
+    grid-template-columns: minmax(154px, 27%) 1fr;
+  }
+  .spin-stage {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .spin-caption {
+    grid-column: 1 / -1;
+  }
+  .spin-caption p {
+    font-size: 16px;
+  }
+  .spin-controls {
+    margin: 4px auto;
+  }
+  .spin-caption small {
+    font-size: 11px;
+  }
+  .size-picker .axial-tilt {
+    font-size: 10px;
+    margin-top: 1px;
+  }
+  .spin-axis span {
+    font-size: 13px;
+  }
+}
+@media (orientation: landscape) and (max-width: 660px) {
+  .size-heading h1 {
+    display: none;
+  }
+  .size-heading {
+    grid-template-columns: 1fr auto;
+  }
+  .size-heading .segments {
+    width: min(100%, 370px);
+  }
+}
+@media (orientation: landscape) and (max-height: 375px) {
+  .compare-sizes[open] {
+    row-gap: 4px;
+  }
+  .spin-caption p {
+    font-size: 14px;
+  }
+  .spin-controls {
+    margin-block: 4px;
+  }
+  .spin-axis span {
+    font-size: 12px;
+  }
+}
+@media (orientation: landscape) and (max-width: 436px) {
+  .spin-axis em {
+    display: none;
+  }
+}

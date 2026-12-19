@@ -496,7 +496,7 @@ export default function App() {
           }
         }}
       >
-        <Ruler aria-hidden="true" /> Compare sizes <ChevronRight aria-hidden="true" />
+        <Ruler aria-hidden="true" /> Compare sizes &amp; spin <ChevronRight aria-hidden="true" />
       </button>
       {(menu === 'view' || [1, 2, 3, 4, 9].includes(selectedWorld ?? -1)) && (
         <button
@@ -624,7 +624,7 @@ export default function App() {
             </IconButton>
             <IconButton
               label="View options"
-              guide="Try Gravity drop to release a ball on two worlds at once. Compare sizes or send a light pulse. Adjust the sky, labels, trails, orbits and screensaver."
+              guide="Open Compare sizes & spin, then choose Spin to watch two worlds turn at their own rates. Try Gravity drop or send a light pulse. Adjust the sky, labels, trails, orbits and screensaver."
               active={menu === 'view'}
               click={() => toggle('view')}
             >

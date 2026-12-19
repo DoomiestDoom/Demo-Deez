@@ -31,7 +31,7 @@ import type {
   ToolId,
 } from './types';
 import { KM_PER_UNIT, MASS_KG, SPEED_KMS, UNITS_PER_AU } from './engine/solar';
-import { solarRotationInfo } from './engine/solarRotation';
+import { formatSpinTime, solarRotationInfo } from './engine/solarRotation';
 import { BODY_SPECS, type OrbitalEngine } from './engine/orbitalEngine';
 import {
   readSharedSnapshot,
@@ -641,12 +641,7 @@ function readings(b: SelectedBodyInfo) {
       ['Mean radius', km + ' km'],
       ...(spin
         ? [
-            [
-              'Spin period',
-              spin.periodHours < 48
-                ? spin.periodHours.toFixed(2) + ' h'
-                : (spin.periodHours / 24).toFixed(2) + ' days',
-            ],
+            ['Spin period', formatSpinTime(spin.periodHours)],
             ['Axial tilt', spin.tiltDegrees.toFixed(2) + '°' + (spin.retrograde ? ' · retrograde' : '')],
           ]
         : []),

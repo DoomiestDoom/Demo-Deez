@@ -111,3 +111,6 @@ const rotationInfo = solarBodies().map((body, index, bodies) => {
 export function solarRotationInfo(index: number) {
   return rotationInfo[index];
 }
+
+export const formatSpinTime = (hours: number, span = hours, dayUnit = 'days') =>
+  span < 48 ? hours.toFixed(2) + ' h' : (hours / 24).toFixed(2) + ' ' + dayUnit;

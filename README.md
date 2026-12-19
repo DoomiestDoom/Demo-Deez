@@ -261,8 +261,8 @@ stay visible while you browse, search or edit settings.
 
 ## Compare sizes
 
-Open **View options → Compare sizes** in the Solar System or choose
-**Compare sizes** in a body's inspector. Choose two names to see the
+Open **View options → Compare sizes & spin** in the Solar System or choose
+**Compare sizes & spin** in a body's inspector. Choose two names to see the
 Sun, Moon or any of the eight planets at the same scale. Try Earth and
 Jupiter, then choose **Overlay** to center Earth in front of Jupiter.
 Drag across the view to turn both worlds together. With the view focused,
@@ -276,6 +276,23 @@ independent of edits, display enlargement and stellar evolution. The volume
 ratio is the cube of the unrounded diameter ratio. Rings, polar flattening
 and atmospheric glow are omitted. The spacing and rotation illustrate the
 comparison and do not represent orbital positions or spin rates.
+
+### Compare spin
+
+Choose **Spin** to give both globes the same display size. Pick Earth
+and Jupiter, then press **Play spin**. In the 9.92 hours Jupiter takes
+to turn once, Earth turns 149.28°. Drag the time slider or use its arrow
+keys to pause and inspect any point. **Home** goes to the start and
+**End** finishes the faster body's turn. Try Uranus for a sideways axis
+or Venus for a slow retrograde turn.
+
+The [spin comparison](src/engine/spinComparison.ts) uses the simulator's
+[mean sidereal rotation rates and axial tilts](src/engine/solarRotation.ts).
+One turn is measured relative to the stars. Each orbit is shown edge-on,
+with its normal pointing up. The Sun uses the ecliptic as its reference
+plane. Arrows follow angular momentum. A dot on each equator starts
+facing you and turns hollow on the far side. Starting longitudes are
+illustrative. The model ignores differential rotation and cloud motion.
 
 ## Try a gravity drop
 

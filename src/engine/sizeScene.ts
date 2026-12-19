@@ -2,6 +2,7 @@ import { Group, OrthographicCamera, PerspectiveCamera, Scene, Vector3, type WebG
 import { createBodyArt, disposeBodyArt, updateBodyArt } from './bodyArt';
 import { SOLAR_DATA } from './solarData';
 import type { Disk } from './sizeComparison';
+import { spinPose } from './spinComparison';
 import { Sky } from './sky';
 import type { BodyClass } from '../types';
 
@@ -36,6 +37,7 @@ export class SizeScene {
     mass: 1,
   };
   angle = 0;
+  spinHours?: number;
 
   constructor() {
     this.camera.position.z = 100000;
@@ -75,7 +77,9 @@ export class SizeScene {
     }
     this.sky.update(this.skyCamera, false, undefined, true);
     for (const body of this.worlds) {
-      body.coreMesh.rotation.y = this.angle + (body.index === 3 ? -0.3 : 0);
+      const pose = this.spinHours === undefined ? null : spinPose(body.index, this.spinHours);
+      body.group.rotation.z = pose?.roll ?? 0;
+      body.coreMesh.rotation.y = (pose?.phase ?? this.angle) + (body.index === 3 ? -0.3 : 0);
     }
     renderer.render(this.scene, this.camera);
   }

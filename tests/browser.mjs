@@ -115,8 +115,122 @@ test(
   },
 );
 
+async function checkGuide(page, button, activate) {
+  const guide = page.locator('dialog.guide');
+  const title = guide.locator('h2');
+  const picker = guide.getByRole('combobox', { name: 'Tour stop' });
+  await guide.getByText('Welcome to Orbitona', { exact: true }).waitFor();
+  await button('Start tour').tap();
+  await picker.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+
+  // Discover the actual controls independently of the tour. A new button
+  // without a hint or a missing stop should fail the same build that adds it.
+  const controls = await page.locator('.hud > :is(header, nav, footer) button').evaluateAll((buttons) =>
+    buttons.map((el) => ({
+      name: (el.getAttribute('aria-label') || el.textContent).trim().replace(/ \(\d+\)$/, ''),
+      visible: !!el.getClientRects().length,
+      hint: el.dataset.guide?.trim(),
+      step: el.dataset.step,
+    })),
+  );
+  const choices = await picker.locator('option').allTextContents();
+  for (const { name, visible, hint, step } of controls) {
+    assert.ok(hint, `Missing guide text for ${name}`);
+    if (visible) assert.ok(choices.includes(name), `Missing tour stop for ${name}`);
+    if (step !== undefined) assert.match(step, /^\d+$/, name);
+  }
+  const steps = controls.filter((c) => c.visible && c.step !== undefined).sort((a, b) => a.step - b.step);
+  assert.equal(new Set(steps.map((c) => Number(c.step))).size, steps.length);
+  assert.deepEqual(
+    steps.slice(0, 2).map((c) => c.name),
+    ['Explore', 'Search objects'],
+  );
+
+  // The tool strip moves from the bottom to the left edge on rotation.
+  const checkPosition = () =>
+    page.waitForFunction(
+      (step) => {
+        const target = document.querySelector(`.hud [data-step="${step}"]`).getBoundingClientRect();
+        const card = document.querySelector('.guide-card')?.getBoundingClientRect();
+        const spot = document.querySelector('.guide-spot')?.getBoundingClientRect();
+        if (!card || !spot) return false;
+        const x = target.left + target.width / 2;
+        const y = target.top + target.height / 2;
+        if (x < spot.left || x > spot.right || y < spot.top || y > spot.bottom) return false;
+        return (
+          card.bottom <= spot.top ||
+          card.top >= spot.bottom ||
+          card.right <= spot.left ||
+          card.left >= spot.right
+        );
+      },
+      steps[0].step,
+      { timeout: 20000 },
+    );
+  await checkPosition();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await checkPosition();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkPosition();
+  await page.keyboard.press('/');
+  await page.keyboard.press('f');
+  assert.equal(await page.locator('.object-finder, .tour-caption').count(), 0);
+  // A tap on a destructive tool in the tour should only explain it.
+  const nova = await page.locator('.tools button[aria-label^="Supernova"]').boundingBox();
+  assert.ok(nova);
+  await page.touchscreen.tap(nova.x + nova.width / 2, nova.y + nova.height / 2);
+  assert.equal(await title.textContent(), 'Supernova');
+  assert.equal(await page.locator('.tools button[aria-pressed="true"]').getAttribute('data-step'), '1');
+  await activate('Resume');
+  await activate('Next');
+  assert.equal(await title.textContent(), 'Search objects');
+  await activate('Back');
+  for (const [index, step] of steps.entries()) {
+    assert.equal(await title.textContent(), step.name);
+    await activate(index === steps.length - 1 ? 'Finish' : 'Next');
+  }
+  await guide.waitFor({ state: 'hidden' });
+  await page.reload();
+  await page.getByText('10 bodies', { exact: true }).waitFor();
+  assert.equal(await guide.isVisible(), false);
+  await activate('Controls');
+  assert.equal(await button('What’s new').count(), 0);
+  await activate('Replay tour');
+  await picker.waitFor();
+  assert.equal(await title.textContent(), 'Explore');
+  const extra = controls.find((c) => c.visible && c.step === undefined);
+  assert.ok(extra);
+  await picker.selectOption({ label: extra.name });
+  assert.equal(await title.textContent(), extra.name);
+  await button('Skip tour').tap();
+  await guide.waitFor({ state: 'hidden' });
+
+  // Simulate an earlier release with no Search and a different Explore hint.
+  // Only the two affected stops should appear in the optional update tour.
+  await page.evaluate(() => {
+    const key = 'orbitona.guide';
+    const history = JSON.parse(localStorage.getItem(key)).map((s) => JSON.parse(s));
+    const previous = history.filter(([title]) => title !== 'Search objects');
+    previous.find(([title]) => title === 'Explore')[1] = 'Previous hint';
+    localStorage.setItem(key, JSON.stringify(previous.map((entry) => JSON.stringify(entry))));
+  });
+  await page.reload();
+  await button('Controls').waitFor();
+  assert.equal(await guide.isVisible(), false);
+  await activate('Controls');
+  await activate('What’s new');
+  await picker.waitFor();
+  const changes = [await title.textContent()];
+  await activate('Next');
+  changes.push(await title.textContent());
+  assert.deepEqual(changes.sort(), ['Explore', 'Search objects']);
+  await activate('Finish');
+  await guide.waitFor({ state: 'hidden' });
+}
+
 test(
-  'offline keyboard and touch controls, solar calendar, Milky Way, moon catalog, orbit challenge and persistence',
+  'offline first-use tour, keyboard and touch controls, solar calendar, Milky Way, moon catalog, orbit challenge and persistence',
   { timeout: 900000 },
   async (t) => {
     const browser = await chromium.launch({
@@ -171,6 +285,7 @@ test(
     // Present-day TDB falls on the next day for this UTC instant.
     await page.clock.setFixedTime(new Date('2028-02-28T23:59:30Z'));
     await page.goto(new URL('../dist/Orbitona.html', import.meta.url).href);
+    await checkGuide(page, button, activate);
     await count(10);
     assert.match(await page.title(), /^Orbitona ·/);
     assert.equal((await page.locator('.wordmark').textContent()).trim(), 'ORBITONA');

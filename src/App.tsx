@@ -48,6 +48,7 @@ import { MilkyWay, GalaxyIcon } from './MilkyWay';
 import { SolarDate } from './SolarDate';
 import { SolarTimeline } from './SolarTimeline';
 import { ageDay, DAYS_PER_GYR, solarEnd } from './engine/liveSun';
+import { Guide, useGuide } from './Guide';
 import { useIdleControls } from './useIdleControls';
 import { useScreensaver } from './useScreensaver';
 import { ScreensaverControls } from './ScreensaverControls';
@@ -108,6 +109,9 @@ type Menu =
 
 function IconButton({
   label,
+  guide,
+  step,
+  toggleLabel,
   children,
   active,
   disabled,
@@ -116,6 +120,9 @@ function IconButton({
   styleName = '',
 }: {
   label: string;
+  guide: string;
+  step?: number;
+  toggleLabel?: boolean;
   children: ReactNode;
   active?: boolean;
   disabled?: boolean;
@@ -128,6 +135,9 @@ function IconButton({
       className={'icon tip ' + position + ' ' + styleName}
       aria-label={label}
       data-tip={label}
+      data-guide={guide}
+      data-step={step}
+      data-toggle-label={toggleLabel}
       aria-pressed={active}
       disabled={disabled}
       onClick={click}
@@ -174,7 +184,10 @@ export default function App() {
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState(false);
   const companion = typeof menu === 'object' ? menu?.companion : undefined;
+  const guide = useGuide(!!stats && !error);
+  const guiding = !!guide.mode;
   const browsing =
+    guiding ||
     finding ||
     !!evolution ||
     (menu !== null &&
@@ -235,6 +248,7 @@ export default function App() {
         if (state && engine.current === app) {
           setGalaxy(null);
           setEvolution(null);
+          guide.interrupt();
           app.restore(state);
           notify('Shared simulation loaded and paused');
         }
@@ -253,7 +267,7 @@ export default function App() {
       app.dispose();
       engine.current = null;
     };
-  }, [sync, notify]);
+  }, [sync, notify, guide.interrupt]);
 
   const preset = stats?.preset ?? 'solar';
   const scene = scenes.find((p) => p.id === preset)!;
@@ -350,7 +364,7 @@ export default function App() {
   }
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (tour.active || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      if (guiding || tour.active || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
       const key = e.key.toLowerCase();
       if (
         key === '/' &&
@@ -417,6 +431,7 @@ export default function App() {
     idle,
     menu,
     galaxy,
+    guiding,
     tour.active,
     tour.start,
     stats?.isAiming,
@@ -497,7 +512,7 @@ export default function App() {
         tool.id === 'focus' && (
           <SolarTimeline engine={simulation} days={days} watch={settings.watchSun} idle={idle} />
         )}
-      <div className="hud" hidden={hide || error || !!galaxy} inert={idle || tour.active}>
+      <div className="hud" ref={guide.hud} hidden={hide || error || !!galaxy} inert={idle || tour.active}>
         <header>
           <div className="identity">
             <div className="wordmark">
@@ -507,6 +522,10 @@ export default function App() {
             <span className="separator" />
             <button
               className="scene-select"
+              data-guide={`Open the scene menu to try ${scenes.length} simulations, including ${scenes
+                .map((s) => s.title)
+                .slice(1, 3)
+                .join(' and ')}.`}
               onClick={() => toggle('scenes')}
               aria-expanded={menu === 'scenes'}
             >
@@ -515,15 +534,27 @@ export default function App() {
             </button>
           </div>
           <nav aria-label="Simulation options">
-            <IconButton label="Search objects" click={openFinder}>
+            <IconButton
+              label="Search objects"
+              step={2}
+              guide="Search for a planet, moon, asteroid or star. Try Europa to find both Jupiter’s icy moon and an asteroid with the same name."
+              click={openFinder}
+            >
               <Search />
             </IconButton>
             {install && (
-              <IconButton label="Install Orbitona" styleName="install-app" click={installApp}>
+              <IconButton
+                label="Install Orbitona"
+                guide="Install Orbitona on this device for fullscreen launches and offline exploration."
+                styleName="install-app"
+                click={installApp}
+              >
                 <Download />
               </IconButton>
             )}
             <IconButton
+              guide="Turn the simulation’s sound effects on or off."
+              toggleLabel
               label={settings.soundEnabled ? 'Mute sound' : 'Enable sound'}
               click={() => {
                 change({ soundEnabled: !settings.soundEnabled });
@@ -532,17 +563,47 @@ export default function App() {
             >
               {settings.soundEnabled ? <Volume2 /> : <VolumeX />}
             </IconButton>
-            <IconButton label="View options" active={menu === 'view'} click={() => toggle('view')}>
+            <IconButton
+              label="View options"
+              guide="Change the sky, labels, trails and orbit lines. Set the idle delay for screensaver flybys here."
+              active={menu === 'view'}
+              click={() => toggle('view')}
+            >
               <Layers />
             </IconButton>
-            <IconButton label="Settings" active={menu === 'lab'} click={() => toggle('lab')}>
+            <IconButton
+              label="Settings"
+              guide="Adjust gravity, collisions and sound in your simulation."
+              active={menu === 'lab'}
+              click={() => toggle('lab')}
+            >
               <SlidersHorizontal />
             </IconButton>
             <span className="separator" />
-            <IconButton label="Save and load" active={menu === 'save'} click={() => toggle('save')}>
+            <IconButton
+              label="Save and load"
+              step={8}
+              guide={
+                offline
+                  ? 'Save a snapshot on this device. Use Share to copy a code you can paste into another copy of Orbitona.'
+                  : 'Save a snapshot in this browser. Use Share to copy a link that opens the same moment and camera view.'
+              }
+              active={menu === 'save'}
+              click={() => toggle('save')}
+            >
               <Save />
             </IconButton>
-            <button className="share" aria-label="Share" aria-expanded={menu === 'share'} onClick={share}>
+            <button
+              className="share"
+              data-guide={
+                offline
+                  ? 'Copy a simulation code to paste into Save and load.'
+                  : 'Copy a link to your current view. It opens paused, ready to explore.'
+              }
+              aria-label="Share"
+              aria-expanded={menu === 'share'}
+              onClick={share}
+            >
               <Share2 />
               <span>Share</span>
             </button>
@@ -553,12 +614,20 @@ export default function App() {
             {stats.solarView.reference && (
               <>
                 {' '}
-                <button className="galaxy-link" aria-label="Milky Way" title="Milky Way" onClick={openGalaxy}>
+                <button
+                  className="galaxy-link"
+                  data-guide="Watch the planets trace paths through the Milky Way as the Sun moves. Switch to the star map to explore nearby stars."
+                  aria-label="Milky Way"
+                  title="Milky Way"
+                  onClick={openGalaxy}
+                >
                   <GalaxyIcon />
                   <span>Milky Way</span>
                 </button>
                 <button
                   className="galaxy-link exo-link"
+                  data-step={5}
+                  data-guide="Visit planets around other stars. Try TRAPPIST-1 to see seven worlds orbit a red dwarf. The Milky Way view shows our own path through space."
                   aria-label="Exoplanets"
                   title="Exoplanets"
                   onClick={openSystems}
@@ -568,6 +637,8 @@ export default function App() {
                 </button>
                 <button
                   className="galaxy-link evolution-link"
+                  data-step={6}
+                  data-guide="Follow the Sun from its early years to a red giant and a white dwarf. Move through its lifetime to see how the planets’ orbits change."
                   aria-label="Stellar evolution"
                   title="Stellar evolution"
                   onClick={() => showSun()}
@@ -579,12 +650,14 @@ export default function App() {
             )}
             <button
               aria-pressed={!stats.solarView.focus && !stats.solarView.closeUp && !stats.solarView.inner}
+              data-guide="Pull back to see the outer planets and return to a wide view of the Sun."
               onClick={() => simulation?.solarRegion(false)}
             >
               Full system
             </button>
             <button
               aria-pressed={!stats.solarView.focus && !stats.solarView.closeUp && stats.solarView.inner}
+              data-guide="Zoom in on Mercury, Venus, Earth and Mars to compare their orbits."
               onClick={() => simulation?.solarRegion(true)}
             >
               Inner planets
@@ -592,6 +665,7 @@ export default function App() {
             {stats.solarView.bodies.some((body) => body.index === 0) && (
               <button
                 className="solar-center"
+                data-guide="Follow the Sun’s motion around the center of mass it shares with the planets."
                 aria-label="Solar barycenter"
                 title="Solar barycenter"
                 aria-pressed={stats.solarView.focus?.group === 0}
@@ -605,6 +679,8 @@ export default function App() {
               </button>
             )}
             <button
+              data-step={4}
+              data-guide="Visit a planet’s moons or explore the asteroid and Kuiper belts. Try Pluto to see it orbit a shared center of mass with Charon."
               aria-pressed={!!stats.solarView.focus && stats.solarView.focus.group !== 0}
               onClick={() => {
                 if (stats.solarView?.focus?.group === 0) simulation?.solarRegion(false);
@@ -616,6 +692,7 @@ export default function App() {
             <span className="separator" />
             <button
               title="Change the displayed sizes. Orbital distances always use the same scale."
+              data-guide="Switch between enlarged bodies and their true sizes. Orbital distances stay at the same scale."
               aria-label="True sizes"
               aria-pressed={settings.trueSize}
               onClick={() => change({ trueSize: !settings.trueSize })}
@@ -626,11 +703,13 @@ export default function App() {
           </nav>
         )}
         <nav className="tools surface" aria-label="Interaction tools">
-          {tools.map(({ id, title, icon: Icon, shortcut }) => (
+          {tools.map(({ id, title, icon: Icon, shortcut, hint }) => (
             <IconButton
               key={id}
               position="beside"
               label={title + ' (' + shortcut + ')'}
+              step={id === 'focus' ? 1 : id === 'launch' ? 7 : undefined}
+              guide={hint}
               active={tool.id === id}
               click={() => chooseTool(id)}
             >
@@ -641,6 +720,7 @@ export default function App() {
           <IconButton
             position="beside"
             label="Cosmic events"
+            guide="Send a comet shower or a passing star through your scene. Rewind to return to the last checkpoint."
             active={menu === 'events'}
             click={() => toggle('events')}
           >
@@ -648,16 +728,27 @@ export default function App() {
           </IconButton>
         </nav>
         <nav className="zoom surface" aria-label="Camera controls">
-          <IconButton position="before" label="Zoom in" click={() => simulation?.zoom(0.78)}>
+          <IconButton
+            position="before"
+            label="Zoom in"
+            guide="Move closer. You can also scroll up or spread two fingers over the scene."
+            click={() => simulation?.zoom(0.78)}
+          >
             <Plus />
           </IconButton>
-          <IconButton position="before" label="Zoom out" click={() => simulation?.zoom(1 / 0.78)}>
+          <IconButton
+            position="before"
+            label="Zoom out"
+            guide="Pull back to see more of the system. You can also scroll down or pinch."
+            click={() => simulation?.zoom(1 / 0.78)}
+          >
             <Minus />
           </IconButton>
           <span className="separator" />
           <IconButton
             position="before"
             label="Reset view"
+            guide="Return to the default camera angle without restarting the simulation."
             click={() => simulation?.setCameraPreset('angled')}
           >
             <Focus />
@@ -665,6 +756,8 @@ export default function App() {
           <IconButton
             position="before"
             label="Start screensaver"
+            step={9}
+            guide="Watch flybys across star systems. Swipe left or right to change destinations, or tap an object’s name to explore it. Replay this tour from Controls."
             click={() => {
               close();
               tour.start();
@@ -675,6 +768,8 @@ export default function App() {
           {document.fullscreenEnabled && (fullscreen || !fullscreenWindow.matches) && (
             <IconButton
               position="before"
+              guide="Switch between the browser window and a fullscreen view of the simulation."
+              toggleLabel
               label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
               click={async () => {
                 try {
@@ -704,6 +799,7 @@ export default function App() {
             {preset === 'solar' ? (
               <button
                 className="date-button"
+                data-guide="Choose a date to see where the planets were or will be. Choose Now to return to the present."
                 aria-label="Simulation date"
                 aria-expanded={menu === 'date'}
                 onClick={() => toggle('date')}
@@ -721,12 +817,18 @@ export default function App() {
             )}
           </div>
           <nav className="playback surface" aria-label="Time controls">
-            <IconButton position="above" label="Reset system" click={() => choose(preset)}>
+            <IconButton
+              position="above"
+              label="Reset system"
+              guide="Restart this scene from its initial conditions. Save a snapshot first if you want to keep your changes."
+              click={() => choose(preset)}
+            >
               <RotateCcw />
             </IconButton>
             <IconButton
               position="above"
               label="Rewind one checkpoint"
+              guide="Undo the last saved change, such as a launch or a scene switch. This lights up when a checkpoint is available."
               disabled={!stats?.historyLength}
               click={restore}
             >
@@ -736,6 +838,7 @@ export default function App() {
             <IconButton
               position="above"
               label="Slower"
+              guide="Slow playback by one speed setting."
               disabled={speedIdx === 0}
               click={() => setSpeed(speeds[Math.max(0, speedIdx - 1)])}
             >
@@ -744,6 +847,8 @@ export default function App() {
             <IconButton
               position="above"
               styleName="play"
+              guide="Freeze the simulation to inspect a moment or resume it at the selected speed."
+              toggleLabel
               label={settings.paused ? 'Play' : 'Pause'}
               click={pause}
             >
@@ -752,6 +857,7 @@ export default function App() {
             <IconButton
               position="above"
               label="Faster"
+              guide="Advance to the next speed setting."
               disabled={speedIdx >= speeds.length - 1}
               click={() => setSpeed(speeds[Math.min(speeds.length - 1, speedIdx + 1)])}
             >
@@ -760,6 +866,12 @@ export default function App() {
             <span className="separator" />
             <button
               className="speed"
+              data-step={3}
+              data-guide={
+                preset === 'solar'
+                  ? 'Speed up time to watch the planets orbit. Open the date to jump to a specific day or choose Now to return to today.'
+                  : 'Choose a playback rate to study a close encounter in slow motion or speed through an orbit.'
+              }
               aria-label="Playback speed"
               aria-expanded={menu === 'speed'}
               onClick={() => toggle('speed')}
@@ -768,7 +880,13 @@ export default function App() {
               <ChevronDown />
             </button>
           </nav>
-          <button className="help" aria-label="Controls" onClick={() => toggle('help')}>
+          <button
+            className="help"
+            data-guide="Review keyboard shortcuts and camera gestures or replay the guided tour. Tap the scene to wake hidden controls."
+            data-updated={guide.updated || undefined}
+            aria-label="Controls"
+            onClick={() => toggle('help')}
+          >
             <Keyboard />
             <span>Controls</span>
             <CircleHelp />
@@ -890,6 +1008,28 @@ export default function App() {
         )}
         {menu === 'help' && (
           <Panel title="Controls" close={close}>
+            <button
+              className="choice"
+              onClick={() => {
+                close();
+                guide.replay();
+              }}
+            >
+              <Orbit />
+              <span>Replay tour</span>
+            </button>
+            {guide.updated && (
+              <button
+                className="choice"
+                onClick={() => {
+                  close();
+                  guide.replay(true);
+                }}
+              >
+                <Sparkles />
+                <span>What’s new</span>
+              </button>
+            )}
             <Help />
           </Panel>
         )}
@@ -1013,6 +1153,7 @@ export default function App() {
           </div>
         )}
       </div>
+      {guiding && stats && !error && <Guide guide={guide} />}
       {evolution && simulation && (
         <StellarEvolution
           engine={simulation}

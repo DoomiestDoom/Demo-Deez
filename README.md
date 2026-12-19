@@ -51,6 +51,19 @@ The extra rendering pass expands highlights from the WebGL image. It is an
 artistic effect, and brightness depends on the display and OS settings.
 If HDR is unavailable, the app keeps the standard WebGL image.
 
+## Take the guided tour
+
+On your first visit, choose **Start tour** or **Skip tour**. The tour
+highlights the controls in your current scene. Tap a control or choose it
+under **All controls** to see what it does without activating it.
+Use **Back** and **Next** or the arrow keys to move through the tour.
+Escape closes it. A shared simulation opens directly.
+
+Open **Controls** (the question mark on a phone) to **Replay tour**.
+An amber dot marks new guidance. Choose **What’s new** there for just
+the added or changed controls. Orbitona remembers your choice in this
+browser when local storage is available.
+
 ## Find an object
 
 Choose the **magnifying glass** or press **/** in the main app. Search a
@@ -573,6 +586,23 @@ bodies. It approximates other bodies' shattering by their combined center of mas
 - [Snapshots and history](src/engine/snapshots.ts)
 - [Scene controller](src/engine/orbitalEngine.ts) and [audio](src/engine/sound.ts)
 - [App](src/App.tsx) and [control panels](src/controls.tsx)
+
+## Keep the tour current
+
+The [tour](src/Guide.tsx) reads the main toolbars in [App](src/App.tsx).
+Give each new control an accessible label and a short explanation using
+`guide` on `IconButton` or `data-guide` on a plain button. It then appears
+in **All controls**. To include it in the short walkthrough too, assign
+a unique positive `step` or `data-step` in the desired order. The tour
+uses the existing tool hints and scene descriptions in
+[controls.tsx](src/controls.tsx).
+
+When behavior changes behind an existing button, update its explanation
+in the same edit. **What’s new** compares the previous visit’s labels,
+instructions and inclusion in the walkthrough. For changing button labels
+like Play and Pause, use `toggleLabel` so temporary states do not count as
+updates. The browser test checks that the main toolbars have hints, the
+picker covers their visible buttons, and every step works before publishing.
 
 ## Publish to GitHub Pages
 

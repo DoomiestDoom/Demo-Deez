@@ -1,5 +1,5 @@
 export type PreferenceStore = Pick<Storage, 'getItem' | 'setItem'>;
-type Preference = 'hdr' | 'skyMode' | 'screensaver' | 'tour.v1';
+type Preference = 'guide' | 'hdr' | 'skyMode' | 'screensaver' | 'tour.v1';
 
 // Read the previous installation's settings in place. A new value always
 // wins, including explicitly re-enabling a feature that was off before.

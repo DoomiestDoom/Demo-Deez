@@ -67,7 +67,7 @@ export const tools: { id: ToolId; title: string; shortcut: string; hint: string;
     id: 'focus',
     title: 'Explore',
     shortcut: '3',
-    hint: 'Select a body to inspect it. Drag to rotate the view.',
+    hint: 'Drag to rotate the view. Pinch or scroll to zoom, then select a body or its name to follow it.',
     icon: MousePointer2,
   },
   {

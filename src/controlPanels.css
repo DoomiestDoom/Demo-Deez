@@ -1,0 +1,60 @@
+.control-panel .panel-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+  padding-top: 12px;
+}
+.control-sections {
+  flex: none;
+}
+.control-panel .control-sections button {
+  padding-block: 10px;
+  font-size: 13px;
+}
+.control-options {
+  min-height: 0;
+  margin: 6px -8px -8px;
+  padding: 4px 8px 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.control-options h3:first-child {
+  margin-top: 6px;
+}
+.control-options .slider, .control-options .note {
+  padding-inline: 5px;
+}
+.control-options .note {
+  line-height: 1.55;
+}
+.control-options .solar-picker button {
+  text-transform: none;
+}
+.panel.experiments .light-link {
+  padding: 14px 12px;
+  margin: 8px 0 0;
+  gap: 12px;
+  text-align: left;
+  font-size: 14px;
+}
+.experiments .light-link > svg:first-child {
+  width: 21px;
+  height: 21px;
+}
+.experiments .light-link small {
+  display: block;
+  color: var(--dim);
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+@media (max-width: 565px) {
+  .panel.control-panel, .panel.experiments {
+    top: calc(var(--top) + 48px);
+    bottom: auto;
+    max-height: calc(100% - var(--top) - var(--bottom) - 112px);
+  }
+}

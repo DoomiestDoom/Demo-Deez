@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   ChevronDown,
@@ -36,21 +36,99 @@ export function ObjectFinder({
   close: () => void;
   scene?: readonly SceneBody[];
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Category>('All');
-  const [selected, setSelected] = useState(0);
-  const [limit, setLimit] = useState(pageSize);
   // The engine mutates the live array in place as objects merge or split.
   const liveIds = scene?.map((body) => body.id).join(',');
   const results = useMemo(() => searchObjects(query, category, scene), [query, category, scene, liveIds]);
-  const active = Math.min(selected, results.length - 1);
   const featured = !query.trim() && category === 'All';
-  const reset = () => {
+  return (
+    <SearchDialog
+      label="Search objects"
+      inputLabel="Object name or catalog ID"
+      closeLabel="Close object search"
+      close={close}
+      query={query}
+      change={setQuery}
+      category={category}
+      results={results}
+      select={(result) => select(objectTarget(result))}
+      render={(result) => {
+        const Icon = icons[result.category];
+        return (
+          <>
+            <Icon data-kind={result.category} aria-hidden="true" />
+            <span>{result.title}<small>{result.detail}</small></span>
+          </>
+        );
+      }}
+      empty={
+        <p>
+          No matching objects.{' '}
+          {category !== 'All' ? (
+            <button onClick={() => setCategory('All')}>Search all objects</button>
+          ) : 'Try another name or designation.'}
+        </p>
+      }
+    >
+      <div className="object-caption">
+        <span role="status">
+          {featured
+            ? scene?.length
+              ? 'Current scene'
+              : 'Explore the catalog'
+            : count(results.length) + (results.length === 1 ? ' result' : ' results')}
+        </span>
+        <label>
+          <select
+            aria-label="Object type"
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value as Category);
+            }}
+          >
+            {categories
+              .filter((c) => c !== 'Current scene' || scene)
+              .map((c) => (
+                <option key={c} value={c}>
+                  {c === 'All' ? 'All objects' : c === 'TNOs' ? 'Kuiper belt & TNOs' : c}
+                </option>
+              ))}
+          </select>
+          <ChevronDown aria-hidden="true" />
+        </label>
+      </div>
+    </SearchDialog>
+  );
+}
+
+// Both finders share focus, mobile keyboard sizing and paged list navigation.
+// Only one of these modal dialogs can be open at a time.
+export function SearchDialog<T>({
+  label, inputLabel, closeLabel, close, query, change, category, results, select, render, empty, children,
+}: {
+  label: string;
+  inputLabel: string;
+  closeLabel: string;
+  close: () => void;
+  query: string;
+  change: (query: string) => void;
+  category: string;
+  results: readonly T[];
+  select: (item: T) => void;
+  render: (item: T) => ReactNode;
+  empty: ReactNode;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [selected, setSelected] = useState(0);
+  const [limit, setLimit] = useState(pageSize);
+  const active = Math.min(selected, results.length - 1);
+  useLayoutEffect(() => {
     setSelected(0);
     setLimit(pageSize);
-  };
+  }, [query, category]);
 
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -75,8 +153,12 @@ export function ObjectFinder({
     <dialog
       ref={dialog}
       className="object-finder"
-      aria-label="Search objects"
-      onCancel={close}
+      aria-label={label}
+      onCancel={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        close();
+      }}
       onKeyDown={(e) => {
         // The scene underneath also listens for Escape, Space and letters.
         e.stopPropagation();
@@ -96,7 +178,7 @@ export function ObjectFinder({
             ref={input}
             type="search"
             role="combobox"
-            aria-label="Object name or catalog ID"
+            aria-label={inputLabel}
             aria-controls="object-results"
             aria-expanded="true"
             aria-autocomplete="list"
@@ -106,15 +188,12 @@ export function ObjectFinder({
             autoComplete="off"
             spellCheck={false}
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              reset();
-            }}
+            onChange={(e) => change(e.target.value)}
             onKeyDown={(e) => {
               if (!results.length || e.nativeEvent.isComposing) return;
               if (e.key === 'Enter') {
                 e.preventDefault();
-                select(objectTarget(results[active]));
+                select(results[active]);
               } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                 e.preventDefault();
                 const next = Math.max(
@@ -126,86 +205,36 @@ export function ObjectFinder({
               }
             }}
           />
-          <button aria-label="Close object search" onClick={close}>
+          <button aria-label={closeLabel} onClick={close}>
             <X />
           </button>
         </div>
-        <div className="object-caption">
-          <span role="status">
-            {featured
-              ? scene?.length
-                ? 'Current scene'
-                : 'Explore the catalog'
-              : count(results.length) + (results.length === 1 ? ' result' : ' results')}
-          </span>
-          <label>
-            <select
-              aria-label="Object type"
-              value={category}
-              onChange={(e) => {
-                setCategory(e.target.value as Category);
-                reset();
-              }}
-            >
-              {categories
-                .filter((c) => c !== 'Current scene' || scene)
-                .map((c) => (
-                  <option key={c} value={c}>
-                    {c === 'All' ? 'All objects' : c === 'TNOs' ? 'Kuiper belt & TNOs' : c}
-                  </option>
-                ))}
-            </select>
-            <ChevronDown aria-hidden="true" />
-          </label>
-        </div>
+        {children}
         <div className="object-scroll" key={category + '/' + query}>
           <div id="object-results" role="listbox" aria-label="Objects">
-            {results.slice(0, limit).map((result, i) => {
-              const Icon = icons[result.category];
-              return (
-                <button
-                  key={result.id}
-                  type="button"
-                  id={'object-option-' + i}
-                  tabIndex={-1}
-                  role="option"
-                  aria-selected={i === active}
-                  aria-posinset={i + 1}
-                  aria-setsize={results.length}
-                  onClick={() => select(objectTarget(result))}
-                >
-                  <Icon data-kind={result.category} aria-hidden="true" />
-                  <span>
-                    {result.title}
-                    <small>{result.detail}</small>
-                  </span>
-                  <ArrowRight aria-hidden="true" />
-                </button>
-              );
-            })}
+            {results.slice(0, limit).map((result, i) => (
+              <button
+                key={i}
+                type="button"
+                id={'object-option-' + i}
+                tabIndex={-1}
+                role="option"
+                aria-selected={i === active}
+                aria-posinset={i + 1}
+                aria-setsize={results.length}
+                onClick={() => select(result)}
+              >
+                {render(result)}
+                <ArrowRight aria-hidden="true" />
+              </button>
+            ))}
           </div>
           {results.length > limit && (
             <button className="object-more" onClick={() => setLimit(limit + pageSize)}>
               Show more · {count(results.length - limit)} left
             </button>
           )}
-          {!results.length && (
-            <p>
-              No matching objects.{' '}
-              {category !== 'All' ? (
-                <button
-                  onClick={() => {
-                    setCategory('All');
-                    reset();
-                  }}
-                >
-                  Search all objects
-                </button>
-              ) : (
-                'Try another name or designation.'
-              )}
-            </p>
-          )}
+          {!results.length && empty}
         </div>
       </div>
     </dialog>

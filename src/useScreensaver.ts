@@ -49,7 +49,7 @@ export function useScreensaver(blocked: boolean, step: (direction: -1 | 1) => vo
       const target = returnTo.current;
       returnTo.current = null;
       if (document.activeElement === document.body) {
-        const fallback = document.querySelector<HTMLElement>('button[aria-label="View options"]');
+        const fallback = document.querySelector<HTMLElement>('button[aria-label="Settings"]');
         (target.isConnected ? target : fallback)?.focus({ preventScroll: true });
       }
     }

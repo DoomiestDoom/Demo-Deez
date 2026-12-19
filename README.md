@@ -13,9 +13,10 @@ planet and see how its gravity changes the system.
 ## Open Orbitona
 
 In Chrome, open the [live app](https://doomiestdoom.github.io/Demo-Deez/)
-and select **Install Orbitona** in Settings when offered, or use Chrome's
-install icon in the address bar. Let the first online load finish before
-going offline. Close older Orbitona tabs and windows to finish installing an update.
+and select **Settings → Preferences → Install Orbitona** when offered, or
+use Chrome's install icon in the address bar. Let the first online load
+finish before going offline. Close older Orbitona tabs and windows to
+finish installing an update.
 
 On Android, launch from the installed icon for [fullscreen mode](https://web.dev/learn/pwa/app-design#fullscreen_experience).
 Chrome may take time to [update existing installations](https://web.dev/articles/manifest-updates).
@@ -27,6 +28,15 @@ In portrait, the Solar System opens upright with a higher view over the orbits.
 On phones, the camera controls sit above the interaction tools. Drag to
 rotate and pinch to zoom. Turning or unfolding the phone keeps your custom
 view. Tap **Reset view** to restore the default angle for the current screen.
+
+- In **View options**, use **Layers** to show or hide paths and trails,
+  **Camera** to change the angle or focus, and **Sky** for the background
+  and HDR highlights. In the Solar System, **Bodies** controls names, belts,
+  moon markers and true sizes.
+- In **Settings**, open **Simulation** for gravity and collisions or
+  **Preferences** for sound, the screensaver and installation.
+- Choose the flask for **Experiments** to compare sizes and spin or try a
+  gravity drop. In the Solar System, you can also measure light travel time.
 
 The standalone edition also works offline. Save `Orbitona.html` and open it
 in a WebGL 2 browser. It contains the maps, orbit data, renderer and fonts.
@@ -43,11 +53,11 @@ run `npm run build`. Use `npm run preview` to serve the site locally.
 ## OLED and HDR displays
 
 Empty space and screensaver fades use true black on every display. For a
-completely black backdrop, select **View options → Sky background → Off**.
+completely black backdrop, select **View options → Sky → Off**.
 
 On compatible HDR displays, Orbitona automatically enhances the brightest
 parts of the 3D scene. Controls and captions stay at normal brightness.
-Turn off **View options → HDR highlights** to use the standard image.
+Turn off **View options → Sky → HDR highlights** to use the standard image.
 The browser remembers this choice.
 
 HDR requires a browser reporting high dynamic range and a hardware WebGPU
@@ -93,8 +103,10 @@ page closes or reloads. The gallery works offline.
 
 Tap the **camera** to turn the current view into a postcard. Choose
 portrait, square or landscape, then keep the fact, write a message
-or clear the caption. **Download PNG** saves the image with its credits.
-The editor works offline and keeps your message on this device.
+or clear the caption. Tap **Share** to choose an app on your device and
+send the finished PNG with its credits. If your browser can't share files,
+choose **Copy image** when available and paste it into a message, or use
+**Download PNG** and attach the file. Editing and saving work offline.
 **Back to flyby** or Escape returns to the same spot in the flyby.
 
 Close the viewer with **×** or Escape to resume your previous scene.
@@ -170,7 +182,7 @@ model. Search still works for stars without a reliable track.
 ## Watch the screensaver
 
 Select **Start screensaver** below **Reset view**, or press **F** from a
-simulation, the Milky Way or a star visit. **View options → Screensaver**
+simulation, the Milky Way or a star visit. **Settings → Preferences → Screensaver**
 also has **Start now**, a switch for object details and an idle delay of
 **Off**, **1 min**, **5 min** or **15 min**. The default is five minutes,
 or off with reduced motion. The shorter delay that fades the controls
@@ -230,8 +242,9 @@ stay visible while you browse, search or edit settings.
 - **Full system** frames Neptune's orbit. Choose **Inner planets** to see
   Mercury through Mars. Both views use a single distance scale.
 - Choose **Barycenter**, the orbit icon between **Inner planets** and
-  **Moons & belts** on narrow screens. **View options → Solar barycenter**
-  opens the same view. **Play motion** advances one year per second.
+  **Moons & belts** on narrow screens.
+  **View options → Camera → Solar barycenter** opens the same view.
+  **Play motion** advances one year per second.
   The turquoise ring marks the Solar System's center of mass and the gold
   dot follows the Sun's center. Choose 10, 30 or 60 years of motion.
   The solid gold line shows the past and the dashed blue line shows the
@@ -240,17 +253,18 @@ stay visible while you browse, search or edit settings.
 - **Enlarged** makes distant bodies visible without changing their positions,
   gravitational pull or collision radii. Click it for **True sizes**. At this
   scale, even Earth can be smaller than a pixel.
-- Open **View options** and choose a body for a close look. **Earth & Moon**
-  frames the lunar orbit. Click a name to see spin, axial tilt, speed,
-  radius, distance and orbital estimates. Inclinations use the J2000 ecliptic.
+- Open **View options → Camera** and choose a body for a close look.
+  **Earth & Moon** frames the lunar orbit. Click a name to see spin, axial
+  tilt, speed, radius, distance and orbital estimates. Inclinations use the
+  J2000 ecliptic.
 - In **Moons & belts**, choose a planet or belt and search by name or
   designation. **All moons** zooms out to include the distant satellites.
-  **Focus camera** shows a close-up when a radius is available. The layer
-  switches in **View options** control markers for the moons and belts.
+  **Focus camera** shows a close-up when a radius is available.
+  **View options → Bodies** controls markers for the moons and belts.
 - Open **Moons & belts → Earth & Moon** and switch to **Planet motion**.
   Choose **Play orbit** to see Earth’s center move around the turquoise
-  marker. **Orbits** frames the full lunar orbit. **View options → Earth
-  & Moon** opens the same view.
+  marker. **Orbits** frames the full lunar orbit.
+  **View options → Camera → Earth & Moon** opens the same view.
 - For Mars through Neptune, choose the planet in **Moons & belts** and
   open **Shared center of mass**. Select an individual pair to follow only
   those two bodies, then **Whole system** to include all known mass
@@ -265,37 +279,50 @@ stay visible while you browse, search or edit settings.
   **Confirmed** includes unnamed binaries. **Orbits** selects companions with
   plotted paths. **All** includes candidates. For companions without a complete
   orbit, the catalog shows available data and compares estimated diameters.
-- **View options → Pluto** opens a close-up directly. **Moons & belts → Kuiper
-  belt & TNOs** also finds trans-Neptunian objects by their companions' names.
+- **View options → Camera → Pluto** opens a close-up directly.
+  **Moons & belts → Kuiper belt & TNOs** also finds trans-Neptunian objects
+  by their companions' names.
 - **Orrery** keeps the original compressed layout and loads older Solar System
   saves. Use it to see the eight planets together at larger apparent sizes.
 
 ## Compare sizes
 
-Open **View options → Compare sizes & spin** in the Solar System or choose
-**Compare sizes & spin** in a body's inspector. Choose two names to see the
-Sun, Moon or any of the eight planets at the same scale. Try Earth and
-Jupiter, then choose **Overlay** to center Earth in front of Jupiter.
-Drag across the view to turn both worlds together. With the view focused,
+Open **Experiments → Compare sizes & spin** or choose **Compare sizes & spin**
+in a Solar System body's inspector. Tap the first or second name to search
+by name or alias. Choose **All**, **Solar System**,
+**Exoplanets** or **Stars** to filter the results. Try Earth alongside
+**TRAPPIST-1 e**, then choose **Overlay** to see how closely they match.
+Compare the Sun with **Sirius A** to see the difference between two stars.
+
+Drag across the view to turn both bodies together. With the view focused,
 use the left and right arrows to turn by 15° or Home to reset the angle.
 Close the comparison to resume the scene where you left it.
 
-The colored rulers mark each body's mean diameter. A dashed circle helps
-locate very small bodies, which may be smaller than a pixel. Both views
-model spheres using the [reference mean radii](src/engine/solarData.ts),
-independent of edits, display enlargement and stellar evolution. The volume
-ratio is the cube of the unrounded diameter ratio. Rings, polar flattening
-and atmospheric glow are omitted. The spacing and rotation illustrate the
-comparison and do not represent orbital positions or spin rates.
+The [size catalog](src/engine/sizeCatalog.ts) includes the Sun, Moon and eight
+planets, plus 4,865 exoplanets and 6,962 other stars with published or fitted
+radii. It skips planets flagged as controversial. The
+[NASA Exoplanet Archive](docs/exoplanets.md) supplies exoplanet and host radii. For stars
+in multiple systems, individual component fits take precedence. Other
+stellar radii come from [Gaia DR3 and the literature](docs/stellar-parameters.md).
+Treat these sizes as estimates.
+
+The colored rulers mark diameters. A dashed circle helps locate bodies smaller
+than a pixel. Both views model spheres at the same scale. The Sun, Moon and
+planets use [reference mean radii](src/engine/solarData.ts) regardless of edits,
+display enlargement or stellar evolution. The catalog converts exoplanet radii
+using 6,378.1 km per Earth radius and stellar radii using 695,700 km per solar
+radius. The volume ratio is the cube of the unrounded diameter ratio. Rings,
+polar flattening and atmospheric glow are omitted. Spacing and rotation
+are illustrative.
 
 ### Compare spin
 
-Choose **Spin** to give both globes the same display size. Pick Earth
-and Jupiter, then press **Play spin**. In the 9.92 hours Jupiter takes
-to turn once, Earth turns 149.28°. Drag the time slider or use its arrow
-keys to pause and inspect any point. **Home** goes to the start and
-**End** finishes the faster body's turn. Try Uranus for a sideways axis
-or Venus for a slow retrograde turn.
+**Spin** covers the Sun, Moon and eight planets. It shows both globes
+at the same display size. Pick Earth and Jupiter, then press **Play spin**.
+In the 9.92 hours Jupiter takes to turn once, Earth turns 149.28°.
+Drag the time slider or use its arrow keys to pause and inspect any point.
+**Home** goes to the start and **End** finishes the faster body's turn.
+Try Uranus for a sideways axis or Venus for a slow retrograde turn.
 
 The [spin comparison](src/engine/spinComparison.ts) uses the simulator's
 [mean sidereal rotation rates and axial tilts](src/engine/solarRotation.ts).
@@ -307,8 +334,8 @@ illustrative. The model ignores differential rotation and cloud motion.
 
 ## Try a gravity drop
 
-Choose **View options → Gravity drop** in the Solar System. Pick two
-of 14 solid worlds, set a height from 1 to 100 m and press **Drop both**.
+Choose **Experiments → Gravity drop**. Pick two of 14 solid worlds,
+set a height from 1 to 100 m and press **Drop both**.
 You can also start from the inspector for a rocky planet or the Moon.
 
 Try **First landing** with Earth and the Moon at 10 m. When the ball on
@@ -370,7 +397,7 @@ omits libration, local viewing orientation and eclipse shadows.
 
 ## Measure light travel time
 
-Open **View options → Light travel time** to compare the time a signal
+Open **Experiments → Light travel time** to compare the time a signal
 would take to reach the Moon, Sun or another planet from Earth. Pick a
 destination and choose **Send pulse**. Try the Moon first to watch a
 round trip in real time. Longer trips play at the speed shown on the
@@ -389,7 +416,7 @@ distances. These estimates leave the simulated positions unchanged.
 
 ## Choose the sky background
 
-Open **View options → Sky background**. **Steady** keeps a field of real stars
+Open **View options → Sky**. **Steady** keeps a field of real stars
 centered on the Milky Way’s core in Sagittarius, with the original gentle drift as you orbit.
 Use **Rotating** to see the sky in the direction the camera faces or **Off**
 for a plain black background. The browser remembers this preference when
@@ -418,7 +445,7 @@ system. The four views share the same orientation in space.
 - **Our sky** shows the same [NASA sky map](docs/sky.md) as the simulation.
   Face the Galactic center or our direction of travel. Tap a bright star,
   or choose **Find a star** to search by name, constellation or catalog ID.
-  **View options → Explore stars** opens the search directly.
+  **View options → Sky → Explore stars** opens the search directly.
 - **Nearby** starts with a 15-light-year radius around the Sun. Drag to
   rotate the view and zoom out for a larger sample. The rings lie parallel
   to the Galactic disk. Select a star to see its distance, spectral type
@@ -563,9 +590,10 @@ planets alone. [Rotation axes and rates](src/engine/solarRotation.ts) use
 [JPL's planetary constants](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc).
 Axes stay fixed at the epoch. The Sun and planets use mean spin rates.
 The [surface maps](docs/map-credits.md) cover all eight planets, the Moon,
-Pluto and Charon. The renderer adds atmospheric lighting, rings and shadows. Cloud patterns,
-solar activity and the modeled surfaces of other moons and small bodies
-are illustrative. They do not reconstruct observations on the selected day.
+Pluto and Charon. The renderer adds atmospheric lighting, rings and shadows.
+Cloud patterns, solar activity and the modeled surfaces of other moons and
+small bodies are illustrative. For rocky bodies without detailed maps, the
+renderer can generate irregular shapes and [impact craters](src/engine/rockyTerrain.ts).
 
 The [integrator](src/engine/physics.ts) advances all ten bodies together.
 It uses a fourth-order composition of velocity Verlet for Newtonian gravity,

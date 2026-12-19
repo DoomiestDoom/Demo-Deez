@@ -113,7 +113,7 @@ export const planetGLSL = /* glsl */ `
   uniform bool uMapped;
   uniform int uSurface;
   uniform vec3 uBase, uBands;
-  uniform float uContrast, uMoonOffset;
+  uniform float uContrast;
   varying vec2 vUv;
 
   vec3 surfaceMap() {
@@ -200,22 +200,23 @@ export const planetGLSL = /* glsl */ `
     return clouds;
   }
 
-  float craterField(vec3 q) {
-    // Each bowl fits in its own cell, so no search over neighbors is needed.
-    vec3 cell = floor(q);
-    vec3 jitter = vec3(noise3(cell),noise3(cell + 6.),noise3(cell - 7.)) - .5;
-    float radius = .09 + noise3(cell + 17.) * .28;
-    float dist = length(fract(q) - .5 - .26 * jitter) / radius;
-    float shadow = .38 * (1. - smoothstep(.55,.85,dist));
-    float rim = .23 * (1. - smoothstep(.04,.14,abs(dist - .86)));
-    return 1. + (rim - shadow) * (1. - smoothstep(.10,.48,length(fwidth(q))));
-  }
-
   // Approximate feature centers from https://planetarynames.wr.usgs.gov/.
   // Local longitude zero is +Z. Convert Mercury's west longitudes to east.
   vec3 landmark(float latitude, float east) {
     vec2 a = radians(vec2(latitude,east));
     return vec3(cos(a.x) * sin(a.y),sin(a.x),cos(a.x) * cos(a.y));
+  }
+
+  // Sculpt the distinctive large basins into the local slopes so that
+  // their walls catch light from the same direction as smaller impacts.
+  float basinRelief(vec3 offset, float radius, float detail) {
+    float r = length(offset) / radius + .085 * (detail - .5);
+    float wall = smoothstep(.6,1.,r);
+    float flank = 1. - smoothstep(1.,1.23,r);
+    float slope = 3.6 * wall * (1. - wall) - 1.2 * flank * (1. - flank);
+    impactSlope *= .4 + .6 * wall;
+    impactSlope += slope * offset / max(.001,length(offset));
+    return .67 + .33 * wall + .27 * wall * flank;
   }
 
   // Long crossing fractures sampled in 3D, continuous across the UV seam.
@@ -236,6 +237,7 @@ export const planetGLSL = /* glsl */ `
     float detail = fbm(52. * p + uMoonOffset);
     float grain = noise3(180. * p);
     float ice = smoothstep(.32,.67,field + .37 * (detail - .5));
+    float warp = .005 * detail + .0014 * grain;
     if (uSurface == 20) { // Io: sulfur plains, lava fields and dark calderas
       vec3 sulfur = mix(uBase,uBands,.8 * ice);
       sulfur = mix(sulfur,vec3(.99,.94,.78),1. - smoothstep(.27,.42,field));
@@ -256,7 +258,7 @@ export const planetGLSL = /* glsl */ `
       float stripe = abs(sin(24. * p.x + .8 * (field - .5) + 1.57));
       float south = smoothstep(.91,.96,-p.y) * (1. - smoothstep(.21,.27,abs(p.x)));
       float lines = .67 * south * (1. - smoothstep(.03,.38,stripe)) + .42 * iceFaults(1.2 * p);
-      return mix(uBase,uBands,lines + .12 * ice) * mix(1.,craterField(13. * p),.4 * ice);
+      return mix(uBase,uBands,lines + .12 * ice) * impacts(p,warp,.4 * ice,.13);
     }
     if (uSurface == 26) { // Triton: bright nitrogen cap and mottled plains
       float cap = smoothstep(.03,.36,-p.y + .45 * (field - .5));
@@ -264,13 +266,15 @@ export const planetGLSL = /* glsl */ `
       return mix(plain,uBase + .13 * (grain - .5),cap);
     }
 
-    float craters = craterField(6. * p + uMoonOffset) * craterField(21. * p) * craterField(61. * p);
-    vec3 rock = mix(uBase,uBands,ice) * (.88 + .24 * detail);
+    float weathering = .92;
+    if (uSurface == 30) weathering = .36; // Deimos
+    if (uSurface == 22) weathering = .42 + .52 * ice;
+    float craters = impacts(p,warp,weathering,uSurface == 23 ? .49 : .16);
+    vec3 rock = mix(uBase,uBands,ice) * (.81 + .25 * detail + .13 * grain);
     if (uSurface == 32) { // Ceres: Occator's basin and bright salt deposits
       vec3 offset = p - landmark(19.82,239.33);
       float r = length(offset) + .011 * (grain - .5);
-      float rim = 1. - smoothstep(.002,.012,abs(r - .098));
-      vec3 ground = rock * craters * (.62 + .38 * smoothstep(.06,.1,r) + .24 * rim);
+      vec3 ground = rock * craters * basinRelief(offset,.098,detail);
       float salts = 1. - smoothstep(.009,.02,r);
       salts += .64 * (1. - smoothstep(.002,.011,length(offset - vec3(-.023,.01,.046))));
       return mix(ground,vec3(1.,.97,.93),salts);
@@ -288,28 +292,27 @@ export const planetGLSL = /* glsl */ `
     }
     if (uSurface == 34) { // Vesta: Rheasilvia and equatorial troughs
       float basin = smoothstep(.42,.76,-p.y + .15 * field);
-      float ridge = .10 * sin(110. * p.y + 4. * field) * (1. - smoothstep(.0,.26,abs(p.y)));
+      float trench = noise3(vec3(7.*p.x,83.*p.y + 2.*field,7.*p.z));
+      float ridge = .24 * (trench - .5) * (1. - smoothstep(.0,.26,abs(p.y)));
       return rock * craters + .18 * basin + ridge;
     }
     if (uSurface == 22) { // Ganymede: ancient dark patches amid grooved ice
-      float grooves = sin(185. * dot(p,vec3(.6,.7,.2)) + 30. * field);
-      return (rock + .1 * grooves * (1. - ice) + .27 * smoothstep(.71,.96,abs(p.y))) * craters;
+      float grooves = noise3(vec3(11.*p.x,125.*dot(p,vec3(.6,.7,.2)) + 8.*field,11.*p.z));
+      return (rock + .22 * (grooves - .5) * (1. - ice) + .27 * smoothstep(.71,.96,abs(p.y))) * craters;
     }
     if (uSurface == 23) { // Callisto: bright crater ejecta on an old dark surface
       float basin = distance(p,normalize(vec3(-.3,.25,.9)));
-      float arcs = smoothstep(.5,1.,cos(92. * basin + 2. * field)) * (1. - smoothstep(.1,.62,basin));
-      return rock * craters + 1.6 * max(0.,craters - 1.) + .18 * arcs * ice;
+      float arcs = noise3(vec3(58. * basin + 1.8 * field,5. * p.y,5. * p.x));
+      return rock * craters + .26 * (arcs - .3) * ice * (1. - smoothstep(.1,.62,basin));
     }
     if (uSurface == 27) { // Iapetus: dark leading hemisphere, bright polar ice
       float dark = smoothstep(.0,.28,-p.x + .7 * (field - .5) - .65 * p.y * p.y);
       return mix(uBase,uBands,dark) * craters * (.8 + .36 * detail);
     }
     if (uSurface == 28 || uSurface == 29) { // Mimas, Tethys and Phobos
-      float bowl = distance(p,normalize(vec3(.48 * sin(uMoonOffset),.34 * cos(uMoonOffset),.9)));
-      float rim = 1. - smoothstep(.0,.05,abs(bowl - .37));
-      rock *= .62 + .38 * smoothstep(.29,.40,bowl) + .34 * rim;
+      vec3 offset = p - normalize(vec3(.48 * sin(uMoonOffset),.34 * cos(uMoonOffset),.9));
+      rock *= basinRelief(offset,.37,detail);
     }
-    if (uSurface == 30) return rock * mix(1.,craters,.36); // Deimos
     if (uSurface == 31) rock += .21 * iceFaults(p * .63); // faulted ice
     return rock * craters;
   }
@@ -328,8 +331,7 @@ export const planetGLSL = /* glsl */ `
       rock = mix(rock,vec3(.99,.89,.8),cap);
     }
     if (uSurface == 3 || uSurface == 6) {
-      rock *= craterField(p * 4.2 + .3) * craterField(p * 13. + .1) * craterField(p * 28.);
-      rock *= craterField(p * 66. + .81);
+      rock *= impacts(point,.006 * detail + .0015 * grain,.95,.14);
     }
     if (uSurface == 3) {
       // Mercury's Caloris basin and an illustrative rayed impact.

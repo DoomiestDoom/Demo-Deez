@@ -8,12 +8,14 @@ import './lightTime.css';
 type Target = SolarReading & { earthKm: number };
 const kmFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
-export function LightTimeLink({ km, open }: { km?: number; open: () => void }) {
+export function LightTimeLink({ km, open, describe }: { km?: number; open: () => void; describe?: boolean }) {
   return (
-    <button className="light-link" onClick={open}>
+    <button className="light-link" aria-label={describe ? 'Light travel time' : undefined} onClick={open}>
       <Radio aria-hidden="true" />
-      {km === undefined ? 'Light travel time' : 'Light from Earth'}
-      {km !== undefined && <span>{formatDelay(lightSeconds(km))}</span>}
+      {describe ? (
+        <span>Light travel time<small>Time a signal from Earth and back.</small></span>
+      ) : km === undefined ? 'Light travel time' : 'Light from Earth'}
+      {km !== undefined && <span className="light-delay">{formatDelay(lightSeconds(km))}</span>}
       <ChevronRight aria-hidden="true" />
     </button>
   );

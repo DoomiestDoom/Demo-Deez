@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  compareSizes, formatDiameter, formatRatio, searchSizes, sizeBody, sizeCatalog, sizeLayout,
+} from '../src/engine/sizeComparison.ts';
+import { SOLAR_DATA } from '../src/engine/solarData.ts';
+
+test('the collection preserves solar indices and offers each measured world and star once', () => {
+  const catalog = sizeCatalog();
+  assert.equal(sizeCatalog(), catalog);
+  assert.deepEqual(new Set(searchSizes('')), new Set(catalog));
+  assert.deepEqual(searchSizes('').slice(0, 3).map((body) => body.name), ['Earth', 'TRAPPIST-1 e', 'Proxima Centauri']);
+  assert.equal(new Set(catalog.map((body) => body.name)).size, catalog.length);
+  for (const [index, body] of catalog.entries()) {
+    assert.equal(body.index, index);
+    assert.equal(sizeBody(index), body);
+    assert.ok(Number.isFinite(body.radiusKm) && body.radiusKm > 0, body.name);
+    if (index < SOLAR_DATA.length) {
+      assert.equal(body.kind, 'solar');
+      assert.equal(body.name, SOLAR_DATA[index].name);
+      assert.equal(body.radiusKm, SOLAR_DATA[index].radiusKm);
+    } else if (body.kind === 'planet') {
+      assert.ok(!body.planet.controversial);
+      assert.equal(body.radiusKm, body.planet.radius * 6378.1);
+    } else {
+      assert.equal(body.kind, 'star');
+      assert.equal(body.radiusKm, body.star.radius * 695700);
+    }
+  }
+  assert.equal(searchSizes('', 'planet').length, 4865);
+  assert.equal(searchSizes('', 'star').length, 6962);
+  // Missing measurements, including planets known only from radial velocity,
+  // and contested detections should never acquire illustrative radii.
+  for (const query of ['Vega', 'Proxima Centauri b', '51 Peg b', 'Kepler-452 b']) {
+    assert.deepEqual(searchSizes(query), [], query);
+  }
+});
+
+test('search understands aliases, short fragments, and planet vs stellar component suffixes', () => {
+  for (const [query, name] of [
+    [' luna ', 'Moon'], ['dog star', 'Sirius A'], ['α Centauri B', 'Alpha Centauri B'],
+    ['HIP 70890', 'Proxima Centauri'], ['55 Cancri e', '55 Cnc e'], ['TRAPPIST1E', 'TRAPPIST-1 e'],
+    ['Kepler-16 b', 'Kepler-16 b'], ['Kepler-16 B', 'Kepler-16 B'],
+  ]) assert.equal(searchSizes(query)[0].name, name, query);
+  assert.equal(searchSizes('kepler16b', 'star')[0].name, 'Kepler-16 B');
+  assert.equal(searchSizes('kepler16B', 'planet')[0].name, 'Kepler-16 b');
+  assert.ok(searchSizes('iri', 'star').some((body) => body.name === 'Sirius B'));
+  assert.equal(searchSizes('TRAPPIST-1', 'planet').length, 7);
+  assert.deepEqual(searchSizes('---'), []);
+});
+
+test('the same scale spans terrestrial planets, compact companions and supergiants', () => {
+  const [trappist] = searchSizes('TRAPPIST-1 e');
+  const [sirius] = searchSizes('Sirius B');
+  const [giant] = searchSizes('Betelgeuse');
+  assert.equal(formatRatio(compareSizes(3, giant.index).volumeRatio), '580.7 trillion×');
+  assert.equal(formatDiameter(trappist.index), '11,736 km');
+  assert.equal(formatDiameter(sirius.index), '11,268 km');
+  assert.equal(formatDiameter(giant.index), '1,063,029,600 km');
+  assert.equal(formatRatio(compareSizes(3, trappist.index).diameterRatio), '1.086×');
+  const ratio = compareSizes(sirius.index, giant.index);
+  assert.equal(ratio.larger, giant.index);
+  assert.equal(ratio.volumeRatio, (giant.radiusKm / sirius.radiusKm) ** 3);
+  for (const overlay of [false, true]) {
+    const { disks: [small, large] } = sizeLayout(sirius.index, giant.index, 320, 470, overlay);
+    assert.ok(small.radius > 0 && 2 * small.radius < 1);
+    assert.ok(Math.abs(large.radius / small.radius - ratio.diameterRatio) < 1e-9);
+    assert.equal(small.y === large.y, overlay);
+  }
+});

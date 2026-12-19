@@ -1,14 +1,18 @@
-import { SOLAR_DATA } from './solarData.ts';
+import { sizeBody } from './sizeCatalog.ts';
+export { searchSizes, sizeBody, sizeCatalog, type SizeBody } from './sizeCatalog.ts';
 
 const ratio = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
+const largeRatio = new Intl.NumberFormat('en-US', {
+  notation: 'compact', compactDisplay: 'long', maximumSignificantDigits: 4,
+});
 const km = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
-export const formatRatio = (value: number) => ratio.format(value) + '×';
-export const formatDiameter = (index: number) => km.format(2 * SOLAR_DATA[index].radiusKm) + ' km';
+export const formatRatio = (value: number) => (value >= 1e9 ? largeRatio : ratio).format(value) + '×';
+export const formatDiameter = (index: number) => km.format(2 * sizeBody(index).radiusKm) + ' km';
 
 export function compareSizes(a: number, b: number) {
-  const [larger, smaller] = SOLAR_DATA[a].radiusKm >= SOLAR_DATA[b].radiusKm ? [a, b] : [b, a];
-  const diameterRatio = SOLAR_DATA[larger].radiusKm / SOLAR_DATA[smaller].radiusKm;
+  const [larger, smaller] = sizeBody(a).radiusKm >= sizeBody(b).radiusKm ? [a, b] : [b, a];
+  const diameterRatio = sizeBody(larger).radiusKm / sizeBody(smaller).radiusKm;
   return { larger, smaller, diameterRatio, volumeRatio: diameterRatio ** 3 };
 }
 
@@ -17,8 +21,8 @@ export type Disk = { x: number; y: number; radius: number };
 // Both modes project spheres of the catalog mean radii onto the same plane.
 // Keep fractional pixels even for a Moon smaller than one screen pixel.
 export function sizeLayout(a: number, b: number, width: number, height: number, overlay = false) {
-  const r1 = SOLAR_DATA[a].radiusKm;
-  const r2 = SOLAR_DATA[b].radiusKm;
+  const r1 = sizeBody(a).radiusKm;
+  const r2 = sizeBody(b).radiusKm;
   const vertical = !overlay && height > width;
   const short = Math.min(width, height);
   const long = Math.max(width, height);

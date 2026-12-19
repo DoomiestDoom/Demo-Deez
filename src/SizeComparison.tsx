@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, ChevronDown, Circle, Columns2, MoveHorizontal, Rotate3D, Ruler, X } from 'lucide-react';
-import { SOLAR_DATA } from './engine/solarData';
+import { ArrowLeftRight, Search, Circle, Columns2, MoveHorizontal, Rotate3D, Ruler, X } from 'lucide-react';
+import { SizeFinder } from './SizeFinder';
 import { solarRotationInfo, formatSpinTime } from './engine/solarRotation';
-import { compareSizes, formatDiameter, formatRatio, sizeLayout } from './engine/sizeComparison';
+import { compareSizes, formatDiameter, formatRatio, sizeBody, sizeLayout } from './engine/sizeComparison';
 import { spinLayout } from './engine/spinComparison';
 import { SpinView } from './SpinView';
 import type { OrbitalEngine } from './engine/orbitalEngine';
@@ -11,28 +11,33 @@ import './sizeComparison.css';
 
 type Pair = [number, number];
 
-function Picker({ value, label, spinning, select }: {
-  value: number; label: string; spinning: boolean; select: (index: number) => void;
+function name(index: number, first = false) {
+  const article = index === 9 || index === 0 ? first ? 'The ' : 'the ' : '';
+  return article + sizeBody(index).name;
+}
+
+function Picker({ value, label, spinning, open }: {
+  value: number; label: string; spinning: boolean; open: () => void;
 }) {
   const spin = spinning && solarRotationInfo(value);
+  const body = sizeBody(value);
   return (
-    <label className="size-picker">
-      <span>{SOLAR_DATA[value].name} <ChevronDown aria-hidden="true" /></span>
+    <button
+      className="size-picker"
+      aria-label={label}
+      aria-describedby={'world-' + value + ' measure-' + value}
+      aria-haspopup="dialog"
+      title={'Choose a body · ' + body.name}
+      onClick={open}
+    >
+      <span><b id={'world-' + value}>{body.name}</b><Search aria-hidden="true" /></span>
       <small id={'measure-' + value}>
         {spin ? <>
           {formatSpinTime(spin.periodHours, spin.periodHours, 'd')} per turn
           <span className="axial-tilt">{spin.tiltDegrees.toFixed(2)}° tilt{spin.retrograde && ' · Retrograde'}</span>
         </> : formatDiameter(value)}
       </small>
-      <select
-        aria-label={label}
-        aria-describedby={'measure-' + value}
-        value={value}
-        onChange={(e) => select(Number(e.target.value))}
-      >
-        {SOLAR_DATA.map(({ name }, index) => <option key={name} value={index}>{name}</option>)}
-      </select>
-    </label>
+    </button>
   );
 }
 
@@ -45,6 +50,8 @@ export function SizeComparison({
 }) {
   const [pair, setPair] = useState<Pair>(initial === 3 ? [3, 4] : [3, initial]);
   const [view, setView] = useState<'side' | 'overlay' | 'spin'>('side');
+  const [picking, setPicking] = useState<0 | 1>();
+  const solar = pair.every((index) => sizeBody(index).kind === 'solar');
   const overlay = view === 'overlay';
   const spinning = view === 'spin';
   const [layout, setLayout] = useState<ReturnType<typeof spinLayout>>();
@@ -57,6 +64,12 @@ export function SizeComparison({
   const { larger, smaller, diameterRatio, volumeRatio } = compareSizes(a, b);
   const tiny = layout?.disks.some((d) => d.radius < 6);
   const swap = () => setPair([b, a]);
+  const choose = (value: number) => {
+    if (picking === undefined) return;
+    if (pair[1 - picking] === value) swap();
+    else setPair(picking === 0 ? [value, b] : [a, value]);
+    setPicking(undefined);
+  };
 
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -107,16 +120,21 @@ export function SizeComparison({
           <button aria-pressed={overlay} onClick={() => setView('overlay')}>
             <Circle aria-hidden="true" />Overlay
           </button>
-          <button aria-pressed={spinning} onClick={() => setView('spin')}>
+          <button
+            aria-pressed={spinning}
+            disabled={!solar}
+            title={solar ? undefined : 'Spin requires two Solar System bodies'}
+            onClick={() => setView('spin')}
+          >
             <Rotate3D aria-hidden="true" />Spin
           </button>
         </div>
         <button className="icon" onClick={close} aria-label="Close comparison"><X /></button>
       </div>
       <div className="size-pair">
-        <Picker value={a} spinning={spinning} label="First body" select={(value) => value === b ? swap() : setPair([value, b])} />
+        <Picker value={a} spinning={spinning} label="First body" open={() => setPicking(0)} />
         <button className="icon" aria-label="Swap bodies" onClick={swap}><ArrowLeftRight /></button>
-        <Picker value={b} spinning={spinning} label="Second body" select={(value) => value === a ? swap() : setPair([a, value])} />
+        <Picker value={b} spinning={spinning} label="Second body" open={() => setPicking(1)} />
       </div>
       {spinning ? (
         <SpinView
@@ -178,18 +196,22 @@ export function SizeComparison({
           </div>
           <div className="size-caption">
             <p aria-live="polite" aria-atomic="true">
-              {larger === 0 ? 'The Sun' : SOLAR_DATA[larger].name}
+              {name(larger, true)}
               {' '}has <strong>{formatRatio(diameterRatio)}</strong> the diameter and{' '}
               <strong>{formatRatio(volumeRatio)}</strong> the volume of{' '}
-              {smaller === 9 ? 'the Moon' : SOLAR_DATA[smaller].name}.
+              {name(smaller)}.
             </p>
             <small>
               <MoveHorizontal aria-hidden="true" /> Drag to turn
-              <span>Mean diameters · Rings omitted</span>
-              {tiny && <span>Dashed circle locates {smaller === 9 ? 'the Moon' : SOLAR_DATA[smaller].name}</span>}
+              <span>{solar ? 'Mean diameters · Rings omitted' : 'Estimated sizes · Artist’s impressions'}</span>
+              {tiny && <span>Dashed circle locates {name(smaller)}</span>}
+              {!solar && <span>Spin requires two Solar System bodies</span>}
             </small>
           </div>
         </>
+      )}
+      {picking !== undefined && (
+        <SizeFinder spinning={spinning} select={choose} close={() => setPicking(undefined)} />
       )}
     </dialog>
   );

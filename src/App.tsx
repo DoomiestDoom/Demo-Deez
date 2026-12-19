@@ -13,6 +13,7 @@ import {
   Copy,
   Download,
   FastForward,
+  FlaskConical,
   Focus,
   Fullscreen,
   History,
@@ -33,8 +34,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
-  Volume2,
-  VolumeX,
   X,
   Zap,
   Keyboard,
@@ -44,7 +43,7 @@ import { pace } from './engine/presets';
 import { DAYS_PER_SECOND, DAYS_PER_UNIT, solarDate, SPEED_KMS } from './engine/solar';
 import { readSharedSnapshot, shareUrl } from './engine/snapshots';
 import { defaults, type EngineSettings, type EngineStats, type ScenePresetId, type ToolId } from './types';
-import { scenes, tools, Panel, Library, Lab, ViewOptions, Help, Inspector, Builder } from './controls';
+import { scenes, tools, Panel, Library, Settings, ViewOptions, Help, Inspector, Builder } from './controls';
 
 import { CatalogPanel } from './CatalogPanel';
 import { MilkyWay, GalaxyIcon } from './MilkyWay';
@@ -108,7 +107,8 @@ type Menu =
   | 'date'
   | 'scenes'
   | 'builder'
-  | 'lab'
+  | 'settings'
+  | 'experiments'
   | 'view'
   | 'light'
   | 'save'
@@ -488,33 +488,45 @@ export default function App() {
   const touring = tour.active || discovering || !!comparison;
   const Comparison = comparison?.kind === 'drop' ? GravityDrop : SizeComparison;
   const selectedWorld = stats?.selected?.solar?.index;
-  const worldTools = stats?.solarView && (
+  const experiments = menu === 'experiments';
+  const worldTools = (experiments || stats?.solarView) && (
     <>
       <button
         className="light-link size-link"
+        aria-label="Compare sizes & spin"
         onClick={(event) => {
           if (!tour.pressed()) {
             compare({ kind: 'size', initial: selectedWorld ?? 3, from: event.currentTarget });
           }
         }}
       >
-        <Ruler aria-hidden="true" /> Compare sizes &amp; spin <ChevronRight aria-hidden="true" />
+        <Ruler aria-hidden="true" />
+        {experiments ? (
+          <span>Compare sizes &amp; spin<small>See planets and stars at the same scale.</small></span>
+        ) : 'Compare sizes & spin'}
+        <ChevronRight aria-hidden="true" />
       </button>
-      {(menu === 'view' || [1, 2, 3, 4, 9].includes(selectedWorld ?? -1)) && (
+      {(experiments || [1, 2, 3, 4, 9].includes(selectedWorld ?? -1)) && (
         <button
           className="light-link drop-link"
+          aria-label="Gravity drop"
           onClick={(event) => {
             if (!tour.pressed()) {
               compare({ kind: 'drop', initial: selectedWorld ?? 3, from: event.currentTarget });
             }
           }}
         >
-          <ArrowDownToLine aria-hidden="true" /> Gravity drop <ChevronRight aria-hidden="true" />
+          <ArrowDownToLine aria-hidden="true" />
+          {experiments ? (
+            <span>Gravity drop<small>Drop a ball on two worlds at once.</small></span>
+          ) : 'Gravity drop'}
+          <ChevronRight aria-hidden="true" />
         </button>
       )}
-      {stats.solarView.bodies.some((b) => b.earthKm !== undefined) && (
+      {stats?.solarView?.bodies.some((b) => b.earthKm !== undefined) && (
         <LightTimeLink
-          km={menu === 'view' ? undefined : stats.solarView.bodies.find((b) => b.id === stats.selected?.id)?.earthKm}
+          describe={experiments}
+          km={experiments ? undefined : stats.solarView.bodies.find((b) => b.id === stats.selected?.id)?.earthKm}
           open={() => setMenu('light')}
         />
       )}
@@ -614,19 +626,17 @@ export default function App() {
               </IconButton>
             )}
             <IconButton
-              guide="Turn the simulation’s sound effects on or off."
-              toggleLabel
-              label={settings.soundEnabled ? 'Mute sound' : 'Enable sound'}
-              click={() => {
-                change({ soundEnabled: !settings.soundEnabled });
-                if (!settings.soundEnabled) simulation?.sound.playUiClick();
-              }}
+              label="Experiments"
+              step={9}
+              guide="Compare planet and star sizes, watch two worlds spin or try a gravity drop. In the Solar System, you can also time a light pulse from Earth."
+              active={experiments}
+              click={() => toggle('experiments')}
             >
-              {settings.soundEnabled ? <Volume2 /> : <VolumeX />}
+              <FlaskConical />
             </IconButton>
             <IconButton
               label="View options"
-              guide="Open Compare sizes & spin, then choose Spin to watch two worlds turn at their own rates. Try Gravity drop or send a light pulse. Adjust the sky, labels, trails, orbits and screensaver."
+              guide="Choose visible layers, point the camera or change the sky background. The flask opens Experiments."
               active={menu === 'view'}
               click={() => toggle('view')}
             >
@@ -634,9 +644,9 @@ export default function App() {
             </IconButton>
             <IconButton
               label="Settings"
-              guide="Adjust gravity, collisions and sound in your simulation."
-              active={menu === 'lab'}
-              click={() => toggle('lab')}
+              guide="Adjust gravity and collisions under Simulation. Open Preferences for sound and screensaver settings."
+              active={menu === 'settings'}
+              click={() => toggle('settings')}
             >
               <SlidersHorizontal />
             </IconButton>
@@ -817,7 +827,7 @@ export default function App() {
           <IconButton
             position="before"
             label="Start screensaver"
-            step={9}
+            step={10}
             guide="Watch flybys across star systems. Swipe left or right to change destinations, or tap an object’s name to explore it. Replay this tour from Controls."
             click={() => {
               close();
@@ -949,7 +959,7 @@ export default function App() {
               aria-label="Today’s discovery"
               title="Today’s discovery"
               aria-haspopup="dialog"
-              data-guide="See a new world or star each day. Open Gallery to pick a flyby or revisit your favorites. Tap the heart to save one, the camera to make a postcard or Explore to visit."
+              data-guide="Pick a flyby in Gallery or save a favorite with the heart. Use the camera to make, share or download a postcard. Explore takes you to the object."
               onClick={() => {
                 if (!tour.pressed()) setDiscovering(true);
               }}
@@ -1144,35 +1154,33 @@ export default function App() {
             <LightTime bodies={stats?.solarView?.bodies ?? []} initial={stats?.selected?.solar?.index} />
           </Panel>
         )}
-        {menu === 'view' && simulation && (
-          <Panel title="View options" close={close}>
-            <ViewOptions
-              engine={simulation}
-              worldTools={worldTools}
-              screensaver={<ScreensaverControls tour={tour} onStart={close} />}
-              solarView={stats?.solarView}
-              openGalaxy={openGalaxy}
-              openSystems={openSystems}
-              evolve={() => showSun()}
-              openStars={() => {
-                setMenu('galaxy');
-                setGalaxy('sky');
-              }}
-              openCatalog={() => setMenu('catalog')}
-              {...shared}
-            />
+        {experiments && (
+          <Panel title="Experiments" side="experiments" close={close}>
+            {worldTools}
           </Panel>
         )}
-        {menu === 'lab' && stats && controls && (
-          <Panel title="Settings" close={close}>
+        {menu === 'view' && simulation && (
+          <ViewOptions
+            engine={simulation}
+            solarView={stats?.solarView}
+            openStars={() => {
+              setMenu('galaxy');
+              setGalaxy('sky');
+            }}
+            openCatalog={() => setMenu('catalog')}
+            {...shared}
+          />
+        )}
+        {menu === 'settings' && stats && controls && (
+          <Settings {...shared} {...controls} stats={stats}>
+            <ScreensaverControls tour={tour} onStart={close} />
             {install && (
               <button className="primary" onClick={installApp}>
                 <Download />
                 Install Orbitona
               </button>
             )}
-            <Lab {...shared} {...controls} stats={stats} />
-          </Panel>
+          </Settings>
         )}
         {menu === 'save' && controls && (
           <Panel title="Save and load" close={close}>

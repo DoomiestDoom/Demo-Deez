@@ -220,6 +220,22 @@ async function checkDiscoveries(page, button) {
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 1200]);
   assert.ok(png.includes(greeting) && !png.includes('Cassini Division'));
   assert.ok(png.includes('https://creativecommons.org/licenses/by/4.0/'));
+  // Intercept only the final handoff. The app must send the exact named,
+  // credited image, even after changing both the message and aspect ratio.
+  await page.evaluate(() => {
+    Object.defineProperties(navigator, {
+      canShare: { configurable: true, value: ({ files }) => files.length === 1 && files[0] instanceof File },
+      share: { configurable: true, value: async ({ files: [file] }) => { window.sharedCard = file; } },
+    });
+  });
+  await editor.getByRole('button', { name: 'Share', exact: true }).tap();
+  assert.ok(await link.evaluate(async (anchor) => {
+    const file = window.sharedCard;
+    if (!file || file.name !== anchor.download || file.type !== 'image/png') return false;
+    const sent = new Uint8Array(await file.arrayBuffer());
+    const saved = new Uint8Array(await (await fetch(anchor.href)).arrayBuffer());
+    return saved.length === sent.length && saved.every((value, i) => value === sent[i]);
+  }));
   // A successful encoding must include the rings and planet above the text.
   assert.ok(await editor.locator('canvas').evaluate((canvas) => {
     const pixels = canvas.getContext('2d').getImageData(200, 210, 800, 490).data;
@@ -622,10 +638,17 @@ offlineTest(
     await button('Focus camera').waitFor();
     await button('Compare sizes & spin').tap();
     const sizes = page.getByRole('dialog', { name: 'Compare sizes & spin' });
-    const firstBody = sizes.getByRole('combobox', { name: 'First body' });
-    const secondBody = sizes.getByRole('combobox', { name: 'Second body' });
-    assert.equal(await secondBody.inputValue(), '6');
-    await secondBody.selectOption({ label: 'Jupiter' });
+    const firstBody = button('First body');
+    const secondBody = button('Second body');
+    const search = page.getByRole('combobox', { name: 'Search comparison bodies' });
+    const choose = async (picker, name) => {
+      await picker.tap();
+      await search.fill(name);
+      await search.press('Enter');
+      await search.waitFor({ state: 'hidden' });
+    };
+    assert.match(await secondBody.textContent(), /Saturn/);
+    await choose(secondBody, 'Jupiter');
     await sizes.getByText(/Jupiter has 10\.97× the diameter and 1,321× the volume of Earth/).waitFor();
     await activate('Overlay');
     const outlines = sizes.locator('.size-outline');
@@ -642,7 +665,7 @@ offlineTest(
     assert.equal(await spin.inputValue(), '0');
     await spin.press('End');
     assert.equal(await spin.getAttribute('aria-valuetext'), '9.92 h, Earth 149.28°, Jupiter 360.00°');
-    await firstBody.selectOption({ label: 'Uranus' });
+    await choose(firstBody, 'Uranus');
     await sizes.getByText('97.77° tilt · Retrograde').waitFor();
     assert.equal(await spin.inputValue(), '0');
     await activate('Play spin');
@@ -653,7 +676,18 @@ offlineTest(
     await activate('Overlay');
     assert.equal(await rotation.getAttribute('aria-valuenow'), '15');
     await activate('Swap bodies');
-    assert.equal(await firstBody.inputValue(), '5');
+    assert.match(await firstBody.textContent(), /Jupiter/);
+    await firstBody.tap();
+    await activate('Exoplanets');
+    await search.fill('TRAPPIST-1');
+    await page.getByRole('option', { name: /^TRAPPIST-1 e / }).tap();
+    assert.match(await firstBody.textContent(), /11,736 km/);
+    assert.ok(await button('Spin').isDisabled());
+    await choose(secondBody, 'Sirius B');
+    await sizes.getByText(/TRAPPIST-1 e has 1\.042× the diameter/).waitFor();
+    await firstBody.tap();
+    await search.press('Escape');
+    assert.match(await firstBody.textContent(), /TRAPPIST-1 e/);
     await page.keyboard.press('Escape');
     await sizes.waitFor({ state: 'hidden' });
     await page.locator('.inspect .size-link:focus').waitFor();
@@ -680,12 +714,20 @@ offlineTest(
     await checkGravityDrop(page, button, activate);
     await activate('Close panel');
     await activate('True sizes');
-    await activate('View options');
+    await activate('Experiments');
     await button('Gravity drop').waitFor();
+    await button('Light travel time').waitFor();
+    await activate('View options');
+    await page.getByRole('switch', { name: 'Orbital paths' }).waitFor();
+    assert.equal(await button('Gravity drop').count(), 0);
+    await activate('Bodies');
+    await page.getByRole('switch', { name: 'Satellite markers' }).waitFor();
+    await activate('Sky');
     assert.equal(await button('Steady').getAttribute('aria-pressed'), 'true');
     await activate('Rotating');
     assert.equal(await button('Rotating').getAttribute('aria-pressed'), 'true');
     await activate('Steady');
+    await activate('Camera');
     await activate('Earth & Moon');
     await page.locator('.center-markers .pair-center').waitFor();
     await page.locator('.catalog [data-offset="planet"]').filter({ hasText: '4,386.7 km' }).waitFor();
@@ -700,6 +742,7 @@ offlineTest(
     await activate('Full system');
     await button('Inspect Saturn').waitFor();
     await activate('View options');
+    await activate('Camera');
     await activate('Pluto');
     await button('Show orbit').waitFor();
     await page.getByRole('heading', { name: 'Pluto', exact: true }).waitFor();
@@ -861,7 +904,10 @@ offlineTest(
     // The tour uses the existing renderer even in the offline build. It
     // must not edit the sandbox or pass the waking gesture to its tools.
     const info = page.locator('.tour-caption');
-    await activate('View options');
+    await activate('Settings');
+    await page.getByRole('slider', { name: 'Gravity' }).waitFor();
+    await activate('Preferences');
+    await page.getByRole('switch', { name: 'Sound effects' }).waitFor();
     assert.equal(await button('Screensaver off').getAttribute('aria-pressed'), 'true');
     await activate('Start now');
     await info.waitFor();

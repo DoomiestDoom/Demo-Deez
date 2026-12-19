@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react';
+import './controlPanels.css';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -166,6 +167,8 @@ function Slider({
       </span>
       <input
         type="range"
+        aria-label={label}
+        aria-valuetext={unit ? value + unit : undefined}
         min={min}
         max={max}
         step={step}
@@ -176,106 +179,112 @@ function Slider({
   );
 }
 
-export function ViewOptions({
-  screensaver,
-  worldTools,
-  settings: s,
-  change,
-  engine,
-  close,
-  openCatalog,
-  openGalaxy,
-  openStars,
-  openSystems,
-  evolve,
-  solarView,
-}: Options &
-  Pick<ActionProps, 'engine' | 'close'> & {
-    screensaver: ReactNode;
-    worldTools: ReactNode;
-    solarView?: EngineStats['solarView'];
-    openCatalog: () => void;
-    openGalaxy: () => void;
-    openStars: () => void;
-    openSystems: () => void;
-    evolve: () => void;
-  }) {
-  const [sky, setSky] = useState(engine.skyMode);
+function ControlPanel({ title, close, sections }: {
+  title: string;
+  close: () => void;
+  sections: Record<string, ReactNode>;
+}) {
+  const labels = Object.keys(sections);
+  const [active, select] = useState(labels[0]);
   return (
-    <>
-      <h3>Sky background</h3>
-      <div className="segments" role="group" aria-label="Sky background">
-        {(['Steady', 'Rotating', 'Off'] as const).map((mode) => (
-          <button
-            key={mode}
-            aria-pressed={sky === mode}
-            onClick={() => {
-              engine.skyMode = mode;
-              setSky(mode);
-            }}
-          >
-            {mode}
+    <Panel title={title} side="control-panel" close={close}>
+      <div className="segments control-sections" role="group" aria-label={title + ' sections'}>
+        {labels.map((label) => (
+          <button key={label} aria-pressed={label === active} onClick={() => select(label)}>
+            {label}
           </button>
         ))}
       </div>
-      <p className="note">
-        {sky === 'Steady'
-          ? 'Gentle drift while you orbit.'
-          : sky === 'Rotating'
-            ? 'Stars follow the camera’s true direction.'
-            : 'Only the simulation is visible.'}
-      </p>
-      {engine.hdr.available && (
-        <Toggle
-          label="HDR highlights"
-          value={engine.hdr.enabled}
-          toggle={() => (engine.hdr.enabled = !engine.hdr.enabled)}
+      <div key={active} className="control-options">
+        {sections[active]}
+      </div>
+    </Panel>
+  );
+}
+
+export function ViewOptions({
+  settings: s, change, engine, close, openCatalog, openStars, solarView,
+}: Options & Pick<ActionProps, 'engine' | 'close'> & {
+  solarView?: EngineStats['solarView'];
+  openCatalog: () => void;
+  openStars: () => void;
+}) {
+  const [sky, setSky] = useState(engine.skyMode);
+  const names = (
+    <Toggle label="Body names" value={s.showLabels} toggle={() => change({ showLabels: !s.showLabels })} />
+  );
+  const layers = (
+    <>
+      {!solarView && names}
+      <Toggle
+        label="Orbital paths"
+        value={s.showOrbits}
+        toggle={() => change({ showOrbits: !s.showOrbits })}
+      />
+      <Toggle
+        label="Motion trails"
+        value={s.showTrails}
+        toggle={() => change({ showTrails: !s.showTrails })}
+      />
+      {s.showTrails && (
+        <Slider
+          label="Trail length"
+          min={20}
+          max={260}
+          step={10}
+          value={s.trailLength}
+          update={(trailLength) => change({ trailLength })}
         />
       )}
-      {worldTools}
-      {screensaver}
+      <Toggle label="Gravity grid" value={s.showGrid} toggle={() => change({ showGrid: !s.showGrid })} />
+      <Toggle
+        label="Force and velocity"
+        value={s.showVectors}
+        toggle={() => change({ showVectors: !s.showVectors })}
+      />
+      <p className="note">Paths show predicted orbits. Trails trace past motion.</p>
+    </>
+  );
+  const bodies = (
+    <>
+      {names}
+      <Toggle label="Asteroid belt" value={s.mainBelt} toggle={() => change({ mainBelt: !s.mainBelt })} />
+      <Toggle
+        label="Kuiper belt & TNOs"
+        value={s.kuiperBelt}
+        toggle={() => change({ kuiperBelt: !s.kuiperBelt })}
+      />
+      <Toggle
+        label="Satellite markers"
+        value={s.showMoons}
+        toggle={() => change({ showMoons: !s.showMoons })}
+      />
+      <Toggle label="True sizes" value={s.trueSize} toggle={() => change({ trueSize: !s.trueSize })} />
+      <p className="note">
+        {s.trueSize ? 'Planets may be smaller than a pixel.' : 'Bodies are enlarged for visibility.'}{' '}
+        Distances stay to scale. Catalog dots mark positions.
+      </p>
+    </>
+  );
+  const camera = (
+    <>
+      <h3>Camera angle</h3>
+      <div className="segments" role="group" aria-label="Camera angle">
+        {(['angled', 'top', 'ecliptic'] as const).map((angle, i) => (
+          <button
+            key={angle}
+            onClick={() => {
+              engine.setCameraPreset(angle);
+              close();
+            }}
+          >
+            {['Angled', 'Top', 'Side'][i]}
+          </button>
+        ))}
+      </div>
       {solarView && (
         <>
-          {solarView.reference ? (
-            <>
-              <div className="row">
-                <button className="secondary solar-link exo-open" onClick={openSystems}>
-                  <Orbit /> Exoplanets
-                </button>
-                <button className="secondary solar-link" onClick={evolve}>
-                  <Sun /> Stellar evolution
-                </button>
-              </div>
-              <div className="row">
-                <button className="secondary solar-link" onClick={openGalaxy}>
-                  <Sparkles /> Milky Way
-                </button>
-                <button className="secondary solar-link" onClick={openStars}>
-                  <Telescope /> Explore stars
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="note">Restore the Solar System with the date picker to explore the Milky Way.</p>
-          )}
-          <Toggle label="Asteroid belt" value={s.mainBelt} toggle={() => change({ mainBelt: !s.mainBelt })} />
-          <Toggle
-            label="Kuiper belt & TNOs"
-            value={s.kuiperBelt}
-            toggle={() => change({ kuiperBelt: !s.kuiperBelt })}
-          />
-          <Toggle
-            label="Satellite markers"
-            value={s.showMoons}
-            toggle={() => change({ showMoons: !s.showMoons })}
-          />
-          <Toggle label="True sizes" value={s.trueSize} toggle={() => change({ trueSize: !s.trueSize })} />
-          <p className="note">
-            Distances are to scale. Catalog dots mark positions.{' '}
-            {s.trueSize
-              ? 'Planets can be smaller than a pixel. Choose a body below to zoom in.'
-              : 'Bodies are enlarged for visibility. Choose a body below to zoom in.'}
-          </p>
+          <h3>Focus on</h3>
           <div className="segments solar-picker">
             {solarView.bodies.map(({ id, name }) => (
               <button
@@ -324,59 +333,58 @@ export function ViewOptions({
           )}
         </>
       )}
-      <Toggle label="Body names" value={s.showLabels} toggle={() => change({ showLabels: !s.showLabels })} />
-      <Toggle
-        label="Orbital paths"
-        value={s.showOrbits}
-        toggle={() => change({ showOrbits: !s.showOrbits })}
-      />
-      <Toggle
-        label="Motion trails"
-        value={s.showTrails}
-        toggle={() => change({ showTrails: !s.showTrails })}
-      />
-      {s.showTrails && (
-        <Slider
-          label="Trail length"
-          min={20}
-          max={260}
-          step={10}
-          value={s.trailLength}
-          update={(trailLength) => change({ trailLength })}
-        />
-      )}
-      <Toggle label="Gravity grid" value={s.showGrid} toggle={() => change({ showGrid: !s.showGrid })} />
-      <Toggle
-        label="Force and velocity"
-        value={s.showVectors}
-        toggle={() => change({ showVectors: !s.showVectors })}
-      />
-      <h3>Camera</h3>
-      <div className="segments">
-        {(['angled', 'top', 'ecliptic'] as const).map((angle, i) => (
+    </>
+  );
+  const background = (
+    <>
+      <h3>Sky background</h3>
+      <div className="segments" role="group" aria-label="Sky background">
+        {(['Steady', 'Rotating', 'Off'] as const).map((mode) => (
           <button
-            key={angle}
+            key={mode}
+            aria-pressed={sky === mode}
             onClick={() => {
-              engine.setCameraPreset(angle);
-              close();
+              engine.skyMode = mode;
+              setSky(mode);
             }}
           >
-            {['Angled', 'Top', 'Side'][i]}
+            {mode}
           </button>
         ))}
       </div>
+      <p className="note">
+        {sky === 'Steady'
+          ? 'Gentle drift while you orbit.'
+          : sky === 'Rotating'
+            ? 'Stars follow the camera’s true direction.'
+            : 'Only the simulation is visible.'}
+      </p>
+      {engine.hdr.available && (
+        <Toggle
+          label="HDR highlights"
+          value={engine.hdr.enabled}
+          toggle={() => (engine.hdr.enabled = !engine.hdr.enabled)}
+        />
+      )}
+      {solarView?.reference && (
+        <button className="secondary solar-link" onClick={openStars}>
+          <Telescope /> Explore stars
+        </button>
+      )}
     </>
+  );
+  return (
+    <ControlPanel
+      title="View options"
+      close={close}
+      sections={{ Layers: layers, ...(solarView && { Bodies: bodies }), Camera: camera, Sky: background }}
+    />
   );
 }
 
-export function Lab({
-  settings: s,
-  change,
-  engine,
-  stats,
-  close,
-  notify,
-}: Options & ActionProps & { stats: EngineStats }) {
+type SettingProps = Options & ActionProps & { stats: EngineStats };
+
+function SimulationSettings({ settings: s, change, engine, stats, close, notify }: SettingProps) {
   const [confirm, setConfirm] = useState(false);
   return (
     <>
@@ -390,7 +398,7 @@ export function Lab({
         update={(gravityG) => change({ gravityG })}
       />
       <h3>Collisions</h3>
-      <div className="segments">
+      <div className="segments" role="group" aria-label="Collisions">
         {(['merge', 'shatter', 'bounce'] as const).map((mode) => (
           <button
             key={mode}
@@ -401,28 +409,11 @@ export function Lab({
           </button>
         ))}
       </div>
-      <h3>Sound</h3>
-      <div className="segments">
-        {(['crystal', 'harp', 'synth', 'pulsar'] as const).map((patch) => (
-          <button
-            key={patch}
-            aria-pressed={patch === s.soundPatch && s.soundEnabled}
-            onClick={() => {
-              change({ soundPatch: patch, soundEnabled: true });
-              engine.sound.playCosmicNote(0.5);
-            }}
-          >
-            {patch}
-          </button>
-        ))}
-      </div>
-      {s.soundEnabled && stats.lastNote && <p className="note">Last note · {stats.lastNote}</p>}
-      <h3>Simulation</h3>
+      <h3>Current scene</h3>
       <p className="note">
         {stats.preset === 'solar'
           ? 'Orbitona opens at the current time (TDB). Earth and the Moon move separately. Mars and the giant planets include their moons in their system masses. Reset restores the reference orbits and gravity for 1 Jan 2026.'
-          : 'Sizes, distances, masses and time use model units.'}{' '}
-        Orbital paths show the current two-body estimate. Motion trails show where bodies have been.
+          : 'Sizes, distances, masses and time use model units.'}
       </p>
       <p className="row telemetry">
         <span>{stats.fps} fps</span>
@@ -442,6 +433,42 @@ export function Lab({
         {confirm ? 'Confirm clear' : 'Clear all bodies'}
       </button>
     </>
+  );
+}
+
+export function Settings({ children, ...props }: SettingProps & { children: ReactNode }) {
+  const { settings: s, change, engine, stats, close } = props;
+  const preferences = (
+    <>
+      <Toggle label="Sound effects" value={s.soundEnabled} toggle={() => {
+        change({ soundEnabled: !s.soundEnabled });
+        if (!s.soundEnabled) engine.sound.playUiClick();
+      }} />
+      <h3>Instrument</h3>
+      <div className="segments" role="group" aria-label="Instrument">
+        {(['crystal', 'harp', 'synth', 'pulsar'] as const).map((patch) => (
+          <button
+            key={patch}
+            aria-pressed={patch === s.soundPatch && s.soundEnabled}
+            onClick={() => {
+              change({ soundPatch: patch, soundEnabled: true });
+              engine.sound.playCosmicNote(0.5);
+            }}
+          >
+            {patch}
+          </button>
+        ))}
+      </div>
+      {s.soundEnabled && stats.lastNote && <p className="note">Last note · {stats.lastNote}</p>}
+      {children}
+    </>
+  );
+  return (
+    <ControlPanel
+      title="Settings"
+      close={close}
+      sections={{ Simulation: <SimulationSettings {...props} />, Preferences: preferences }}
+    />
   );
 }
 

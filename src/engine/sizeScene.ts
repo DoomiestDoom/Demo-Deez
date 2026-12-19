@@ -1,15 +1,28 @@
 import { Group, OrthographicCamera, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
 import { createBodyArt, disposeBodyArt, updateBodyArt } from './bodyArt';
-import { SOLAR_DATA } from './solarData';
+import { makePlanet, makeStar } from './exoArt';
+import { sizeBody } from './sizeCatalog';
 import type { Disk } from './sizeComparison';
 import { spinPose } from './spinComparison';
 import { Sky } from './sky';
 import type { BodyClass } from '../types';
 
-function world(index: number) {
+function world(index: number, light: Vector3) {
+  const body = sizeBody(index);
+  if (body.kind !== 'solar') {
+    const art = body.kind === 'planet' ? makePlanet(body.planet) : makeStar(body.star);
+    const { group, dispose } = art;
+    // ExoArt adds an opaque unit sphere followed by a luminous billboard.
+    // Keep only the sphere visible so the measured limb stays exact.
+    const [coreMesh, halo] = group.children;
+    halo.visible = false;
+    art.update(0, light);
+    const bodyClass: BodyClass = body.kind;
+    return { index, group, coreMesh, bodyClass, pos: group.position, mass: 0, dispose };
+  }
   const bodyClass: BodyClass = index === 0 ? 'star' : index === 9 ? 'moon' : index >= 5 ? 'giant' : 'planet';
   const { group, coreMesh } = createBodyArt(bodyClass, 1, 0, {
-    name: SOLAR_DATA[index].name,
+    name: body.name,
     solarIndex: index,
     flyby: true,
     hasRings: false,
@@ -19,7 +32,7 @@ function world(index: number) {
   group.quaternion.identity();
   coreMesh.scale.setScalar(1);
   for (const child of group.children) child.visible = child === coreMesh;
-  return { index, group, coreMesh, bodyClass, pos: group.position, mass: 0 };
+  return { index, group, coreMesh, bodyClass, pos: group.position, mass: 0, dispose: () => disposeBodyArt(group) };
 }
 
 // A separate scene shares Orbitona's renderer. Its units are CSS pixels,
@@ -44,24 +57,27 @@ export class SizeScene {
   }
 
   show(pair: [number, number], disks: [Disk, Disk], left: number, top: number) {
-    // Reuse loaded textures on swap, resize or switching to overlay.
-    for (const old of this.worlds) {
-      if (!pair.includes(old.index)) {
-        old.group.removeFromParent();
-        disposeBodyArt(old.group);
-      }
-    }
-    this.worlds = pair.map((index, i) => {
-      const body = this.worlds.find((w) => w.index === index) ?? world(index);
+    // Create the new pair before releasing unused worlds so the shared
+    // texture library survives switches between catalog objects.
+    const next = pair.map((index, i) => {
+      const body = this.worlds.find((w) => w.index === index) ?? world(index, this.lamp.pos);
       const { x, y, radius } = disks[i];
       // Put the smaller sphere fully in front. Depth doesn't change
       // apparent size in an orthographic projection.
       const other = disks[1 - i].radius;
-      body.pos.set(left + x, -top - y, radius < other ? other + radius + 1 : 0);
+      const front = radius < other || (radius === other && i === 0);
+      body.pos.set(left + x, -top - y, front ? other + radius + 1 : 0);
       body.group.scale.setScalar(radius);
       if (!body.group.parent) this.scene.add(body.group);
       return body;
     });
+    for (const old of this.worlds) {
+      if (!next.includes(old)) {
+        old.group.removeFromParent();
+        old.dispose();
+      }
+    }
+    this.worlds = next;
     updateBodyArt([this.lamp, ...this.worlds], 0);
   }
 
@@ -77,7 +93,8 @@ export class SizeScene {
     }
     this.sky.update(this.skyCamera, false, undefined, true);
     for (const body of this.worlds) {
-      const pose = this.spinHours === undefined ? null : spinPose(body.index, this.spinHours);
+      const pose = this.spinHours === undefined || sizeBody(body.index).kind !== 'solar'
+        ? null : spinPose(body.index, this.spinHours);
       body.group.rotation.z = pose?.roll ?? 0;
       body.coreMesh.rotation.y = (pose?.phase ?? this.angle) + (body.index === 3 ? -0.3 : 0);
     }
@@ -85,7 +102,7 @@ export class SizeScene {
   }
 
   dispose() {
-    for (const { group } of this.worlds) disposeBodyArt(group);
+    for (const body of this.worlds) body.dispose();
     this.sky.dispose();
   }
 }

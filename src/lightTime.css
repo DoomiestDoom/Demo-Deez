@@ -32,11 +32,11 @@
 .light-link svg:last-child {
   margin-left: auto;
 }
-.light-link span {
+.light-link .light-delay {
   margin-left: auto;
   font: 500 11px var(--mono);
 }
-.light-link span + svg:last-child {
+.light-link .light-delay + svg:last-child {
   margin-left: 0;
 }
 .signal-world {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BodyClass } from '../types';
 import { createEarthMask, createNoiseVolume, emissionGLSL, noiseGLSL, planetGLSL } from './celestialTextures';
+import { createImpactMap, impactGLSL, roughen } from './rockyTerrain';
 import { catalogFrame, solarFrame } from './solarRotation';
 import { DAYS_PER_UNIT, KM_PER_UNIT } from './solar';
 import type { StellarSample } from './stellarTracks';
@@ -249,6 +250,7 @@ const coronaFragment = /* glsl */ `
 
 const planetFragment = /* glsl */ `
   ${noiseGLSL}
+  ${impactGLSL}
   ${planetGLSL}
   varying vec3 vPosition, vNormal, vEye;
   uniform vec3 uLight, uAir, uAxis, uSunlight;
@@ -291,13 +293,8 @@ const planetFragment = /* glsl */ `
     // visible near the terminator. Derivatives use local angular scale, so
     // magnifying a disk does not inflate its topography.
     if (uSurface == 3 || uSurface == 6 || (uSurface >= 20 && uSurface != 24)) {
-      vec3 dx = dFdx(vEye), dy = dFdy(vEye);
-      vec3 tx = cross(dy,n), ty = cross(n,dx);
-      float h = dot(albedo,vec3(.25,.6,.15));
-      float scale = length(dx) / max(1e-7,length(dFdx(p)));
-      float area = max(1e-20,abs(dot(tx,dx)));
-      vec3 slope = (dFdx(h)*tx + dFdy(h)*ty) * (.003 * scale / area);
-      n = normalize(n + slope / (1. + 3. * length(slope)));
+      n = terrainNormal(n,p,vEye,dot(albedo,vec3(.25,.6,.15)));
+      albedo += dust;
     }
     float incidence = dot(n,uLight);
     float day = smoothstep(-.35,.24,incidence);
@@ -518,23 +515,12 @@ const oldDwarf = srgb('#ffbc84');
 const surfaceMaps = new WeakMap<THREE.Group, THREE.Texture>();
 const smallWorldSpin = new WeakMap<THREE.Group, (days: number) => void>();
 const clock = { value: 0 };
-let atlas: { volume: THREE.Data3DTexture; coasts: THREE.CanvasTexture; refs: number } | null = null;
-
-// Rocks without imaged shape models get a stable illustrative silhouette.
-function roughen(geometry: THREE.BufferGeometry, radius: number, phase: number, strength: number) {
-  const vertices = geometry.attributes.position;
-  const p = new THREE.Vector3();
-  for (let i = 0; i < vertices.count; i++) {
-    p.fromBufferAttribute(vertices, i).normalize();
-    const { x, y, z } = p;
-    const ridges = Math.sin(6 * x + phase) * Math.cos(5 * z - phase) * Math.cos(4 * y + phase);
-    const detail = Math.cos(17 * x - phase) * Math.sin(22 * y) * Math.cos(23 * z + phase);
-    const dents = Math.sin(39 * x) * Math.cos(31 * z + 28 * y);
-    p.multiplyScalar(radius * (1 + strength * (ridges + 0.34 * detail + 0.14 * dents)));
-    vertices.setXYZ(i, p.x, p.y, p.z);
-  }
-  geometry.computeVertexNormals();
-}
+let atlas: {
+  volume: THREE.Data3DTexture;
+  coasts: THREE.CanvasTexture;
+  impacts?: THREE.DataTexture;
+  refs: number;
+} | null = null;
 
 export function createBodyArt(
   bodyClass: BodyClass,
@@ -558,9 +544,13 @@ export function createBodyArt(
     uSunlight: tint,
   };
 
-  function sphere(fragmentShader: string, uniforms: THREE.ShaderMaterialParameters['uniforms']) {
+  function sphere(
+    fragmentShader: string,
+    uniforms: THREE.ShaderMaterialParameters['uniforms'],
+    detailed = !!frame,
+  ) {
     const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(radius, frame ? 112 : 64, frame ? 72 : 40),
+      new THREE.SphereGeometry(radius, detailed ? 112 : 64, detailed ? 72 : 40),
       new THREE.ShaderMaterial({ vertexShader: surfaceVertex, fragmentShader, uniforms }),
     );
     if (frame) {
@@ -683,21 +673,33 @@ export function createBodyArt(
     if (accentColor !== '#adbacd') illuminateDust(accentColor);
     // An indexed mesh keeps the vertex count low in dense sandbox belts.
     const rock = new THREE.SphereGeometry(radius, 18, 12);
-    roughen(rock, radius, seed, 0.16);
+    roughen(rock, seed, 0.16);
     rock.scale(1.16, 0.82, 1);
     const coreMesh = new THREE.Mesh(
       rock,
       new THREE.ShaderMaterial({
-        uniforms: { ...common, uTint: { value: srgb(accentColor) } },
+        uniforms: {
+          ...common,
+          uTint: { value: srgb(accentColor) },
+          uImpacts: { value: (atlas.impacts ??= createImpactMap()) },
+          uHasImpacts: { value: true },
+          uMoonOffset: { value: (seed % 6371) / 100 },
+        },
         vertexShader: surfaceVertex,
         fragmentShader: /* glsl */ `
           ${noiseGLSL}
+          ${impactGLSL}
           uniform vec3 uTint, uLight, uSunlight;
-          varying vec3 vNormal, vPosition;
+          varying vec3 vNormal, vPosition, vEye;
           void main() {
-            float grains = .6 + .5 * noise3(vPosition * 9.) + .3 * noise3(vPosition * 63.);
-            grains += .17 * (noise3(vPosition * 181.) - .5);
-            gl_FragColor = vec4(grains * uSunlight * uTint * (.28 + .80 * max(0.,dot(normalize(vNormal),uLight))),1.);
+            vec3 p = normalize(vPosition);
+            float rough = noise3(p * 62. + uMoonOffset);
+            float grit = noise3((p - dot(p,vec3(2./3.))) * 181.);
+            float grains = .43 + .49 * noise3(p * 9. + uMoonOffset) + .34 * rough + .23 * grit;
+            float pits = impacts(p,.006 * rough + .002 * grit,.94,.13);
+            vec3 n = terrainNormal(normalize(vNormal),p,vEye,.4 * grains);
+            float light = .25 + .81 * max(0.,dot(n,uLight));
+            gl_FragColor = vec4((grains * pits + dust) * uSunlight * uTint * light,1.);
           }
         `,
       }),
@@ -721,6 +723,7 @@ export function createBodyArt(
       ? Array.from(name).reduce((sum, ch) => (Math.imul(sum, 31) + ch.charCodeAt(0)) >>> 0, 0)
       : 0;
   const phase = (hash % 6371) / 100;
+  const offset = bodyClass === 'moon' && !frame && !options.catalog ? (seed % 6371) / 100 : phase;
   const [, base, bands, air, contrast] = colors ?? palette[index];
   const titan = moon?.[0] === 'Titan';
   const accentColor = color ?? moon?.[2] ?? (isComet ? '#93e9ff' : air);
@@ -728,10 +731,14 @@ export function createBodyArt(
     giant && (options.hasRings ?? (index === 1 || (name !== palette[index][0] && seed % 3 === 1)));
   const map = loadSurfaceMap(options.solarIndex, options.catalog ? name : undefined);
   if (map) surfaceMaps.set(group, map);
+  // Leave the shared impact texture unallocated in mapped solar scenes.
+  const cratered = !map && !giant && (index === 3 || index === 6);
   const uniforms = {
     ...common,
     uSurface: { value: moon?.[1] ?? (giant ? index + 10 : index) },
-    uMoonOffset: { value: moon ? (moonIndex + 1) * 1.137 : phase },
+    uMoonOffset: { value: moon ? (moonIndex + 1) * 1.137 : offset },
+    uImpacts: { value: cratered ? (atlas.impacts ??= createImpactMap()) : null },
+    uHasImpacts: { value: cratered },
     uCoasts: { value: atlas.coasts },
     uMapped: { value: false },
     uMap: { value: map },
@@ -753,7 +760,7 @@ export function createBodyArt(
     uniforms.uBands.value.copy(srgb('#494755')).lerp(srgb('#724734'), tone);
     uniforms.uMoonOffset.value = 57 * tone;
   }
-  const coreMesh = sphere(planetFragment, uniforms);
+  const coreMesh = sphere(planetFragment, uniforms, !!frame || (!!options.catalog && !map));
   if (map)
     coreMesh.onBeforeRender = () => {
       uniforms.uMapped.value = !!map.image;
@@ -776,7 +783,7 @@ export function createBodyArt(
       });
     }
     if (radius * KM_PER_UNIT < 220) {
-      roughen(coreMesh.geometry, radius, phase, moon ? 0.045 : 0.12);
+      roughen(coreMesh.geometry, phase, moon ? 0.045 : 0.12);
       if (!moon) {
         const a = 1.18 + 0.12 * Math.sin(phase);
         coreMesh.scale.set(1, 1 / a, a);
@@ -896,6 +903,7 @@ export function disposeBodyArt(group: THREE.Group) {
   if (atlas && --atlas.refs === 0) {
     atlas.volume.dispose();
     atlas.coasts.dispose();
+    atlas.impacts?.dispose();
     atlas = null;
   }
 }

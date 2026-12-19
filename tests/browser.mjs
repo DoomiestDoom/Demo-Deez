@@ -231,6 +231,39 @@ async function checkDiscoveries(page, button) {
   assert.equal(await progress(), before);
 }
 
+async function checkApproaches(page, button, activate) {
+  const panel = page.getByRole('region', { name: 'Closest approaches' });
+  const year = panel.getByRole('combobox', { name: 'Approach year' });
+  const chart = panel.getByRole('slider', { name: 'Days from closest approach' });
+  const date = page.locator('.date-button span');
+  await activate('Simulation date');
+  await page.locator('input[type=date]').fill('2026-10-20');
+  await button('Closest approaches').tap();
+  await panel.getByText('40.81 million km', { exact: true }).waitFor();
+  assert.equal(await panel.locator('.approach-list button').count(), 8);
+  await chart.press('ArrowRight');
+  assert.match(await chart.getAttribute('aria-valuetext'), /26 Oct 2026/);
+  await button('Closest').tap();
+  assert.equal(await chart.inputValue(), '0');
+  await year.selectOption('2003');
+  await panel.locator('.approach-list button').filter({ hasText: 'Mars' }).tap();
+  assert.match(await panel.getByRole('status').textContent(), /27 Aug 2003 · 09:52 TDB/);
+  await button('Date entry').tap();
+  await page.locator('.approach-link:focus').waitFor();
+  assert.equal(await page.locator('input[type=date]').inputValue(), '2026-10-20');
+  assert.equal(await date.textContent(), '01 Jan 2026');
+  await activate('Closest approaches');
+  await activate('Go to date');
+  await date.filter({ hasText: '25 Oct 2026' }).waitFor();
+  assert.ok(await button('Simulation date').evaluate((el) => el === document.activeElement));
+  assert.equal(await page.locator('.date-button time').textContent(), '01:43:00');
+  await button('Play').waitFor();
+  await button('Inspect Venus').waitFor();
+  await button('Inspect Earth').waitFor();
+  await activate('Rewind one checkpoint');
+  await date.filter({ hasText: '01 Jan 2026' }).waitFor();
+}
+
 async function checkGravityDrop(page, button, activate) {
   const date = await button('Simulation date').textContent();
   const drop = page.getByRole('dialog', { name: 'Gravity drop' });
@@ -658,11 +691,12 @@ offlineTest(
 );
 
 offlineTest(
-  'offline solar and lunar calendars, orbit challenge, screensaver and persistence',
+  'offline planet approaches, solar and lunar calendars, orbit challenge, screensaver and persistence',
   async ({ page, button, activate, count }) => {
     await button('Skip tour').tap();
     await activate('Reset system');
     await page.getByText('01 Jan 2026', { exact: true }).waitFor();
+    await checkApproaches(page, button, activate);
     await activate('Simulation date');
     const moonLink = page.locator('.moon-link');
     await moonLink.filter({ hasText: 'Waxing gibbous · 91.4% lit' }).tap();

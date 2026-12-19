@@ -44,6 +44,7 @@ import { catalogFit, SolarCatalog } from './solarCatalog';
 import { alignSolarFrame, massCenter } from './solarCenter';
 import { solarReadings } from './lightTime';
 import { moonMonth, moonPhase } from './moonPhase';
+import { PlanetPaths } from './planetPaths';
 import { PlanetCalendar, PlaybackClock, validDay, LAST_DAY, MAX_DAY, REAL_TIME, todayTDB } from './calendar';
 import { setFuture } from './solarFuture';
 import { SOLAR_DATA } from './solarData';
@@ -188,6 +189,7 @@ export class OrbitalEngine {
   private evolution?: EvolutionScene;
   private tourQueue?: ReturnType<typeof createTourQueue>;
   private overlay: OrbitOverlay;
+  private approachInstant?: number;
   private catalog: SolarCatalog;
   private catalogFocus: CatalogFocus | null = null;
   private reference = false;
@@ -709,6 +711,28 @@ export class OrbitalEngine {
     return moonMonth(calendar, day);
   }
 
+  public previewPaths() {
+    return new PlanetPaths(calendar);
+  }
+
+  public goToApproach(day: number, index: number) {
+    if (!validDay(day) || day > MAX_DAY || ![1, 2, 4, 5, 6, 7, 8].includes(index)) return;
+    this.goToDay(day);
+    this.clearSelection();
+    this.approachInstant = this.simTime;
+    const earth = this.bodies.find((b) => b.solarIndex === 3)!;
+    const planet = this.bodies.find((b) => b.solarIndex === index)!;
+    // View across the Earth–planet line, with Earth on the left. Fit the
+    // pair together even on a narrow phone, keeping the actual positions.
+    const line = planet.pos.clone().sub(earth.pos);
+    const span = Math.min(0.55 * this.camera.aspect, 0.9);
+    const distance = line.length() / (2 * span * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
+    const offset = new THREE.Vector3(-line.z, line.length() * 1.5, line.x).setLength(distance);
+    this.controls.target.copy(earth.pos).lerp(planet.pos, 0.5);
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
+  }
+
   private liveMoon() {
     const day = this.simTime * DAYS_PER_UNIT;
     if (!this.reference || !validDay(day) || day > MAX_DAY) return;
@@ -1017,6 +1041,7 @@ export class OrbitalEngine {
   public select(id: number) {
     const body = this.bodies.find((b) => b.id === id);
     if (!body) return;
+    this.approachInstant = undefined;
     this.catalogFocus = null;
     this.selectedBodyId = id;
     this.bodyView = this.currentPreset === 'solar' && this.controls.getDistance() < 5;
@@ -1135,6 +1160,7 @@ export class OrbitalEngine {
   }
 
   public clearSelection() {
+    this.approachInstant = undefined;
     this.bodyView = false;
     this.catalogFocus = null;
     this.selectedBodyId = null;
@@ -2552,6 +2578,7 @@ export class OrbitalEngine {
           : this.settings,
       this.selectedBodyId,
       BASE_G * this.settings.gravityG,
+      this.approachInstant === this.simTime,
     );
     this.renderer.render(this.scene, camera);
     this.hdr.present();

@@ -1,0 +1,237 @@
+import { memo, useCallback, useMemo, useState } from 'react';
+import { ArrowLeft, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Radio, RotateCcw } from 'lucide-react';
+import { closestApproaches, distanceKm, type Approach } from './engine/approaches';
+import { dayOf, MAX_DAY, MIN_DAY, solarClock, yearAt } from './engine/calendar';
+import { formatDelay, lightSeconds } from './engine/lightTime';
+import type { OrbitalEngine } from './engine/orbitalEngine';
+import type { PlanetPaths } from './engine/planetPaths';
+import { DAYS_PER_UNIT, solarDate } from './engine/solar';
+import { SOLAR_DATA } from './engine/solarData';
+import { World } from './LightTime';
+import './approachCalendar.css';
+
+const date = (day: number) => solarDate(day / DAYS_PER_UNIT);
+const shortDate = (day: number) => date(day).slice(0, 6);
+const time = (day: number) => date(day) + ' · ' + solarClock(day).slice(0, 5) + ' TDB';
+const format = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const millions = (km: number) => format.format(km / 1e6);
+const firstYear = yearAt(MIN_DAY);
+const lastYear = yearAt(MAX_DAY);
+const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => firstYear + i);
+
+export function ApproachLink({ day, open, returning }: { day: number; open: () => void; returning: boolean }) {
+  return (
+    <button
+      type="button" className="approach-link" aria-label="Closest approaches" onClick={open} autoFocus={returning}
+    >
+      <span className="approach-icon"><World index={3} /><World index={4} /></span>
+      <span>Closest approaches<small>Planet distances from Earth in {yearAt(day)}</small></span>
+      <ChevronRight aria-hidden="true" />
+    </button>
+  );
+}
+
+const YearPicker = memo(function YearPicker({ year, change }: { year: number; change: (year: number) => void }) {
+  return (
+    <div className="approach-year">
+      <button aria-label="Previous year" disabled={year === firstYear} onClick={() => change(year - 1)}>
+        <ChevronLeft />
+      </button>
+      <label>
+        {year} <ChevronDown aria-hidden="true" />
+        <select
+          aria-label="Approach year" value={year} autoFocus
+          onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}
+          onChange={(e) => change(Number(e.target.value))}
+        >
+          {years.map((n) => <option key={n}>{n}</option>)}
+        </select>
+      </label>
+      <button aria-label="Next year" disabled={year === lastYear} onClick={() => change(year + 1)}>
+        <ChevronRight />
+      </button>
+    </div>
+  );
+});
+
+// A fresh, bounded path cache belongs to this preview only. Sampling a
+// different century never integrates or changes the user's running scene.
+export const ApproachCalendar = memo(function ApproachCalendar({
+  engine, day, reference, back, close,
+}: {
+  engine: OrbitalEngine;
+  day: number;
+  reference: boolean;
+  back: () => void;
+  close: () => void;
+}) {
+  const [paths] = useState(() => engine.previewPaths());
+  const [target, select] = useState(day);
+  const [offset, seek] = useState(0);
+  const year = yearAt(target);
+  const events = useMemo(() => closestApproaches(paths, year), [paths, year]);
+  const chosen = events.reduce((best, item) =>
+    Math.abs(item.day - target) < Math.abs(best.day - target) ? item : best
+  );
+  const choose = useCallback((day: number) => {
+    select(day);
+    seek(0);
+  }, []);
+  const changeYear = useCallback((n: number) => choose(dayOf(n + '-01-01')), [choose]);
+  const visit = (day: number) => {
+    engine.goToApproach(day, chosen.index);
+    close();
+    // The date button stays mounted. A delayed focus could steal the next keystroke.
+    document.querySelector<HTMLButtonElement>('.date-button')?.focus({ preventScroll: true });
+  };
+  return (
+    <>
+      <div className="approach-events">
+        <YearPicker year={year} change={changeYear} />
+        <select
+          className="approach-choice" aria-label="Planet and date"
+          value={chosen.day}
+          onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}
+          onChange={(e) => choose(Number(e.target.value))}
+        >
+          {events.map((event) => (
+            <option key={event.day} value={event.day}>
+              {shortDate(event.day)} · {SOLAR_DATA[event.index].name}
+            </option>
+          ))}
+        </select>
+        <div
+          className="approach-list"
+          role="group"
+          aria-label="Closest approaches to Earth"
+          onKeyDown={(e) => {
+            const i = events.indexOf(chosen);
+            const columns = getComputedStyle(e.currentTarget).gridTemplateColumns.split(' ').length;
+            const moves: Record<string, number> = {
+              ArrowUp: i - columns, ArrowLeft: i - 1, ArrowDown: i + columns, ArrowRight: i + 1,
+              Home: 0, End: events.length - 1,
+            };
+            if (!Object.hasOwn(moves, e.key)) return;
+            e.preventDefault();
+            const next = moves[e.key];
+            if (!events[next]) return;
+            choose(events[next].day);
+            e.currentTarget.querySelectorAll('button')[next].focus();
+          }}
+        >
+          {events.map((event) => (
+            <button
+              key={event.day}
+              aria-pressed={event === chosen}
+              tabIndex={event === chosen ? 0 : -1}
+              onClick={() => choose(event.day)}
+            >
+              <World index={event.index} />
+              {SOLAR_DATA[event.index].name}
+              <time>{shortDate(event.day)}</time>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="approach-detail">
+        <div className="approach-curve">
+          <DistanceCurve paths={paths} event={chosen} offset={offset} seek={seek} />
+        </div>
+        <p className="note">
+          Each pass marks a minimum distance from Earth. For Mars and the giant planets, distances use the center of mass shared with their moons.
+        </p>
+        {!reference && <p className="note">Go to date restores the original system. Rewind returns to your edits.</p>}
+        <div className="row">
+          <button className="secondary" onClick={back}><ArrowLeft />Date entry</button>
+          <button className="primary" onClick={() => visit(approachMinute(chosen) + offset)}>
+            <CalendarDays />Go to date
+          </button>
+        </div>
+      </div>
+    </>
+  );
+});
+
+// The label, chart and date jump all use the same rounded TDB minute.
+const approachMinute = (event: Approach) => Math.round(event.day * 1440) / 1440;
+
+function sampleCurve(paths: PlanetPaths, event: Approach) {
+  const center = approachMinute(event);
+  const min = Math.max(-30, Math.ceil(MIN_DAY - center));
+  const max = Math.min(30, Math.floor(MAX_DAY - center));
+  const values = Array.from({ length: max - min + 1 }, (_, i) =>
+    distanceKm(paths, event.index, center + min + i)
+  );
+  const hi = Math.max(...values);
+  const lo = Math.min(...values);
+  const points = values.map((km, i) => ({
+    km,
+    x: 300 * i / (max - min),
+    y: 8 + 80 * (hi - km) / (hi - lo),
+  }));
+  const line = points.map(({ x, y }) => x.toFixed(2) + ',' + y.toFixed(2)).join(' ');
+  return { min, max, hi, lo, line, points, center };
+}
+
+function DistanceCurve({
+  paths, event, offset, seek,
+}: {
+  paths: PlanetPaths;
+  event: Approach;
+  offset: number;
+  seek: (offset: number) => void;
+}) {
+  const { min, max, hi, lo, line, points, center } = useMemo(() => sampleCurve(paths, event), [paths, event]);
+  const { km, x, y } = points[offset - min];
+  const dateTime = time(center + offset);
+  return (
+    <>
+      <div className="approach-readout" role="status" aria-atomic="true">
+        <World index={event.index} />
+        <div>
+          <strong>{SOLAR_DATA[event.index].name}</strong>
+          <time>{dateTime}</time>
+          <b>{millions(km)} million km</b>
+          <span><Radio aria-hidden="true" /> Light time {formatDelay(lightSeconds(km))}</span>
+        </div>
+      </div>
+      <div className="approach-tools">
+        <span>Distance (million km)</span>
+        <button disabled={!offset} onClick={() => seek(0)}><RotateCcw />Closest</button>
+      </div>
+      <div className="distance-plot">
+        <div className="distance-ticks" aria-hidden="true">
+          <span>{millions(hi)}</span><span>{millions(lo)}</span>
+        </div>
+        <div className="distance-graph">
+          <svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="distance-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop stopColor="#80d6ff" stopOpacity=".36" />
+                <stop offset="1" stopColor="#80d6ff" stopOpacity=".03" />
+              </linearGradient>
+            </defs>
+            <path stroke="#fff3" strokeDasharray="3 5" d="M0 8H300 M0 48H300 M0 88H300" />
+            <polygon points={'0,100 ' + line + ' 300,100'} fill="url(#distance-fill)" />
+            <polyline points={line} stroke="#91ddff" strokeWidth="2" fill="none" vectorEffect="non-scaling-stroke" />
+            <path d={'M' + x + ' 0V100'} stroke="#ffbb73" strokeWidth="1.5" />
+          </svg>
+          <i aria-hidden="true" style={{ left: x / 3 + '%', top: y + '%' }} />
+          <input
+            type="range"
+            aria-label="Days from closest approach"
+            aria-valuetext={dateTime + ', ' + millions(km) + ' million km'}
+            min={min} max={max} step={1} value={offset}
+            onChange={(e) => seek(Number(e.target.value))}
+          />
+        </div>
+        <div className="distance-dates">
+          <span>{shortDate(center + min)}</span>
+          <span>{offset > 0 ? '+' : ''}{offset === 0 ? 'Closest' : offset + (Math.abs(offset) === 1 ? ' day' : ' days')}</span>
+          <span>{shortDate(center + max)}</span>
+        </div>
+      </div>
+      <small className="distance-tip">Drag or use ← → to change the day</small>
+    </>
+  );
+}

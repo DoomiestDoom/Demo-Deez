@@ -19,7 +19,7 @@ export function LightTimeLink({ km, open }: { km?: number; open: () => void }) {
   );
 }
 
-const World = memo(function World({ index }: { index: number }) {
+export const World = memo(function World({ index }: { index: number }) {
   const map = solarMap(index);
   return (
     <i

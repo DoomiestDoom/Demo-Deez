@@ -294,6 +294,27 @@ gravity constant over the drop. It ignores rotation and local terrain.
 The landscapes and ball sizes are illustrative. Closing the experiment
 returns to your previous simulation time and playback setting.
 
+## Find the closest approaches to Earth
+
+Choose **Simulation date → Closest approaches** for any year from
+1850 through 2149. Each entry is a local minimum in the distance to a
+planet. Mercury can appear several times in a year, while Mars can skip
+a year. Try **2003 → Mars** to see the August 27 pass at 55.76 million km.
+
+Drag the distance graph or use the left and right arrows to explore
+up to 30 days on either side. **Closest** returns to the minimum.
+**Go to date** pauses at the displayed minute with Earth on the left
+and the planet on the right. **Rewind** restores your previous state.
+**Date entry** returns to the original date field without making a jump.
+
+The [finder](src/engine/approaches.ts) samples the offline
+[planetary tracks](docs/planet-paths.md) daily and refines each minimum
+between its neighboring samples. Times are rounded to the nearest minute
+of barycentric dynamical time (TDB). Distances use simultaneous positions
+of Earth's center and the planet's center, or the planet–moon system's
+center of mass for Mars and the giants. Light time is a one-way estimate
+at that distance. The calendar does not predict local sky visibility.
+
 ## Browse Moon phases
 
 Select the **simulation date → Moon phases** to explore any month from

@@ -222,6 +222,7 @@ export class OrbitOverlay {
     settings: EngineSettings,
     selected: number | null,
     G: number,
+    showEarth = false,
   ) {
     const center = bodies.reduce<CelestialBody | undefined>(
       (a, b) => (!a || b.mass > a.mass ? b : a),
@@ -298,7 +299,10 @@ export class OrbitOverlay {
 
       const inner = body.solarIndex !== undefined && body.solarIndex > 0 && body.solarIndex < 5;
       if (body.galaxyIndex !== undefined || !settings.showLabels || occupied.length >= 24) continue;
-      if (!active && ((minor && !lunarOrbit && !body.isComet) || (inner && distance > 550))) continue;
+      // An approach to an outer planet can put Earth beyond the usual
+      // label cutoff. Keep the origin identifiable while viewing the pair.
+      const distant = inner && distance > 550 && !(showEarth && body === earth);
+      if (!active && ((minor && !lunarOrbit && !body.isComet) || distant)) continue;
       const p = body.group.position.clone().applyMatrix4(camera.matrixWorldInverse);
       const size = (-body.displayRadius * focal) / p.z;
       if (p.z >= 0 || size > height * 0.3) continue;

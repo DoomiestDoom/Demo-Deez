@@ -15,6 +15,7 @@ import { solarDate, DAYS_PER_UNIT } from './engine/solar';
 import { FUTURE_ANCHOR_END } from './engine/solarFuture';
 import { Panel } from './controls';
 import { MoonCalendar, MoonLink } from './MoonCalendar';
+import { ApproachCalendar, ApproachLink } from './ApproachCalendar';
 import type { OrbitalEngine } from './engine/orbitalEngine';
 
 export function DateForm({
@@ -109,35 +110,62 @@ export function SolarDate({
   reference: boolean;
   close: () => void;
 }) {
-  const [phases, showPhases] = useState<number>();
-  const [draft, setDraft] = useState<number>();
+  type Preview = { mode: 'moon' | 'approaches'; day: number };
+  const [preview, showPreview] = useState<Preview>();
+  const [draft, setDraft] = useState<Preview>();
+  const back = (day: number) => {
+    setDraft({ mode: preview!.mode, day });
+    showPreview(undefined);
+  };
   const jump = (day: number, live?: boolean) => {
     engine.goToDay(day, live);
     close();
   };
-  if (phases !== undefined) {
+  if (preview?.mode === 'approaches') {
+    return (
+      <Panel key="approaches" close={close} side="calendar approaches" title="Closest approaches">
+        <ApproachCalendar
+          engine={engine}
+          day={preview.day}
+          reference={reference}
+          back={() => back(preview.day)}
+          close={close}
+        />
+      </Panel>
+    );
+  }
+  if (preview?.mode === 'moon') {
     return (
       <Panel key="moon" close={close} side="calendar moon-calendar" title="Moon phases">
         <MoonCalendar
           engine={engine}
-          day={phases}
+          day={preview.day}
           reference={reference}
           jump={jump}
-          back={(day) => {
-            setDraft(day);
-            showPhases(undefined);
-          }}
+          back={back}
         />
       </Panel>
     );
   }
   return (
     <Panel close={close} side="calendar" title="Simulation date">
-      <DateForm days={draft ?? days} jump={jump}>
+      <DateForm days={draft?.day ?? days} jump={jump}>
         {(day, yearOnly) => (
           <>
             {!yearOnly && day >= MIN_DAY && day <= MAX_DAY && (
-              <MoonLink engine={engine} day={day} open={showPhases} returning={day === draft} />
+              <>
+                <MoonLink
+                  engine={engine}
+                  day={day}
+                  open={(day) => showPreview({ mode: 'moon', day })}
+                  returning={draft?.mode === 'moon' && day === draft.day}
+                />
+                <ApproachLink
+                  day={day}
+                  open={() => showPreview({ mode: 'approaches', day })}
+                  returning={draft?.mode === 'approaches' && day === draft.day}
+                />
+              </>
             )}
             <p className="note">
               {day > FUTURE_ANCHOR_END

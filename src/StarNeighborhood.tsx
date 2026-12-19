@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { galacticToScene } from './engine/galactic';
-import { STARS, type Star } from './engine/stars';
+import { STARS, starTint, type Star } from './engine/stars';
 import './neighborhood.css';
 
 type Props = { star: Star | null; select: (star: Star) => void; labels: boolean };
@@ -23,16 +23,6 @@ const stars = STARS.filter((s) => s.distanceLy !== null && s.distanceLy > 0)
     return { star, r, x: r * d.dot(towardCore), y: r * d.dot(alongDisk), z: r * d.dot(north) };
   })
   .sort((a, b) => a.r - b.r);
-
-// Approximate B−V tints. Symbols remain readable for faint red dwarfs.
-function tint(bv: number | null) {
-  if (bv === null) return '#d5dff4';
-  if (bv < 0) return '#a3cfff';
-  if (bv < 0.38) return '#d1e7ff';
-  if (bv < 0.82) return '#fff3cd';
-  if (bv < 1.35) return '#ffc18a';
-  return '#ff9879';
-}
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max));
@@ -163,7 +153,7 @@ function paint(
     const r = sparse ? clamp(4.2 - mag * 0.17, 2, 4.5) : clamp(2.8 - mag * 0.38, 0.7, 3.5);
     if (p === focus || p.star === hover) continue;
     if (crowded) ctx.globalAlpha = clamp(0.6 - mag * 0.06, 0.12, 0.8);
-    marker(p.x, p.y, r, tint(p.star.bv));
+    marker(p.x, p.y, r, starTint(p.star.bv));
   }
   ctx.globalAlpha = 1;
   marker(cx, cy, 5.3, '#ffbb73');
@@ -172,7 +162,7 @@ function paint(
   ctx.stroke();
   for (const p of dots)
     if (p === focus || p.star === hover) {
-      marker(p.x, p.y, 4, tint(p.star.bv));
+      marker(p.x, p.y, 4, starTint(p.star.bv));
       circle(p.x, p.y, p === focus ? 10 : 8);
       ctx.strokeStyle = p === focus ? '#9de3ff' : '#fff';
       ctx.stroke();

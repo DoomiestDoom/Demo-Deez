@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { skyPeaks } from '../src/engine/skyCoordinates.ts';
-import { STARS, searchStars } from '../src/engine/stars.ts';
+import { STARS, browseStars, searchStars } from '../src/engine/stars.ts';
 
 test('the local catalog has unique IDs, finite directions and no placeholder distances', () => {
   assert.equal(STARS.length, 9285);
@@ -48,6 +48,51 @@ test('names, identifiers, Bayer letters, Flamsteed numbers and constellations ar
     ['53 Aquarii (HR 8544)', '53 Aquarii (HR 8545)'],
   );
   assert.equal(searchStars('does not exist').length, 0);
+});
+
+test('the star finder keeps its highlights and ranks exact matches first by default', () => {
+  assert.deepEqual(
+    browseStars('  ', 'Highlights').map((s) => s.name),
+    [
+      'Proxima Centauri', 'Alpha Centauri A', "Barnard's Star", 'Sirius',
+      'Vega', 'Polaris', 'Betelgeuse', 'TRAPPIST-1',
+    ],
+  );
+  const matches = browseStars('GJ 1', 'Highlights');
+  assert.deepEqual(matches, searchStars('GJ 1'));
+  assert.equal(matches[0].name, 'Gl 1');
+  assert.equal(browseStars('GJ 1', 'Brightest')[0].name, 'Capella');
+});
+
+test('distance and brightness preserve all matches, stable ties and unknowns at the end', () => {
+  const original = STARS.slice();
+  for (const [order, field] of [['Nearest', 'distanceLy'], ['Brightest', 'magnitude']]) {
+    for (const query of ['', 'Orion', 'GJ 1', 'HIP 91262', 'does not exist']) {
+      const matches = query ? searchStars(query) : original;
+      const known = matches.filter((s) => s[field] !== null).sort((a, b) => a[field] - b[field]);
+      const expected = known.concat(matches.filter((s) => s[field] === null));
+      const results = browseStars(query, order);
+      assert.equal(results.length, expected.length);
+      expected.forEach((star, i) => assert.equal(results[i], star, `${order} ${query} at ${i}`));
+    }
+    assert.deepEqual(STARS, original);
+    assert.equal(searchStars('HIP 91262')[0].name, 'Vega');
+  }
+});
+
+test('complete constellation names keep neighboring search terms out of the star finder', () => {
+  for (const name of new Set(STARS.map((star) => star.constellation))) {
+    const members = STARS.filter((star) => star.constellation === name);
+    const query = ' ' + name.toLowerCase() + ' ';
+    assert.deepEqual(browseStars(query, 'Highlights'), members);
+    for (const order of ['Nearest', 'Brightest']) {
+      const results = browseStars(query, order);
+      assert.equal(results.length, members.length);
+      assert.ok(results.every((star) => star.constellation === name), name);
+    }
+  }
+  assert.equal(browseStars('Taur', 'Nearest')[0].name, 'Proxima Centauri');
+  assert.equal(browseStars('Taurus', 'Nearest')[0].constellation, 'Taurus');
 });
 
 test('the nearby data replace old parallaxes and preserve distinct components', () => {

@@ -723,6 +723,120 @@
 .star-results svg {
   width: 14px;
 }
+dialog.star-overlay {
+  position: fixed;
+  container-type: size;
+  width: 100%;
+  height: var(--finder-height);
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: none;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+}
+dialog.star-overlay::backdrop {
+  background: #01040b88;
+}
+.mw-ui .star-browser {
+  max-height: calc(var(--finder-height) - var(--top) - var(--bottom));
+  overflow-y: auto;
+}
+.star-browser input {
+  margin: 0;
+  padding: 0;
+  font-size: 16px;
+}
+.star-browser input::placeholder {
+  color: var(--dim);
+}
+.star-browser input:focus-visible {
+  outline: none;
+}
+.star-browser label:focus-within {
+  border-color: var(--amber);
+}
+.star-browser .exo-more {
+  margin: 0 5px 0 auto;
+  padding: 0 10px;
+  width: auto;
+  font-size: 12px;
+}
+.star-browser .exo-more svg {
+  width: 16px;
+}
+.star-order {
+  background: #050b15;
+  border-radius: 13px;
+  padding: 3px;
+}
+.star-order button {
+  flex: 1;
+  padding: 0 4px;
+  font-size: 12px;
+}
+.star-caption {
+  gap: 8px;
+  align-items: center;
+}
+.star-caption span:last-child {
+  text-align: right;
+}
+.star-browser .star-results {
+  margin-top: -5px;
+  min-height: 58px;
+}
+.star-browser .star-results button:focus-visible {
+  outline-offset: -2px;
+}
+.star-results .star-result {
+  padding: 9px 6px;
+  min-height: 54px;
+}
+.star-result .star-name {
+  position: relative;
+  min-width: 0;
+  padding-left: 24px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.star-name i {
+  position: absolute;
+  left: 3px;
+  top: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 9px currentColor;
+}
+.star-measures {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+}
+[data-order='Brightest'] .star-measures small {
+  grid-row: 1;
+  font-size: 12px;
+  color: #a3def9;
+}
+[data-order='Brightest'] .star-measures:nth-child(2) {
+  font-size: 11px;
+  color: #a6b7ce;
+}
+@media (max-width: 380px) {
+  .mw-ui .star-browser {
+    padding-inline: 12px;
+  }
+  .star-browser .exo-more {
+    font-size: 11px;
+    padding-inline: 7px;
+  }
+  .star-result .star-name {
+    padding-left: 20px;
+  }
+}
 @media (max-width: 699px) and (min-height: 521px) {
   .mw-ui .star-info {
     right: 50%;
@@ -807,5 +921,18 @@
   }
   .mw-ui .star-finder {
     gap: 6px;
+  }
+}
+/* A phone keyboard can shrink the visual viewport without changing dvh. */
+@container (max-height: 400px) {
+  .mw-ui .star-browser {
+    gap: 5px;
+    padding-block: 6px;
+  }
+  .star-browser label {
+    padding-block: 7px;
+  }
+  .star-browser .star-results {
+    margin-top: 0;
   }
 }

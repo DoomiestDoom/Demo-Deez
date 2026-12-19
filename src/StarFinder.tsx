@@ -1,23 +1,15 @@
-import { useMemo, useState } from 'react';
-import { ArrowRight, Box, Search, Telescope, X } from 'lucide-react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Box, Search, Telescope, X } from 'lucide-react';
 import { hostForStar } from './engine/exoplanets';
 import { multipleFor } from './engine/multipleSystems';
-import { STARS, searchStars, type Star } from './engine/stars';
+import { browseStars, starOrders, starTint, STARS, type Star, type StarOrder } from './engine/stars';
 
-const examples = [
-  'Proxima Centauri',
-  'Alpha Centauri A',
-  "Barnard's Star",
-  'Sirius',
-  'Vega',
-  'Polaris',
-  'Betelgeuse',
-  'TRAPPIST-1',
-];
-const highlights = examples.map((name) => STARS.find((s) => s.name === name)!).filter(Boolean);
 const distance = (s: Star) =>
   s.distanceLy === null ? 'Unknown' : Number(s.distanceLy.toPrecision(3)).toLocaleString('en-US') + ' ly';
 const count = STARS.length.toLocaleString('en-US');
+const firstPage = 30;
+const nextPage = 50;
+
 function systemLabel(star: Star) {
   const host = hostForStar(star);
   const multiple = multipleFor(host?.name ?? star.name);
@@ -40,64 +32,121 @@ export function StarFinder({
   systems: (q: string) => void;
 }) {
   const [value, setValue] = useState('');
-  const [limit, setLimit] = useState(30);
-  const stars = useMemo(() => (value.trim() ? searchStars(value) : highlights), [value]);
+  const [order, setOrder] = useState<StarOrder>('Highlights');
+  const [limit, setLimit] = useState(firstPage);
+  const stars = useMemo(() => browseStars(value, order), [value, order]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  useLayoutEffect(() => {
+    const el = dialog.current!;
+    const viewport = window.visualViewport;
+    const resize = () => el.style.setProperty('--finder-height', (viewport?.height ?? innerHeight) + 'px');
+    resize();
+    viewport?.addEventListener('resize', resize);
+    el.showModal();
+    input.current!.focus();
+    return () => {
+      viewport?.removeEventListener('resize', resize);
+      el.close();
+    };
+  }, []);
+
   return (
-    <div
+    <dialog
+      ref={dialog}
       className="star-overlay"
-      onPointerDown={(e) => {
+      aria-label="Find a star"
+      onCancel={close}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          close();
+        }
+      }}
+      onClick={(e) => {
         if (e.currentTarget === e.target) close();
       }}
     >
-      <div className="star-finder surface" role="dialog" aria-label="Find a star">
+      <div className="star-finder star-browser surface">
         <div className="mw-row">
           <h2>Find a star</h2>
+          <button className="exo-more" aria-label="Search exoplanets" onClick={() => systems(value)}>
+            <Telescope aria-hidden="true" /> Exoplanets
+          </button>
           <button aria-label="Close search" onClick={close}>
             <X />
           </button>
         </div>
         <label>
-          <Search />
+          <Search aria-hidden="true" />
           <input
+            ref={input}
             type="search"
             aria-label="Search stars"
-            autoFocus
-            placeholder="Name, HIP number or constellation"
+            enterKeyHint="go"
+            placeholder="Name, ID or constellation"
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
-              setLimit(30);
+              setLimit(firstPage);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && stars.length) select(stars[0]);
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+              // Closing restores focus to Find a star. Don't activate it again.
+              e.preventDefault();
+              if (stars.length) select(stars[0]);
             }}
           />
         </label>
-        <button className="exo-more" onClick={() => systems(value)}>
-          <Telescope /> Search exoplanets <ArrowRight />
-        </button>
-        <div className="star-caption">
-          {value.trim()
-            ? stars.length.toLocaleString('en-US') + (stars.length === 1 ? ' match' : ' matches')
-            : 'Highlights'}
-          <span>{count} stars</span>
+        <div className="mw-choices star-order" role="group" aria-label="Browse stars">
+          {starOrders.map((choice) => (
+            <button
+              key={choice}
+              aria-pressed={order === choice}
+              onClick={() => {
+                if (order === choice) return;
+                setOrder(choice);
+                setLimit(firstPage);
+              }}
+            >
+              {choice === 'Highlights' && value.trim() ? 'Best match' : choice}
+            </button>
+          ))}
         </div>
-        <div className="star-results" key={value}>
-          {stars.slice(0, limit).map((s) => (
-            <button key={s.id} onClick={() => select(s)}>
-              <span>
+        <div className="star-caption" role="status">
+          <span>
+            {value.trim()
+              ? stars.length.toLocaleString('en-US') + (stars.length === 1 ? ' match' : ' matches')
+              : count + ' stars'}
+          </span>
+          <span>{order === 'Nearest' ? 'Distance from the Sun' : 'Lower mag = brighter from Earth'}</span>
+        </div>
+        <div className="star-results" key={order + value} data-order={order}>
+          {stars.slice(0, limit).map((s, i) => (
+            <button
+              className="star-result"
+              key={s.id}
+              autoFocus={limit > firstPage && i === limit - nextPage}
+              onClick={() => select(s)}
+            >
+              <span className="star-name">
+                <i aria-hidden="true" style={{ color: starTint(s.bv) }} />
                 <b>{s.name}</b>
                 <small>{[s.constellation, systemLabel(s)].filter(Boolean).join(' · ')}</small>
               </span>
-              <span>{distance(s)}</span>
-              <ArrowRight />
+              <span className="star-measures">
+                {s.distanceLy === null ? 'Dist. unknown' : distance(s)}
+                <small>{s.magnitude === null ? 'Mag unknown' : s.magnitude.toFixed(2) + ' mag'}</small>
+              </span>
             </button>
           ))}
-          {stars.length > limit && <button onClick={() => setLimit((l) => l + 50)}>More results</button>}
+          {stars.length > limit && <button onClick={() => setLimit((l) => l + nextPage)}>More results</button>}
           {!stars.length && <p>No matches in this catalog. Try Sirius, HIP 91262 or Orion.</p>}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 

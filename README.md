@@ -490,6 +490,15 @@ system. The four views share the same orientation in space.
   and apparent visual magnitude. Use **Show in sky** and **Show in 3D**
   to switch views without losing the selection.
 
+In **Find a star**, choose **Nearest** to sort by distance from the Sun or
+**Brightest** to sort by apparent visual magnitude from Earth. Lower
+magnitudes mean brighter stars. Enter a full constellation name to see only
+its stars. Try **Orion** and switch between the two lists. GJ 3379 is closer,
+but Rigel looks brighter.
+Stars without the selected measurement appear last. **Best match** restores
+name and ID matching priority. Clear the search to browse the full catalog
+in either order or return to **Highlights**.
+
 The [planet tracks](docs/planet-paths.md) combine the selected date’s planetary positions
 with the [modeled Galactic motion](docs/galactic.md) of the entire system,
 about 53 AU per year. Perspective shortens the apparent trails. The Sun

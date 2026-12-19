@@ -740,7 +740,7 @@ export default function App() {
                 {' '}
                 <button
                   className="galaxy-link"
-                  data-guide="Watch the planets trace paths through the Milky Way as the Sun moves. Switch to the star map to explore nearby stars."
+                  data-guide="Watch the planets trace paths through the Milky Way as the Sun moves. In Our sky or Nearby, open Find a star. Search for Orion and switch between Nearest and Brightest."
                   aria-label="Milky Way"
                   title="Milky Way"
                   onClick={openGalaxy}

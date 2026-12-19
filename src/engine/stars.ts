@@ -130,6 +130,16 @@ function buildCatalog(rows: StarRow[]) {
 /** Beyond the Sun, ordered by increasing apparent visual magnitude. */
 export const STARS: Star[] = buildCatalog(catalog.stars as StarRow[]);
 
+// Approximate B−V tints shared by the finder and the 3D neighborhood.
+export function starTint(bv: number | null) {
+  if (bv === null) return '#d5dff4';
+  if (bv < 0) return '#a3cfff';
+  if (bv < 0.38) return '#d1e7ff';
+  if (bv < 0.82) return '#fff3cd';
+  if (bv < 1.35) return '#ffc18a';
+  return '#ff9879';
+}
+
 export function catalogKey(value: string) {
   return value
     .normalize('NFKD')
@@ -158,4 +168,35 @@ export function searchStars(query: string): Star[] {
     else if (names.some((n) => n.includes(term)) || constellation.includes(term)) partial.push(star);
   }
   return exact.concat(prefixes, partial);
+}
+
+export const starOrders = ['Highlights', 'Nearest', 'Brightest'] as const;
+export type StarOrder = (typeof starOrders)[number];
+
+const constellationNames = new Map(Object.values(constellations).map(([name]) => [catalogKey(name), name]));
+const highlights = [
+  'Proxima Centauri',
+  'Alpha Centauri A',
+  "Barnard's Star",
+  'Sirius',
+  'Vega',
+  'Polaris',
+  'Betelgeuse',
+  'TRAPPIST-1',
+].map((name) => STARS.find((star) => star.name === name)!).filter(Boolean);
+
+export function browseStars(query: string, order: StarOrder): Star[] {
+  if (order === 'Highlights' && !query.trim()) return highlights;
+  // A complete constellation name scopes the list. Otherwise sorting a search
+  // for Taurus by distance would put Proxima Centauri (in Centaurus) first.
+  const region = constellationNames.get(catalogKey(query));
+  const matches = region ? STARS.filter((s) => s.constellation === region) : searchStars(query);
+  if (order === 'Highlights') return matches;
+
+  // Smaller apparent magnitudes are brighter. Keep unmeasured stars searchable
+  // at the end and never reorder STARS, which shares positions with the index.
+  const field = order === 'Nearest' ? 'distanceLy' : 'magnitude';
+  return matches.slice().sort((a, b) =>
+    a[field] === b[field] ? 0 : (a[field] ?? Infinity) - (b[field] ?? Infinity),
+  );
 }

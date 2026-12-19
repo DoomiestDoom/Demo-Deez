@@ -397,6 +397,43 @@ async function checkApproaches(page, button, activate) {
   await date.filter({ hasText: '01 Jan 2026' }).waitFor();
 }
 
+async function checkStarFinder(page, button, activate) {
+  await activate('Find a star');
+  const finder = page.getByRole('dialog', { name: 'Find a star' });
+  const search = finder.getByRole('searchbox', { name: 'Search stars' });
+  const rows = finder.locator('.star-result');
+  const first = rows.first();
+  await search.waitFor();
+  assert.equal(await rows.count(), 8);
+  await button('Nearest').tap();
+  assert.equal(await button('Nearest').getAttribute('aria-pressed'), 'true');
+  assert.equal(await first.locator('b').textContent(), 'Proxima Centauri');
+  assert.match(await first.textContent(), /4\.25 ly/);
+  await activate('More results');
+  assert.equal(await rows.count(), 80);
+  assert.ok(await rows.nth(30).evaluate((el) => document.activeElement === el));
+  await activate('Brightest');
+  assert.equal(await rows.count(), 30);
+  assert.equal(await first.locator('b').textContent(), 'Sirius');
+  assert.match(await first.textContent(), /-1\.46 mag/);
+  assert.equal(await finder.locator('.star-results').evaluate((el) => el.scrollTop), 0);
+  await search.fill('Orion');
+  assert.equal(await first.locator('b').textContent(), 'Rigel');
+  await activate('Nearest');
+  assert.equal(await first.locator('b').textContent(), 'GJ 3379');
+  await search.fill('Taurus');
+  assert.equal(await first.locator('b').textContent(), 'Gl 176');
+  assert.ok((await rows.locator('.star-name small').allTextContents()).every((s) => s.startsWith('Taurus')));
+  await search.fill('Beta Phoenicis');
+  assert.match(await first.textContent(), /Dist\. unknown/);
+  await activate('Best match');
+  await search.fill('HIP 91262');
+  await search.press('Enter');
+  await finder.waitFor({ state: 'detached' });
+  assert.ok(await button('Find a star').evaluate((el) => el === document.activeElement));
+  await page.locator('.flight-labels span', { hasText: 'Vega' }).waitFor();
+}
+
 async function checkGravityDrop(page, button, activate) {
   const date = await button('Simulation date').textContent();
   const drop = page.getByRole('dialog', { name: 'Gravity drop' });
@@ -699,10 +736,7 @@ offlineTest(
     await page.locator('.mw-time output', { hasText: 'million years' }).waitFor();
     await activate('Return to present');
     await activate('Our sky');
-    await activate('Find a star');
-    await page.getByRole('searchbox').fill('HIP 91262');
-    await page.locator('.star-results button').first().press('Enter');
-    await page.locator('.flight-labels span', { hasText: 'Vega' }).waitFor();
+    await checkStarFinder(page, button, activate);
     await activate('Show in 3D');
     await page.locator('.star-neighborhood canvas').waitFor();
     await page.getByRole('heading', { name: 'Vega', exact: true }).waitFor();

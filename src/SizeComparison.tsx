@@ -60,6 +60,7 @@ export function SizeComparison({
   const spinning = view === 'spin';
   const [layout, setLayout] = useState<ReturnType<typeof spinLayout>>();
   const [angle, setAngle] = useState(0);
+  const [latitude, setLatitude] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const scene = useRef<SizeScene | null>(null);
@@ -88,6 +89,7 @@ export function SizeComparison({
 
   useLayoutEffect(() => {
     const area = stage.current!;
+    const container = dialog.current!;
     const position = () => {
       const { left, top, width, height } = area.getBoundingClientRect();
       if (!width || !height) return;
@@ -98,8 +100,14 @@ export function SizeComparison({
     position();
     const observer = new ResizeObserver(position);
     observer.observe(area);
-    observer.observe(dialog.current!);
-    return () => observer.disconnect();
+    observer.observe(container);
+    // The globes are drawn on the fixed canvas behind the dialog. Keep the
+    // overlay aligned if zoom or a short viewport makes the dialog scroll.
+    container.addEventListener('scroll', position);
+    return () => {
+      observer.disconnect();
+      container.removeEventListener('scroll', position);
+    };
   }, [engine, pair, overlay, spinning]);
 
   useLayoutEffect(() => {
@@ -144,6 +152,7 @@ export function SizeComparison({
         <SpinView
           key={Math.min(a, b) + '/' + Math.max(a, b)}
           pair={pair} stage={stage} disks={layout?.disks} scene={scene}
+          latitude={latitude} setLatitude={setLatitude}
         />
       ) : (
         <>

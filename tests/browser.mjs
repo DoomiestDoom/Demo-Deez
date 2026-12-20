@@ -660,6 +660,9 @@ async function checkGuide(page, button, activate) {
     if (step.name === 'Exoplanets') {
       assert.match(await guide.locator('#guide-description').textContent(), /Kepler-16.*Closest and Farthest/);
     }
+    if (step.name === 'Experiments') {
+      assert.match(await guide.locator('#guide-description').textContent(), /Spin.*Latitude.*60° N/);
+    }
     await checkSupportLink(guide);
     await activate(index === steps.length - 1 ? 'Finish' : 'Next');
   }
@@ -1028,11 +1031,26 @@ offlineTest(
     assert.equal(await closest.count(), 0);
     await search.press('Escape');
     const spin = sizes.getByRole('slider', { name: 'Spin time' });
+    const latitude = sizes.getByRole('slider', { name: 'Latitude' });
+    const speeds = sizes.locator('.spin-latitude span b');
+    assert.deepEqual(await speeds.allTextContents(), ['1,672 km/h', '44,259 km/h']);
     assert.equal(await spin.inputValue(), '0');
     await spin.press('End');
     assert.equal(await spin.getAttribute('aria-valuetext'), '9.92 h, Earth 149.28°, Jupiter 360.00°');
+    await latitude.press('Home');
+    assert.equal(await latitude.getAttribute('aria-valuetext'), 'South pole, Earth 0 km/h, Jupiter 0 km/h');
+    assert.equal(await spin.inputValue(), '1000');
+    assert.deepEqual(await speeds.allTextContents(), ['0 km/h', '0 km/h']);
+    const dots = sizes.locator('.spin-axis circle');
+    assert.ok(await dots.evaluateAll((list) => list.every((dot) => dot.cy.baseVal.value > 0 && dot.cx.baseVal.value === 0)));
+    await latitude.press('End');
     await choose(firstBody, 'Uranus');
     await sizes.getByText('97.77° tilt · Retrograde').waitFor();
+    assert.equal(await latitude.inputValue(), '90');
+    assert.ok(await dots.first().evaluate((dot) => dot.cy.baseVal.value > 0));
+    assert.ok(await dots.last().evaluate((dot) => dot.cy.baseVal.value < 0));
+    await latitude.press('ArrowLeft');
+    assert.deepEqual(await speeds.allTextContents(), ['161 km/h', '772 km/h']);
     assert.equal(await spin.inputValue(), '0');
     await activate('Play spin');
     await page.waitForFunction(() => Number(document.querySelector('.spin-controls input')?.value) > 0);

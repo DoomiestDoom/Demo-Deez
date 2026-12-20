@@ -3,7 +3,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { SOLAR_DATA } from '../src/engine/solarData.ts';
 import { formatSpinTime, solarRotationInfo } from '../src/engine/solarRotation.ts';
-import { spinLayout, spinPair, spinPose } from '../src/engine/spinComparison.ts';
+import { formatSpinSpeed, spinLayout, spinPair, spinParallel, spinPose } from '../src/engine/spinComparison.ts';
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' ≠ ' + b);
 
@@ -28,7 +28,32 @@ test('both bodies share one clock until the faster finishes one sidereal turn', 
   assert.equal(formatSpinTime(12, spinPair(1, 2).duration), '0.50 days');
 });
 
-test('the equator marker and spin arrow match the 3D orientation, including retrograde worlds', () => {
+test('latitude changes distance traveled per turn, with stationary poles and symmetric hemispheres', () => {
+  for (const [index, body] of SOLAR_DATA.entries()) {
+    const equator = spinParallel(index, 0);
+    const circumference = 2 * Math.PI * body.radiusKm;
+    const hours = solarRotationInfo(index).periodHours;
+    close(equator.kmh * hours, circumference);
+    close(spinParallel(index, 60).kmh, equator.kmh / 2);
+    for (let latitude = 1; latitude <= 90; latitude++) {
+      const north = spinParallel(index, latitude);
+      const south = spinParallel(index, -latitude);
+      assert.equal(north.kmh, south.kmh);
+      assert.equal(north.y, -south.y);
+      assert.ok(north.kmh < spinParallel(index, latitude - 1).kmh);
+      close(north.radius ** 2 + north.y ** 2, 1);
+      close(north.kmh * hours, circumference * north.radius);
+      assert.equal(formatSpinSpeed(north.kmh) === '0 km/h', latitude === 90);
+    }
+    assert.equal(spinParallel(index, -90).radius, 0);
+    assert.equal(spinParallel(index, 90).kmh, 0);
+  }
+  assert.equal(formatSpinSpeed(spinParallel(2, 89).kmh), '0.11 km/h');
+  assert.equal(formatSpinSpeed(spinParallel(3, 0).kmh), '1,672 km/h');
+  assert.equal(formatSpinSpeed(spinParallel(3, -60).kmh), '836 km/h');
+});
+
+test('latitude markers and spin arrows match the 3D orientation, including retrograde worlds', () => {
   const x = new Vector3(1, 0, 0);
   const y = new Vector3(0, 1, 0);
   const z = new Vector3(0, 0, 1);
@@ -40,11 +65,15 @@ test('the equator marker and spin arrow match the 3D orientation, including retr
       const pole = y.clone().multiplyScalar(retrograde ? -1 : 1).applyAxisAngle(z, pose.roll);
       close(pole.angleTo(y), tilt);
       assert.equal(pole.y < 0, retrograde);
-      const point = z.clone().applyAxisAngle(y, pose.phase).applyAxisAngle(z, pose.roll);
-      const marker = x.clone().multiplyScalar(pose.marker).applyAxisAngle(z, -tilt);
-      close(point.x, marker.x);
-      close(point.y, marker.y);
-      if (Math.abs(point.z) > 1e-9) assert.equal(pose.behind, point.z < 0);
+      for (const latitude of [-90, -60, -17, 0, 45, 89, 90]) {
+        const point = z.clone().applyAxisAngle(x, -latitude * Math.PI / 180)
+          .applyAxisAngle(y, pose.phase).applyAxisAngle(z, pose.roll);
+        const parallel = spinParallel(index, latitude);
+        const marker = new Vector3(pose.marker * parallel.radius, -parallel.y, 0).applyAxisAngle(z, -tilt);
+        close(point.x, marker.x);
+        close(point.y, marker.y);
+        if (Math.abs(point.z) > 1e-9) assert.equal(pose.behind, point.z < 0);
+      }
     }
   }
 });

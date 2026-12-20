@@ -601,7 +601,7 @@ export default function App() {
       >
         <Ruler aria-hidden="true" />
         {experiments ? (
-          <span>Compare sizes &amp; spin<small>Find a size match and see both at the same scale.</small></span>
+          <span>Compare sizes &amp; spin<small>Find a size match or compare spin speeds by latitude.</small></span>
         ) : 'Compare sizes & spin'}
         <ChevronRight aria-hidden="true" />
       </button>
@@ -727,7 +727,7 @@ export default function App() {
             <IconButton
               label="Experiments"
               step={9}
-              guide="In Compare sizes &amp; spin, keep Earth and tap the other name. Choose Closest size, then Stars to find Sirius B. You can also send a light pulse or try Toss in Gravity drop."
+              guide="Open Compare sizes &amp; spin and choose Spin. Move Latitude from the equator to 60° N. Both dots travel half as fast. You can also find a size match, send a light pulse or try Gravity drop."
               active={experiments}
               click={() => toggle('experiments')}
             >

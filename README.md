@@ -446,13 +446,24 @@ Drag the time slider or use its arrow keys to pause and inspect any point.
 **Home** goes to the start and **End** finishes the faster body's turn.
 Try Uranus for a sideways axis or Venus for a slow retrograde turn.
 
+Move **Latitude** while playing or paused to compare the speed of the two
+dots in km/h. Start at the equator, then try 60° north or south. Each dot
+traces a circle half as wide in the same time, so its speed halves. On
+Earth the reading drops from 1,672 to 836 km/h. At either pole the dot
+stays still even as the globe turns. **Home** and **End** on this slider
+select the south and north poles. Swapping or replacing a body keeps the
+chosen latitude.
+
 The [spin comparison](src/engine/spinComparison.ts) uses the simulator's
 [mean sidereal rotation rates and axial tilts](src/engine/solarRotation.ts).
 One turn is measured relative to the stars. Each orbit is shown edge-on,
 with its normal pointing up. The Sun uses the ecliptic as its reference
-plane. Arrows follow angular momentum. A dot on each equator starts
-facing you and turns hollow on the far side. Starting longitudes are
-illustrative. The model ignores differential rotation and cloud motion.
+plane. Arrows follow angular momentum, pointing opposite north on Venus
+and Uranus. Each dot starts on the facing meridian and turns hollow on
+the far side. Its speed from rotation is the circumference at that latitude
+divided by the spin period. The model uses rigid spheres with each body's
+[mean radius](src/engine/solarData.ts). It ignores flattening, differential
+rotation and cloud motion. Starting longitudes are illustrative.
 
 ## Try a gravity drop
 

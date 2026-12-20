@@ -1,4 +1,5 @@
 import { solarRotationInfo, solarSpin } from './solarRotation.ts';
+import { SOLAR_DATA } from './solarData.ts';
 import type { Disk } from './sizeComparison.ts';
 
 // Stop when the faster body completes a sidereal turn. This keeps even
@@ -8,6 +9,25 @@ export function spinPair(a: number, b: number) {
     ? [a, b] : [b, a];
   const duration = solarRotationInfo(first).periodHours;
   return { first, second, duration };
+}
+
+// The comparison draws mean-radius spheres edge-on. A parallel projects
+// to a chord. Its radius, not the full globe's, sets the point's speed.
+export function spinParallel(index: number, latitude: number) {
+  const radians = latitude * Math.PI / 180;
+  const radius = Math.abs(latitude) === 90 ? 0 : Math.cos(radians);
+  // SVG y increases downwards. On retrograde worlds north is opposite
+  // the angular momentum arrow, just as it is on the globe's texture.
+  const y = (solarRotationInfo(index).retrograde ? 1 : -1) * Math.sin(radians);
+  const kmh = radius * SOLAR_DATA[index].radiusKm * Math.abs(solarSpin(index)) / 24;
+  return { radius, y, kmh };
+}
+
+const speed = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const slowSpeed = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+export function formatSpinSpeed(kmh: number) {
+  return (kmh < 100 ? slowSpeed : speed).format(kmh) + ' km/h';
 }
 
 export function spinPose(index: number, hours: number) {

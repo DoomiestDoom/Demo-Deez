@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 import { ArrowUpRight, Circle, Pause, Play, RotateCcw } from 'lucide-react';
 import { SOLAR_DATA } from './engine/solarData';
 import { formatSpinTime } from './engine/solarRotation';
-import { spinPair, spinPose } from './engine/spinComparison';
+import { formatSpinSpeed, spinPair, spinParallel, spinPose } from './engine/spinComparison';
 import type { Disk } from './engine/sizeComparison';
 import type { SizeScene } from './engine/sizeScene';
 
@@ -11,15 +11,26 @@ const degrees = (value: number) => value.toFixed(2) + '°';
 const subject = (index: number) => (index === 0 || index === 9 ? 'the ' : '') + name(index);
 const playbackMs = 10000;
 
-function SpinAxis({ disk, index, pose }: {
+function describeLatitude(latitude: number) {
+  if (latitude === 0) return 'Equator';
+  if (latitude === 90) return 'North pole';
+  if (latitude === -90) return 'South pole';
+  const angle = Math.abs(latitude);
+  return angle + (angle === 1 ? ' degree ' : ' degrees ') + (latitude > 0 ? 'north' : 'south');
+}
+
+function SpinAxis({ disk, index, pose, parallel }: {
   disk: Disk;
   index: number;
   pose: ReturnType<typeof spinPose>;
+  parallel: ReturnType<typeof spinParallel>;
 }) {
   const { x, y, radius: r } = disk;
   const pole = r * 1.17;
   const tip = Math.min(10, r / 6);
   const dot = Math.min(6, r * 0.09);
+  const halfWidth = r * parallel.radius;
+  const offset = r * parallel.y;
   return (
     <div className="spin-axis" style={{ left: x, top: y }}>
       <svg
@@ -38,10 +49,13 @@ function SpinAxis({ disk, index, pose }: {
           )}
           <path stroke="currentColor" strokeWidth="2" d={'M0 ' + pole + 'V' + (-pole + tip / 2)} />
           <path fill="currentColor" d={`M0 ${-pole}l${tip * 0.62} ${tip * 1.4}h${-tip * 1.24}Z`} />
-          <path stroke="currentColor" strokeDasharray="3 5" d={'M' + -r + ' 0H' + r} />
+          {offset !== 0 && (
+            <path stroke="currentColor" opacity=".55" strokeDasharray="2 5" d={'M' + -r + ' 0H' + r} />
+          )}
+          <line x1={-halfWidth} x2={halfWidth} y1={offset} y2={offset} stroke="currentColor" strokeWidth="1.5" />
           <circle
-            r={dot} cx={pose.marker * r}
-            fill={pose.behind ? 'none' : 'white'}
+            r={dot} cx={pose.marker * halfWidth} cy={offset}
+            fill={halfWidth > 0 && pose.behind ? 'none' : 'white'}
             stroke="currentColor" strokeWidth="2.5"
           />
         </g>
@@ -53,17 +67,22 @@ function SpinAxis({ disk, index, pose }: {
   );
 }
 
-export function SpinView({ pair, scene, stage, disks }: {
+export function SpinView({ pair, scene, stage, disks, latitude, setLatitude }: {
   pair: [number, number];
   scene: RefObject<SizeScene | null>;
   stage: RefObject<HTMLDivElement | null>;
   disks?: [Disk, Disk];
+  latitude: number;
+  setLatitude: (value: number) => void;
 }) {
   const [clock, setClock] = useState({ progress: 0, playing: false });
   const { progress, playing } = clock;
   const { first, second, duration } = spinPair(...pair);
   const hours = duration * progress;
   const poses = pair.map((index) => spinPose(index, hours));
+  const parallels = pair.map((index) => spinParallel(index, latitude));
+  const speeds = parallels.map((p) => formatSpinSpeed(p.kmh));
+  const latitudeText = latitude === 0 ? '0°' : Math.abs(latitude) + (latitude > 0 ? '° N' : '° S');
   const elapsed = formatSpinTime(hours, duration);
   const seek = (value: number) => setClock({ progress: value, playing: false });
 
@@ -101,9 +120,30 @@ export function SpinView({ pair, scene, stage, disks }: {
   return (
     <>
       <div className="spin-stage" ref={stage}>
-        {disks?.map((disk, i) => <SpinAxis key={pair[i]} disk={disk} index={pair[i]} pose={poses[i]} />)}
+        {disks?.map((disk, i) => (
+          <SpinAxis key={pair[i]} disk={disk} index={pair[i]} pose={poses[i]} parallel={parallels[i]} />
+        ))}
       </div>
       <div className="spin-caption">
+        <div
+          className="spin-latitude" role="group" aria-label="Speed from rotation on mean-radius spheres"
+          title="The dots move more slowly near the poles because they trace smaller circles. Speeds use each body's mean radius."
+        >
+          <span>{name(pair[0])}<b>{speeds[0]}</b></span>
+          <label>
+            Latitude <b>{latitudeText}</b>
+            <input
+              type="range" min={-90} max={90} step={1} value={latitude} list="spin-latitudes"
+              aria-label="Latitude"
+              aria-valuetext={[describeLatitude(latitude), ...pair.map((index, i) => name(index) + ' ' + speeds[i])].join(', ')}
+              onChange={(e) => setLatitude(Number(e.target.value))}
+            />
+            <datalist id="spin-latitudes">
+              {[-90, -60, 0, 60, 90].map((value) => <option key={value} value={value} />)}
+            </datalist>
+          </label>
+          <span>{name(pair[1])}<b>{speeds[1]}</b></span>
+        </div>
         <p aria-live="polite">
           In one turn of {subject(first)}, {subject(second)} spins{' '}
           <strong>{degrees(spinPose(second, duration).degrees)}</strong>.
@@ -126,7 +166,7 @@ export function SpinView({ pair, scene, stage, disks }: {
           <button className="icon" onClick={() => seek(0)} aria-label="Reset spin"><RotateCcw /></button>
         </div>
         <small>
-          Equal display sizes
+          Equal display sizes · Mean radii
           <span><ArrowUpRight aria-hidden="true" />Spin axis</span>
           <span><Circle aria-hidden="true" />Far side</span>
         </small>

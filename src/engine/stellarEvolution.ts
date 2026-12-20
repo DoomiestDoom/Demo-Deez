@@ -213,6 +213,23 @@ export function stellarTimeline(track: StellarTrack) {
   };
 }
 
+export type StellarQuantity = 'luminosity' | 'radius' | 'temperature' | 'mass';
+
+// Between samples each log quantity is linear in age, including log T
+// (a linear combination of log L and log R). The extrema therefore occur
+// at stored samples. Keep the first age when the model has a plateau.
+export function stellarCurve(track: StellarTrack, quantity: StellarQuantity) {
+  let low = track.points[0], high = low;
+  for (const point of track.points) {
+    if (point[quantity] < low[quantity]) low = point;
+    if (point[quantity] > high[quantity]) high = point;
+  }
+  const base = Math.log(low[quantity]);
+  const span = Math.log(high[quantity]) - base;
+  const height = (sample: StellarSample) => span ? (Math.log(sample[quantity]) - base) / span : 0.5;
+  return { low, high, height };
+}
+
 // Isotropic winds, slow compared with the orbital period. Preserve
 // a(M + m) and eccentricity, including the planet's dynamical mass.
 export function orbitAt(o: Orbit, reference: StellarSample, s: StellarSample) {

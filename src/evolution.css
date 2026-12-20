@@ -361,6 +361,44 @@
   background: #36241688;
   border-color: #ffb76755;
 }
+.ev-curve-controls,
+.ev-quantity,
+.ev-curve-controls button span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ev-curve-controls {
+  color: #b0bdd0;
+  font-size: 12px;
+  margin: 0 0 6px;
+}
+.ev-quantity {
+  margin-right: auto;
+  color: var(--amber);
+  gap: 12px;
+}
+.ev-quantity .ev-choice {
+  background: #36241688;
+  color: inherit;
+}
+.ev-curve-controls b {
+  font: 500 12px var(--mono);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.ev-curve-controls button {
+  font-size: 12px;
+  color: #a6e1ff;
+  padding-inline: 9px;
+}
+.ev-curve-controls button[aria-current] {
+  background: #173148;
+}
+.ev-curve-controls button svg {
+  width: 14px;
+  height: 14px;
+}
 .ev-track {
   height: clamp(44px, 7vh, 85px);
   position: relative;
@@ -368,17 +406,28 @@
   border-bottom: 1px solid #818fa277;
 }
 .ev-track svg,
-.ev-track input {
+.ev-track input[type='range'] {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.ev-track input {
+.ev-track input[type='range'] {
   margin: 0;
+  border: 0;
   opacity: 0;
   cursor: ew-resize;
   touch-action: none;
+  appearance: none;
+}
+/* The graph supplies the thumb. Match its full width even near the ends. */
+.ev-track input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+}
+.ev-track input::-moz-range-thumb {
+  width: 1px;
+  border: 0;
 }
 .ev-track:has(input:focus-visible) {
   outline: 2px solid var(--amber);
@@ -388,18 +437,20 @@
   height: 100%;
   width: 1.5px;
   position: absolute;
+  transform: translateX(-50%);
   background: white;
   box-shadow: 0 1px 6px #000;
 }
-.ev-cursor:before {
-  content: '';
+.ev-cursor i {
+  position: absolute;
+  left: 50%;
   width: 11px;
   height: 11px;
   border-radius: 50%;
   background: white;
   display: block;
-  transform: translate(-4.75px, -50%);
-  box-shadow: 0 0 12px #fff7;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1.5px #0b111b, 0 0 12px #fff7;
 }
 .ev-legend,
 .ev-row {
@@ -477,6 +528,64 @@
   }
   .ev-content {
     gap: 2vw;
+  }
+}
+@media (max-width: 680px) {
+  .ev-log {
+    display: none;
+  }
+}
+@media (max-width: 539px), (max-width: 620px) and (min-height: 520px) {
+  .ev-curve-controls {
+    display: grid;
+    grid-template-columns: 38% 1fr 1fr;
+    gap: 2px;
+    margin-bottom: 5px;
+  }
+  .ev-curve-controls > span {
+    grid-column: 2/-1;
+    text-align: center;
+  }
+  .ev-quantity,
+  .ev-curve-controls button {
+    position: relative;
+    flex-direction: column;
+    gap: 2px;
+    padding: 3px 0;
+    min-height: 42px;
+    font-size: 11px;
+    margin: 0;
+  }
+  .ev-quantity {
+    background: #36241688;
+    border-radius: 10px;
+    justify-content: center;
+  }
+  .ev-quantity .ev-choice {
+    position: static;
+    min-height: 16px;
+    font-size: inherit;
+    background: transparent;
+  }
+  .ev-quantity select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 0 18px 17px 3px;
+    text-align: center;
+  }
+  .ev-quantity .ev-choice svg {
+    top: 6px;
+    right: 6px;
+  }
+  .ev-quantity:focus-within {
+    outline: 2px solid var(--amber);
+  }
+  .ev-quantity .ev-choice:focus-within {
+    outline: none;
+  }
+  .ev-curve-controls b {
+    font-size: clamp(10px, 3vw, 12px);
   }
 }
 @media (max-width: 750px) and (min-height: 520px) {
@@ -733,7 +842,45 @@
     padding-inline: 5px;
   }
 }
-@media (max-width: 640px) and (max-height: 519px) {
+/* Keep the plot and both portraits together on short phones. */
+@media (max-width: 750px) and (min-height: 520px) and (max-height: 695px) {
+  .evolution {
+    padding-block: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-bottom));
+  }
+  .ev-head button,
+  .ev-head .ev-choice {
+    min-height: 31px;
+  }
+  .ev-content {
+    min-height: 254px;
+    padding: 2px 0;
+    gap: 2px;
+    grid-template-rows: 0.85fr 1.15fr;
+  }
+  .ev-profile h2,
+  .ev-readout .ev-choice {
+    min-height: 26px;
+  }
+  .evolution dl > div {
+    line-height: 1.55;
+  }
+  .ev-readout p {
+    margin-top: 3px;
+    line-height: 1.3;
+  }
+  .ev-story {
+    min-height: 3em;
+    font-size: 11px;
+    margin-bottom: 2px;
+  }
+  .ev-toolbar {
+    padding: 4px 0;
+  }
+  .ev-legend button {
+    min-height: 24px;
+  }
+}
+@media (max-width: 539px) and (max-height: 519px) {
   .ev-content section {
     display: flex;
     flex-direction: column;
@@ -747,6 +894,11 @@
   .ev-content {
     min-height: 260px;
   }
+}
+@media (max-width: 640px) and (max-height: 519px) {
+  .evolution {
+    padding-inline: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
   .ev-player .ev-choice {
     display: none;
   }
@@ -756,5 +908,30 @@
   }
   .ev-jumps button {
     font-size: 10px;
+  }
+}
+@media (min-width: 540px) and (max-height: 380px) {
+  .ev-content {
+    min-height: 126px;
+  }
+  .evolution dl > div {
+    line-height: 1.55;
+  }
+  .ev-curve-controls {
+    margin-bottom: 2px;
+  }
+  .ev-quantity .ev-choice,
+  .ev-curve-controls button {
+    min-height: 28px;
+    font-size: 11px;
+  }
+  .ev-curve-controls b {
+    font-size: 11px;
+  }
+  .ev-curve-controls button {
+    padding-inline: 5px;
+  }
+  .ev-time small {
+    min-height: 15px;
   }
 }

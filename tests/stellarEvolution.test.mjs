@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evolutionFor, orbitAt, solarAU, stellarTimeline } from '../src/engine/stellarEvolution.ts';
+import { evolutionFor, orbitAt, solarAU, stellarCurve, stellarTimeline } from '../src/engine/stellarEvolution.ts';
 import { stellarAt, stellarTrack } from '../src/engine/stellarTracks.ts';
 import { assembleVisit } from '../src/engine/multipleSystems.ts';
 import { HOSTS } from '../src/engine/exoplanets.ts';
@@ -66,6 +66,52 @@ test('nonlinear time conversion preserves short evolutionary phases and is rever
       close(timeline.position(age), i / 100, 1e-6);
     }
     assert.equal(timeline.ageAt(1), t.points.at(-1).age);
+  }
+});
+
+test('the hottest Sun follows maximum radius and luminosity, before the end of cooling', () => {
+  const { track, peak } = evolutionFor({});
+  assert.equal(stellarCurve(track, 'radius').high, peak);
+  assert.equal(stellarCurve(track, 'luminosity').high, peak);
+  assert.equal(peak.stage, 'Thermal pulses');
+  assert.equal(Math.round(peak.temperature), 2960);
+  const { low, high } = stellarCurve(track, 'temperature');
+  assert.equal(high.stage, 'White dwarf');
+  assert.equal(Math.round(high.temperature), 106663);
+  assert.ok(high.age > peak.age && high.age < low.age);
+  assert.equal(low, track.points.at(-1));
+});
+
+test('stellar curves mark the first extreme and center a constant track', () => {
+  const { track } = evolutionFor({});
+  const { low, high } = stellarCurve(track, 'mass');
+  assert.equal(high, track.points[0]);
+  assert.equal(low, track.points.find((p) => p.mass === track.points.at(-1).mass));
+  assert.notEqual(low, track.points.at(-1));
+  const dwarf = stellarTrack(0.0898);
+  const mass = stellarCurve(dwarf, 'mass');
+  assert.equal(mass.low, mass.high);
+  assert.ok(dwarf.points.every((p) => mass.height(p) === 0.5));
+});
+
+test('log graph heights match the stellar sampler between each pair of timeline points', () => {
+  for (const mass of [0.08, 0.1, 0.544, 1, 1.234, 6.5, 18, 300]) {
+    const track = stellarTrack(mass, mass === 1);
+    for (const quantity of ['luminosity', 'temperature', 'mass', 'radius']) {
+      const { low, high, height } = stellarCurve(track, quantity);
+      if (low !== high) {
+        assert.equal(height(low), 0);
+        assert.equal(height(high), 1);
+      }
+      for (const [i, point] of track.points.entries()) {
+        assert.ok(point[quantity] >= low[quantity] && point[quantity] <= high[quantity]);
+        if (!i) continue;
+        const prev = track.points[i - 1];
+        const age = prev.age + 0.3 * (point.age - prev.age);
+        const f = (age - prev.age) / (point.age - prev.age);
+        close(height(stellarAt(track, age)), height(prev) * (1 - f) + height(point) * f);
+      }
+    }
   }
 });
 

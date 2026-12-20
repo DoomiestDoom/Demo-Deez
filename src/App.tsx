@@ -762,7 +762,7 @@ export default function App() {
                 <button
                   className="galaxy-link evolution-link"
                   data-step={6}
-                  data-guide="Follow the Sun from its early years to a red giant and a white dwarf. Move through its lifetime to see how the planets’ orbits change."
+                  data-guide="Follow the Sun and its planets through time. Choose Temperature above the graph. Compare Peak radius with Max to see when the Sun is largest and when it’s hottest."
                   aria-label="Stellar evolution"
                   title="Stellar evolution"
                   onClick={() => showSun()}

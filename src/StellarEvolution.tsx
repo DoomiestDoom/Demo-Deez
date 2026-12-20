@@ -1,13 +1,17 @@
 import { memo, useState, useMemo, useRef, useLayoutEffect, useEffect, type ReactNode } from 'react';
-import { ArrowLeft, ChevronDown, Info, Pause, Play, Search, SkipBack, SkipForward, X } from 'lucide-react';
+import {
+  ArrowDownToLine, ArrowLeft, ArrowUpToLine, ChevronDown, Info, Pause, Play, Search, SkipBack, SkipForward, X,
+} from 'lucide-react';
 import {
   evolutionFor,
   solarAU,
   orbitAt,
   selectedStar,
+  stellarCurve,
   type Evolution,
   type EvolutionTarget,
   type EvolvingOrbit,
+  type StellarQuantity,
 } from './engine/stellarEvolution';
 import { stellarAt, type StellarSample } from './engine/stellarTracks';
 import { EvolutionScene } from './engine/evolutionScene';
@@ -21,6 +25,18 @@ import './evolution.css';
 
 const digits = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 });
 const number = (v: number) => (v > 0 && (v < 0.0001 || v >= 1e6) ? v.toExponential(2) : digits.format(v));
+const quantities = {
+  luminosity: ['Luminosity', 'L☉'],
+  radius: ['Radius', 'R☉'],
+  temperature: ['Temperature', 'K'],
+  mass: ['Mass', 'M☉'],
+};
+function reading(sample: StellarSample, quantity: StellarQuantity) {
+  const value = quantity === 'temperature'
+    ? Math.round(sample.temperature).toLocaleString('en-US')
+    : number(sample[quantity]);
+  return value + ' ' + quantities[quantity][1];
+}
 const time = (age: number) =>
   age < 0.001
     ? number(age * 1e6) + ' thousand years'
@@ -288,9 +304,14 @@ function ModelNotes({ model, close }: { model: Evolution; close: () => void }) {
         </p>
         <h3>Reading the timeline</h3>
         <p>
-          The curve shows luminosity on a logarithmic scale. Time stretches to reveal short phases. The
-          portrait exaggerates changes in small stars for visibility. The orbit plot uses a common distance
-          scale with enlarged markers for small bodies.
+          Choose luminosity, radius, temperature or mass above the curve. Each graph uses its own logarithmic
+          scale. Min and Max pause at the first age that reaches each extreme in this model. The line color
+          always follows temperature, from orange for cooler stars to blue for hotter ones.
+        </p>
+        <p>
+          Time stretches to reveal short phases. The dashed white line marks the reference age. The portrait
+          exaggerates changes in small stars for visibility. The orbit plot uses a common distance scale
+          with enlarged markers for small bodies.
         </p>
         <p>
           In solar units, M☉ is mass, R☉ is radius and L☉ is total light output. One Gyr is a billion years.
@@ -328,26 +349,23 @@ function ModelNotes({ model, close }: { model: Evolution; close: () => void }) {
   );
 }
 
-const HistoryCurve = memo(function HistoryCurve({ model }: { model: Evolution }) {
+// Keep the moving dot and the static SVG on the same vertical scale.
+const curveY = (height: number) => 88 - 76 * height;
+const HistoryCurve = memo(function HistoryCurve({
+  model,
+  height,
+}: {
+  model: Evolution;
+  height: (sample: StellarSample) => number;
+}) {
   const { timeline, track, reference } = model;
-  const d = useMemo(() => {
-    const log = track.points.map((p) => Math.log10(p.luminosity));
-    const lo = Math.min(...log),
-      range = Math.max(...log) - lo || 1;
-    return log
-      .map(
-        (v, i) =>
-          (i ? 'L' : 'M') +
-          (1000 * timeline.u[i]).toFixed(2) +
-          ' ' +
-          (49 - (43 * (v - lo)) / range).toFixed(2),
-      )
-      .join('');
-  }, [model]);
+  const d = track.points
+    .map((p, i) => (i ? 'L' : 'M') + (1000 * timeline.u[i]).toFixed(3) + ' ' + curveY(height(p)).toFixed(3))
+    .join('');
   return (
-    <svg viewBox="0 0 1000 56" preserveAspectRatio="none" aria-hidden="true">
+    <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
       <defs>
-        <linearGradient id="ev-spectrum">
+        <linearGradient id="ev-spectrum" gradientUnits="userSpaceOnUse" x2="1000">
           {track.points.map((s, i) => (
             <stop key={i} offset={timeline.u[i]} stopColor={tint(s.temperature)} />
           ))}
@@ -356,13 +374,13 @@ const HistoryCurve = memo(function HistoryCurve({ model }: { model: Evolution })
       {timeline.starts.map((i) => (
         <path
           key={i}
-          d={'M' + timeline.u[i] * 1000 + ' 0v56'}
+          d={'M' + timeline.u[i] * 1000 + ' 0v100'}
           stroke="#8da5c8"
           opacity=".25"
           strokeDasharray="2 4"
         />
       ))}
-      <path d={d + 'V56H0Z'} fill="url(#ev-spectrum)" opacity=".14" />
+      <path d={d + 'V100H0Z'} fill="url(#ev-spectrum)" opacity=".14" />
       <path
         d={d}
         stroke="url(#ev-spectrum)"
@@ -371,7 +389,7 @@ const HistoryCurve = memo(function HistoryCurve({ model }: { model: Evolution })
         fill="none"
       />
       <path
-        d={'M' + timeline.position(reference.age) * 1000 + ' 0v56'}
+        d={'M' + timeline.position(reference.age) * 1000 + ' 0v100'}
         stroke="#fff"
         opacity=".55"
         strokeDasharray="3 3"
@@ -379,24 +397,83 @@ const HistoryCurve = memo(function HistoryCurve({ model }: { model: Evolution })
     </svg>
   );
 });
-function HistoryPlot({ model, age, jump }: { model: Evolution; age: number; jump: (age: number) => void }) {
-  const { timeline } = model;
-  const pos = timeline.position(age);
+type CurveChoice = {
+  quantity: StellarQuantity;
+  setQuantity: (quantity: StellarQuantity) => void;
+};
+
+function HistoryPlot({
+  model, sample, jump, quantity, setQuantity,
+}: CurveChoice & { model: Evolution; sample: StellarSample; jump: (age: number) => void }) {
+  const { timeline, track } = model;
+  const { low, high, height } = useMemo(() => stellarCurve(track, quantity), [track, quantity]);
+  const pos = timeline.position(sample.age);
+  const [name] = quantities[quantity];
+  const current = reading(sample, quantity);
+  const extreme = (point: StellarSample, min: boolean) => {
+    const value = reading(point, quantity);
+    const label = (min ? 'Minimum ' : 'Maximum ') + quantity + ', ' + value;
+    return (
+      <button
+        aria-label={label + ', ' + point.stage + ', ' + time(point.age)}
+        aria-current={point.age === sample.age ? 'true' : undefined}
+        title={'Jump to ' + point.stage + ' at ' + time(point.age)}
+        onClick={() => jump(point.age)}
+      >
+        <span>
+          {min ? <ArrowDownToLine aria-hidden="true" /> : <ArrowUpToLine aria-hidden="true" />}
+          {min ? 'Min' : 'Max'}
+        </span>
+        <b>{value}</b>
+      </button>
+    );
+  };
   return (
-    <div className="ev-track">
-      <HistoryCurve model={model} />
-      <div className="ev-cursor" style={{ left: pos * 100 + '%' }} />
-      <input
-        aria-label="Stellar age"
-        aria-valuetext={time(age)}
-        type="range"
-        min="0"
-        max="1"
-        step="0.0001"
-        value={pos}
-        onChange={(e) => jump(timeline.ageAt(+e.target.value))}
-      />
-    </div>
+    <>
+      <div className="ev-curve-controls">
+        <div className="ev-quantity">
+          <label className="ev-choice">
+            <select
+              aria-label="Graph quantity"
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value as StellarQuantity)}
+            >
+              {Object.entries(quantities).map(([key, [label]]) => (
+                <option key={key} value={key}>{label}</option>
+              ))}
+            </select>
+            <ChevronDown />
+          </label>
+          <b>{current}</b>
+        </div>
+        {low === high ? (
+          <span>Constant in this model</span>
+        ) : (
+          <>
+            <span className="ev-log">Log scale</span>
+            {extreme(low, true)}
+            {extreme(high, false)}
+          </>
+        )}
+      </div>
+      <div className="ev-track">
+        <HistoryCurve model={model} height={height} />
+        <div className="ev-cursor" style={{ left: pos * 100 + '%' }}>
+          <i style={{ top: curveY(height(sample)) + '%' }} />
+        </div>
+        <input
+          aria-label="Stellar age"
+          aria-description="Time stretches brief stages. The curve uses a logarithmic scale."
+          aria-valuetext={time(sample.age) + ', ' + sample.stage + ', ' + name + ' ' + current}
+          type="range"
+          min="0"
+          max="1"
+          step="0.0001"
+          value={pos}
+          onChange={(e) => jump(timeline.ageAt(+e.target.value))}
+        />
+      </div>
+    </>
   );
 }
 
@@ -431,6 +508,7 @@ function examples(initial: EvolutionTarget) {
 export function StellarEvolution({ engine, initial, close, openFinder, finding, live }: Props) {
   const options = useMemo(() => examples(initial), [initial]);
   const [target, select] = useState(initial);
+  const [quantity, setQuantity] = useState<StellarQuantity>('luminosity');
   const model = useMemo(() => evolutionFor(target), [target]);
   const [notes, show] = useState(false);
   const name = objectName(target);
@@ -481,6 +559,8 @@ export function StellarEvolution({ engine, initial, close, openFinder, finding, 
           engine={engine}
           model={model}
           target={target}
+          quantity={quantity}
+          setQuantity={setQuantity}
           live={target.system ? undefined : live}
           blocked={notes || finding}
         />
@@ -505,7 +585,9 @@ function EvolutionPlayback({
   target,
   live,
   blocked,
-}: {
+  quantity,
+  setQuantity,
+}: CurveChoice & {
   engine: OrbitalEngine;
   model: Evolution;
   target: EvolutionTarget;
@@ -613,10 +695,10 @@ function EvolutionPlayback({
           <div className="ev-profile">
             <h2 style={{ color: tint(sample.temperature) }}>{phase}</h2>
             <dl>
-              <Metric name="Temperature">{Math.round(sample.temperature).toLocaleString('en-US')} K</Metric>
-              <Metric name="Radius">{number(sample.radius)} R☉</Metric>
-              <Metric name="Mass">{number(sample.mass)} M☉</Metric>
-              <Metric name="Luminosity">{number(sample.luminosity)} L☉</Metric>
+              <Metric name="Temperature">{reading(sample, 'temperature')}</Metric>
+              <Metric name="Radius">{reading(sample, 'radius')}</Metric>
+              <Metric name="Mass">{reading(sample, 'mass')}</Metric>
+              <Metric name="Luminosity">{reading(sample, 'luminosity')}</Metric>
             </dl>
           </div>
         </section>
@@ -736,7 +818,7 @@ function EvolutionPlayback({
             </label>
           </div>
         </div>
-        <HistoryPlot model={model} age={age} jump={jump} />
+        <HistoryPlot model={model} sample={sample} jump={jump} quantity={quantity} setQuantity={setQuantity} />
         <div className="ev-legend">
           <button onClick={() => jump(track.points[0].age)}>Start</button>
           {live && age >= reference.age ? (
@@ -745,7 +827,7 @@ function EvolutionPlayback({
             </button>
           ) : (
             <span>
-              {track.source} · {star.estimatedMass ? 'Est. mass · ' : ''}Luminosity · Variable time scale
+              {track.source} · {star.estimatedMass ? 'Est. mass · ' : ''}Variable time scale
             </span>
           )}
           <button onClick={() => jump(end.age)}>{number(end.age)} Gyr</button>

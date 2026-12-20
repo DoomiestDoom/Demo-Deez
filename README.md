@@ -169,8 +169,19 @@ star or exoplanet and choose **Evolution** there. On the Sun, try **Peak
 radius**, compare Earth's orbit with Mercury's, then jump to **White dwarf**
 and look at Jupiter. Use the star selector to compare example tracks.
 
-- Play or scrub the luminosity curve, use the stage menu or tap the age to
-  enter billions of years. The time scale stretches brief phases. The
+- Choose **Temperature** above the graph and tap **Peak radius**. In this
+  model the Sun reaches 2,960 K at its largest size. Tap **Max** to jump
+  ahead to its hottest point, 106,663 K, as a young white dwarf. The two
+  events are about 204,000 years apart, so both ages round to 11.67 billion
+  years.
+- Switch between **Luminosity**, **Radius**, **Temperature** and **Mass**
+  without changing the age. Each curve uses its own logarithmic scale.
+  Color follows temperature. **Min** and **Max** pause at the first age
+  that reaches each extreme on the available track. When a value stays
+  constant, as mass does for TRAPPIST-1, the line is flat and the jumps
+  are hidden.
+- Play or scrub the graph, use the stage menu or tap the age to enter
+  billions of years. The time scale stretches brief phases. The
   dashed vertical mark shows the reference age. **Today** returns to an
   adopted age. **Reference** indicates an uncertain age fitted to the model.
 - Choose a planet to see the size and period of its orbit, starlight and

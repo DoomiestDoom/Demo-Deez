@@ -1098,7 +1098,7 @@ export default function App() {
               data-step={3}
               data-guide={
                 preset === 'solar'
-                  ? 'Speed up time to watch the planets orbit. Open the date to jump to a specific day or choose Now to return to today.'
+                  ? 'Change the pace of the planets or choose Watch Sun evolve. Compare Min gap with Peak to see how Earth’s orbit widens as the Sun loses mass. Now returns to today.'
                   : 'Choose a playback rate to study a close encounter in slow motion or speed through an orbit.'
               }
               aria-label="Playback speed"

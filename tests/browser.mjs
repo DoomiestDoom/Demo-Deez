@@ -703,6 +703,9 @@ async function checkGuide(page, button, activate) {
     if (step.name === 'Experiments') {
       assert.match(await guide.locator('#guide-description').textContent(), /Spin.*Latitude.*60° N/);
     }
+    if (step.name === 'Playback speed') {
+      assert.match(await guide.locator('#guide-description').textContent(), /Watch Sun evolve.*Min gap.*Peak/);
+    }
     await checkSupportLink(guide);
     await activate(index === steps.length - 1 ? 'Finish' : 'Next');
   }
@@ -1572,6 +1575,21 @@ offlineTest(
     await solarStage.filter({ hasText: 'Thermal pulses' }).waitFor();
     await button('Play').waitFor();
     await page.getByText('1.254 AU', { exact: true }).waitFor();
+    const gap = page.locator('.earth-gap');
+    const timeline = page.getByRole('slider', { name: 'Solar evolution timeline' });
+    await gap.getByText('5.14 million km').waitFor();
+    await page.setViewportSize({ width: 480, height: 320 });
+    await gap.getByRole('button', { name: /Min gap/ }).tap();
+    await gap.getByText('3.14 million km').waitFor();
+    await page.getByText('234,000 yr before peak').waitFor();
+    assert.match(await timeline.getAttribute('aria-valuetext'), /radius 1.077 AU, Earth perihelion 1.098 AU/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await timeline.press('Home');
+    await solarStage.filter({ hasText: 'Main sequence' }).waitFor();
+    await activate('Rewind one checkpoint');
+    await gap.getByText('3.14 million km').waitFor();
+    await activate('Rewind one checkpoint');
+    await gap.getByText('5.14 million km').waitFor();
     await activate('Red giant');
     await solarStage.filter({ hasText: 'Red giant' }).waitFor();
     assert.equal(

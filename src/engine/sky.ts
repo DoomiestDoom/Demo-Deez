@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { readPreference, writePreference } from './preferences';
-import type { CelestialBody } from './orbitalEngine';
+import type { CelestialBody, OrbitalEngine } from './orbitalEngine';
 import type { EngineSettings } from '../types';
 import { indexSteadyField, skyFrame, skyPeaks, skySphere } from './skyCoordinates';
 import stars from '../maps/starPeaks.bin?url&inline';
@@ -238,6 +238,7 @@ export class OrbitOverlay {
     selected: number | null,
     G: number,
     showEarth = false,
+    frame: OrbitalEngine['timelineFrame'] = null,
   ) {
     const center = bodies.reduce<CelestialBody | undefined>(
       (a, b) => (!a || b.mass > a.mass ? b : a),
@@ -247,14 +248,17 @@ export class OrbitOverlay {
     const width = this.root.clientWidth,
       height = this.root.clientHeight;
     const small = width < 680;
-    const midX = width / 2 - (camera.view?.enabled ? camera.view.offsetX : 0);
-    const midY = height / 2 - (camera.view?.enabled ? camera.view.offsetY : 0);
+    // Match the rendered camera even when the timeline shifts the
+    // optical center and scales the projection to fit a smaller area.
+    const projection = camera.projectionMatrix.elements;
+    const midX = (width * (1 - projection[8])) / 2;
+    const midY = (height * (1 + projection[9])) / 2;
     const earth = bodies.find((b) => b.solarIndex === 3);
     const moon = bodies.find((b) => b.solarIndex === 9);
     const lunar = earth && moon && earth.pos.distanceTo(moon.pos) < 0.2;
     const nearEarth = lunar && earth.pos.distanceTo(camera.position) < 2;
     const occupied: { x: number; y: number; w: number }[] = [];
-    const focal = height / 2 / Math.tan((camera.fov * Math.PI) / 360);
+    const focal = (height * projection[5]) / 2;
     camera.updateMatrixWorld();
     const silhouettes = bodies
       .filter((b) => b.bodyClass !== 'asteroid')
@@ -343,6 +347,11 @@ export class OrbitOverlay {
           cy < height - 62 &&
           cx > w / 2 &&
           cx < width - w / 2 &&
+          (!frame ||
+            (cy > frame.top + 12 &&
+              cy < frame.bottom - 12 &&
+              cx > frame.left + w / 2 &&
+              cx < frame.right - w / 2)) &&
           occupied.every((t) => Math.abs(t.y - cy) > 19 || Math.abs(t.x - cx) > (t.w + w) / 2) &&
           silhouettes.every(
             (t) =>

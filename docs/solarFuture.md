@@ -20,6 +20,21 @@ Mercury and Venus leave the active roster at the same modeled contact times used
 
 The regular clock integrates the changing orbital frequency. **Watch Sun evolve** instead uses the variable-speed stellar timeline, with extra time around both contacts and the peak radius. Its illustrative phase advances by 40 reference orbital days per unadjusted playback second, with the same wind correction to the period. Mercury and Venus pass perihelion at their respective encounters. Spin is compressed for visibility. Switching to a numerical speed or choosing a calendar date restores the integrated phase. Snapshots retain all ten reference particles so an earlier date restores the lost planets. Edits switch to the sandbox with only surviving bodies.
 
+### The gap to Earth’s orbit
+
+The timeline compares the Sun’s radius with the [contact model’s perihelion](stellar-orbits.md)
+for the Earth–Moon barycenter. The gap measures from the solar surface to
+the closest point of that ellipse. As in the Evolution view, this model
+starts from the 2026 orbit. The animated Earth follows the ellipse from
+the final JPL anchor in 17190, with a different eccentricity and orbital
+phase. The chart therefore measures the model gap independently of
+the planet’s position on screen. Both curves use a linear scale from
+0 to 2 AU. Time stretches brief evolutionary stages.
+
+**Min gap** and **Peak** fall on different thermal pulses. The gap stays
+positive in this calculation. Tidal drag could pull the orbit inward,
+so the result leaves Earth’s fate open.
+
 ## Reproduction and checks
 
 From the repository root, use Python 3.9+ and Node 24 with project dependencies installed and the two original kernels linked above.

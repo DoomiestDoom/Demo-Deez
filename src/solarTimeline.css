@@ -19,6 +19,9 @@
   width: 206px;
 }
 .sun-time {
+  container-type: inline-size;
+  --earth: #89d9fa;
+  --plot: 60px;
   position: absolute;
   bottom: calc(max(25px, env(safe-area-inset-bottom)) + 76px);
   left: 50%;
@@ -33,13 +36,13 @@
   bottom: max(25px, env(safe-area-inset-bottom));
   pointer-events: none;
 }
-.sun-time.quiet :is(.sun-progress, .sun-stops) {
+.sun-time.quiet :is(.sun-progress, .sun-stops, .earth-gap button) {
   display: none;
 }
 .sun-time.quiet .sun-note {
   margin-top: 7px;
 }
-.sun-time :is(.sun-readout, .sun-note, .sun-stops) {
+.sun-time :is(.sun-readout, .sun-note, .sun-stops, .earth-gap) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -65,30 +68,133 @@
   width: 16px;
   height: 16px;
 }
+.sun-radius {
+  color: var(--amber);
+}
+.sun-radius::before,
+.earth-gap span:first-child::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 2px solid;
+}
+.earth-gap span:first-child::before {
+  border-top-style: dashed;
+}
 .sun-progress {
   position: relative;
-  height: 26px;
-  display: flex;
-  align-items: center;
+  height: var(--plot);
+  margin: 6px 5px;
+}
+.sun-progress svg,
+.sun-progress input[type='range'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.sun-progress path {
+  vector-effect: non-scaling-stroke;
+  fill: none;
+  stroke-width: 1.6;
+}
+.sun-progress .sun-tick {
+  stroke: #afc6df44;
+  stroke-width: 1;
+}
+.sun-progress .sun-fill {
+  fill: #ffbb732b;
+}
+.sun-edge {
+  stroke: var(--amber);
+}
+.earth-edge {
+  stroke: var(--earth);
+  stroke-dasharray: 6 3;
+}
+.sun-cursor,
+.sun-cursor i {
+  position: absolute;
+  background: var(--ink);
+  transform: translateX(-50%);
+  width: 1.5px;
+  height: 100%;
+}
+.sun-cursor i {
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--earth);
+  background: #0b111b;
+  border-radius: 50%;
+}
+.sun-cursor i + i {
+  width: 5px;
+  height: 5px;
+  background: var(--amber);
+  border: none;
 }
 .sun-progress input[type='range'] {
   margin: 0;
-  width: 100%;
   padding: 0;
-  height: 100%;
-  background: transparent;
-  cursor: pointer;
-  accent-color: var(--amber);
+  border: 0;
+  opacity: 0;
+  appearance: none;
+  cursor: ew-resize;
   touch-action: none;
 }
-.sun-progress i {
-  position: absolute;
-  top: 50%;
-  width: 2px;
-  height: 6px;
-  background: #fff9;
-  transform: translate(-1px, -50%);
-  pointer-events: none;
+/* Let the whole plot act as a native slider, all the way to both ends. */
+.sun-progress input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+}
+.sun-progress input::-moz-range-thumb {
+  width: 1px;
+  border: 0;
+}
+.sun-progress:has(input:focus-visible) {
+  outline: 2px solid var(--amber);
+  outline-offset: 3px;
+}
+.earth-gap {
+  font-size: 12px;
+  margin: 3px 0;
+  white-space: nowrap;
+}
+.earth-gap span:first-child {
+  color: var(--earth);
+}
+.earth-gap b {
+  font: 600 1em var(--mono);
+  margin-left: 4px;
+}
+.earth-gap button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--earth);
+  background: #79d6ff14;
+  border: 1px solid #79d6ff45;
+  border-radius: 8px;
+  min-height: 30px;
+  padding: 0 9px;
+  font-weight: 600;
+}
+.earth-gap button svg {
+  width: 14px;
+  height: 14px;
+}
+.earth-gap button:is(:hover, :focus-visible, [aria-current]) {
+  background: #173b54;
+  border-color: currentColor;
+}
+.sun-time button[aria-current] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .sun-stops button {
   height: 31px;
@@ -121,22 +227,13 @@
   color: #b7c1d1;
 }
 .sun-note span:last-child {
-  color: #89d9fa;
+  color: var(--earth);
 }
-@media (max-width: 720px) {
-  .sun-time {
-    width: calc(100% - 2 * var(--edge));
-    padding: 10px 12px;
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 64px);
-  }
-  .hud .speeds:has(.solar-watch) {
-    left: auto;
-    right: var(--edge);
-  }
-}
-@media (max-width: 530px) {
-  .sun-readout {
-    font-size: 10px;
+@container (max-width: 470px) {
+  .sun-readout,
+  .earth-gap,
+  .sun-stops button {
+    font-size: 11px;
   }
   .sun-readout strong {
     font-size: 12px;
@@ -147,7 +244,6 @@
     display: none;
   }
   .sun-stops button {
-    font-size: 11px;
     padding: 0;
     gap: 2px;
   }
@@ -156,17 +252,29 @@
   }
   .sun-note {
     font-size: 10px;
-    line-height: 1.45;
+    line-height: 1.4;
   }
   .sun-note span:last-child {
     text-align: right;
   }
 }
-@media (max-width: 385px) {
-  .sun-time {
-    padding: 8px;
+@container (max-width: 445px) {
+  .sun-radius::before, .earth-gap span:first-child::before {
+    width: 12px;
+    margin-right: 4px;
   }
-  .sun-stops button {
+  .earth-gap b {
+    display: block;
+    margin: 0;
+    line-height: 1.6;
+  }
+  .earth-gap button {
+    padding-inline: 6px;
+    gap: 3px;
+  }
+}
+@container (max-width: 336px) {
+  .sun-readout, .sun-stops button {
     font-size: 10px;
   }
   .sun-readout strong {
@@ -175,61 +283,267 @@
   .sun-stops button svg {
     display: none;
   }
-  .sun-note {
-    font-size: 9px;
-  }
 }
-@media (max-height: 580px) {
-  .sun-time {
-    padding: 6px 10px;
-    bottom: calc(max(6px, env(safe-area-inset-bottom)) + 53px);
-    width: min(520px, calc(100% - 145px));
-  }
-  .sun-progress {
-    height: 18px;
-  }
-  .sun-stops button {
-    height: 23px;
-    font-size: 11px;
-  }
-  .sun-note {
-    margin-top: 2px;
+@container (max-width: 296px) {
+  .earth-gap {
     font-size: 10px;
   }
-  .sun-readout,
-  .sun-readout strong {
-    font-size: 11px;
-  }
-}
-@media (max-height: 470px) {
-  .sun-time:not(.quiet) .sun-note {
+  .earth-gap button svg {
     display: none;
   }
-  .sun-time:not(.quiet) .sun-progress {
-    height: 16px;
+}
+@container (max-width: 282px) {
+  .sun-readout span[title='Solar mass'] {
+    display: none;
   }
 }
-@media (max-width: 565px) {
+@container (max-width: 260px) {
+  .sun-time .sun-readout {
+    flex-wrap: wrap;
+  }
+  .sun-time .earth-gap, .sun-time .sun-stops {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+  }
+  .earth-gap button {
+    grid-column: 1 / -1;
+  }
+  .sun-time .sun-stops {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .sun-stops button {
+    justify-content: center;
+  }
+}
+@media (max-width: 740px) {
+  .sun-time {
+    --plot: 43px;
+    padding: 10px;
+    bottom: calc(max(13px, env(safe-area-inset-bottom)) + 64px);
+  }
+  .hud .speeds:has(.solar-watch) {
+    left: auto;
+    right: var(--edge);
+  }
+}
+@media (min-width: 566px) and (max-width: 1060px) {
+  .sun-time + .hud .readings {
+    flex-direction: column;
+    gap: 0;
+    align-items: start;
+  }
+}
+@media (min-width: 566px) and (max-width: 655px) {
+  .sun-time + .hud .readings span {
+    font-size: 10px;
+  }
+  .sun-time + .hud .date-button svg {
+    display: none;
+  }
+}
+@media (max-width: 565px) and (min-height: 521px) {
+  .sun-time {
+    width: calc(100% - 2 * var(--edge));
+  }
   .sun-time:not(.quiet) {
     bottom: calc(max(13px, env(safe-area-inset-bottom)) + 118px);
   }
   .sun-time + .hud .zoom {
-    bottom: calc(max(13px, env(safe-area-inset-bottom)) + 238px);
+    bottom: calc(max(13px, env(safe-area-inset-bottom)) + 310px);
   }
 }
-@media (max-width: 565px) and (max-height: 650px) {
-  .sun-time:not(.quiet) {
-    width: calc(100% - 2 * var(--edge));
+@media (max-width: 565px) and (min-height: 521px) and (max-height: 730px) {
+  .sun-time {
+    --plot: 34px;
+    padding: 6px 8px;
   }
   .sun-time + .hud .zoom {
-    bottom: calc(max(13px, env(safe-area-inset-bottom)) + 218px);
+    bottom: calc(max(13px, env(safe-area-inset-bottom)) + 290px);
+    max-height: calc(100% - var(--bottom) - var(--top) - 433px);
+    overflow-y: auto;
   }
   .sun-time + .hud .zoom .icon {
-    height: 26px;
+    height: clamp(25px, 4.6vh, 34px);
+    flex: none;
+  }
+  .app .sun-time + .hud .solar-scale {
+    top: calc(var(--top) + 82px);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .app .sun-time + .hud .solar-scale .galaxy-link {
+    flex-basis: auto;
+  }
+  .app .sun-time + .hud .solar-scale button {
+    font-size: clamp(9px, 2.8vw, 11px);
+    min-width: 24px;
+    padding-inline: 2px;
+  }
+  .app .sun-time + .hud .solar-scale .galaxy-link span {
+    display: none;
+  }
+}
+@media (max-height: 580px) {
+  .sun-time {
+    --plot: 32px;
+    padding: 6px 8px;
+  }
+  .sun-progress {
+    margin-block: 4px;
+  }
+  .sun-stops button {
+    height: 25px;
+  }
+  .sun-note {
+    margin-top: 2px;
+  }
+}
+@media (min-width: 566px) and (max-height: 560px) {
+  .sun-time:not(.quiet) {
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + 69px);
+  }
+}
+@media (max-height: 360px) {
+  .sun-time {
+    --plot: 26px;
+    padding-block: 4px;
+  }
+  .earth-gap button {
+    min-height: 25px;
+  }
+  .sun-time:not(.quiet) {
+    max-height: calc(100dvh - 148px);
+    overflow-y: auto;
   }
 }
 @media (min-width: 566px) and (max-height: 580px) {
+  .sun-time + .hud :is(.tools, .zoom) {
+    max-height: max(60px, calc(100% - 2 * (var(--top) + 96px)));
+    overflow-y: auto;
+  }
+  .sun-time + .hud :is(.tools, .zoom) .icon {
+    height: clamp(26px, 6.6dvh, 39px);
+    flex: none;
+  }
+}
+@media (max-width: 565px) and (max-height: 520px) {
+  .sun-time {
+    width: calc(100% - 2 * var(--edge) - 88px);
+  }
   .sun-time:not(.quiet) {
-    bottom: calc(max(6px, env(safe-area-inset-bottom)) + 69px);
+    bottom: calc(max(4px, env(safe-area-inset-bottom)) + 55px);
+    max-height: min(43dvh, max(72px, 100dvh - 191px));
+    overflow-y: auto;
+  }
+  .app .sun-time + .hud {
+    --top: max(4px, env(safe-area-inset-top));
+    --bottom: max(4px, env(safe-area-inset-bottom));
+    .tools, .zoom {
+      top: calc(var(--top) + 42px);
+      bottom: auto;
+      transform: none;
+      max-height: calc(100% - var(--top) - var(--bottom) - 98px);
+      width: auto;
+      overflow-y: auto;
+      flex-direction: column;
+      padding: 3px;
+      gap: 0;
+    }
+    .tools {
+      left: var(--edge);
+    }
+    .tools .separator {
+      width: 20px;
+      height: 1px;
+      margin: 2px 0;
+    }
+    :is(.zoom, .tools) .icon {
+      flex: none;
+      width: 32px;
+      height: clamp(26px, calc((100dvh - 120px) / 7), 36px);
+    }
+    .solar-scale {
+      top: calc(var(--top) + 42px);
+      max-width: calc(100% - 2 * var(--edge) - 88px);
+      overflow-x: auto;
+      flex-wrap: nowrap;
+    }
+    .solar-scale button {
+      height: 26px;
+      flex: none;
+    }
+    .solar-scale .galaxy-link span,
+    .solar-scale .solar-center span,
+    .solar-scale [aria-label='True sizes'] span,
+    .readings span, .discover span {
+      display: none;
+    }
+    .solar-scale .solar-center svg, .solar-scale [aria-label='True sizes'] svg,
+    .date-button > svg:first-child {
+      display: block;
+    }
+    .shortcuts, .readings {
+      position: static;
+      padding: 0;
+    }
+    .date-button {
+      display: flex;
+      padding: 6px;
+      svg {
+        height: 18px;
+        width: 18px;
+      }
+    }
+    .playback {
+      width: min(290px, calc(100% - 112px));
+      padding: 4px;
+      justify-content: space-between;
+    }
+    .playback .icon {
+      width: 26px;
+      height: 32px;
+      margin: 0;
+    }
+    .playback .separator, .date-button > svg:last-child, .date-button time {
+      display: none;
+    }
+    .playback .speed {
+      min-width: 40px;
+      font-size: 10px;
+    }
+    .shortcuts button {
+      padding: 4px;
+    }
+  }
+}
+/* Short landscape windows put the chart beside the orbit. */
+@media (min-width: 600px) and (max-height: 540px), (min-width: 470px) and (max-height: 400px) {
+  .sun-time {
+    left: auto;
+    transform: none;
+    right: calc(var(--edge) + 46px);
+    width: clamp(282px, 54vw, 324px);
+    --plot: clamp(26px, 12dvh, 54px);
+  }
+  .sun-time:not(.quiet) {
+    bottom: 50%;
+    max-height: calc(100dvh - 156px);
+    transform: translateY(55%);
+  }
+}
+@media (forced-colors: active) {
+  .sun-progress {
+    forced-color-adjust: none;
+    --amber: CanvasText;
+    --ink: Highlight;
+    --earth: LinkText;
+    background: Canvas;
+  }
+  .sun-progress .sun-fill {
+    fill: none;
+  }
+  .sun-cursor i:first-child {
+    background: Canvas;
   }
 }

@@ -173,6 +173,15 @@ the inner planets. You can still rotate, zoom, pause and inspect the system.
   pauses at the largest modeled radius. **White dwarf** shows the surviving
   orbits after the Sun sheds its envelope. The readout tracks Earth's orbital
   semimajor axis in AU. **Now** returns to today's system in real time.
+- Drag the graph to compare the Sun’s radius (solid amber) with Earth’s
+  perihelion (dashed blue), the closest point of its orbit to the Sun’s
+  center. Both curves use the same distance scale. **Min gap** pauses
+  when the Sun’s surface comes within 3.14 million km of that orbit
+  in the stellar evolution model. Tap **Peak** to jump about 234,000
+  years ahead. The Sun has grown, but its mass loss has widened the
+  orbit enough to increase the gap to 5.14 million km. The
+  [model](docs/solarFuture.md) omits tides and cannot predict whether
+  Earth survives.
 - The slider and Watch speed slow down near contact and compress orbital
   motion and spin. Ordinary dates and numerical speeds use the integrated
   orbital phase. Exact planet positions billions of years from now are

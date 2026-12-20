@@ -17,14 +17,20 @@ import { FUTURE_ANCHOR_END, futureModel, futureState, setFuture } from '../src/e
 import {
   ageDay,
   advanceSun,
+  closestEarthOrbit,
+  earthClearance,
+  earthTrack,
   solarEnd,
   DAYS_PER_GYR,
   isEngulfed,
   solarAge,
   solarHistory,
   solarSample,
+  solarWindTrack,
   WATCH_SECONDS,
 } from '../src/engine/liveSun.ts';
+import { AU_KM } from '../src/engine/solarData.ts';
+import { stellarAt } from '../src/engine/stellarTracks.ts';
 import { solarAU } from '../src/engine/stellarEvolution.ts';
 import { windOrbit } from '../src/engine/windOrbit.ts';
 
@@ -246,6 +252,34 @@ test('Watch keeps advancing through the rapid wind and slows down around the rem
   const initial = earth(start).angleTo(earth(start + frame));
   const final = earth(end).angleTo(earth(end + frame));
   assert.ok(Math.abs(final / initial - solarSample(ageDay(14)).mass ** 2) < 0.02);
+});
+
+test('Earth’s orbit comes closest to the solar surface before the largest thermal pulse', () => {
+  const { peak, reference, planets } = solarHistory;
+  const min = earthClearance(solarSample(ageDay(closestEarthOrbit.age)));
+  const largest = earthClearance(peak);
+  assert.deepEqual(min, closestEarthOrbit);
+  assert.equal(Math.round((peak.age - min.age) * 1e9), 234138);
+  assert.equal(Math.round(min.gap * AU_KM), 3139349);
+  assert.equal(Math.round(largest.gap * AU_KM), 5137334);
+  assert.ok(min.radius < largest.radius && min.peri < largest.peri);
+  assert.equal(earthTrack[0].age, reference.age);
+  assert.equal(earthTrack.at(-1).age, solarAge(solarEnd));
+
+  // Protect the fixed 0–2 AU plot and the positive-gap endpoint bound,
+  // including intervals where both the Sun and Earth's orbit expand.
+  const earth = planets[2];
+  const k = earth.axis * (1 - earth.ecc) * (reference.mass + earth.mass);
+  for (const [i, point] of earthTrack.entries()) {
+    assert.ok(point.gap >= min.gap && point.gap > 0 && point.peri < 2);
+    if (!i) continue;
+    const a = earthTrack[i - 1];
+    for (const f of [0.25, 0.5, 0.75]) {
+      const s = stellarAt(solarWindTrack, a.age + f * (point.age - a.age));
+      const gap = k / (s.mass + earth.mass) - s.radius * solarAU;
+      assert.ok(gap >= Math.min(a.gap, point.gap) - 1e-12);
+    }
+  }
 });
 
 test('adaptive solar playback visits both contacts in order, ends on the remnant and can seek back', () => {

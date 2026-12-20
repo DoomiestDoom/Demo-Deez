@@ -1,5 +1,5 @@
 import anchors from './futureAnchors.json' with { type: 'json' };
-import { evolutionFor } from './stellarEvolution.ts';
+import { evolutionFor, orbitAt, solarAU } from './stellarEvolution.ts';
 import { stellarAt, type StellarSample } from './stellarTracks.ts';
 import { DAYS_PER_GYR } from './windOrbit.ts';
 
@@ -49,6 +49,22 @@ export const solarWindTrack = {
   ...solarHistory.track,
   points: [start, ...solarHistory.track.points.filter((p) => p.age > start.age)],
 };
+
+// Use the same Earth–Moon perihelion as the contact calculation. The
+// planet's position in the scene depends on the illustrative phase.
+export function earthClearance(s: StellarSample) {
+  const { planets, reference } = solarHistory;
+  const { axis, peri } = orbitAt(planets[2], reference, s);
+  const radius = s.radius * solarAU;
+  return { age: s.age, axis, peri, radius, gap: peri - radius };
+}
+
+export const earthTrack = [solarHistory.reference, ...solarWindTrack.points].map(earthClearance);
+// This track has positive gaps. For any d >= 0, peri - radius >= d
+// iff (radius + d)(M + m) <= constant. Between knots radius and mass
+// interpolate exponentially, so this product is convex and its maximum
+// is at an endpoint. Checking the knots therefore finds the minimum gap.
+export const closestEarthOrbit = earthTrack.reduce((a, b) => (b.gap < a.gap ? b : a));
 
 // During Watch only, let 40 orbital days pass per second of the compressed
 // stellar timeline. Keep the real stellar mass, dimensions and speed scale.

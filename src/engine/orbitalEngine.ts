@@ -167,6 +167,7 @@ export class OrbitalEngine {
   private controls: OrbitControls;
 
   public sound = new SoundEngine();
+  public timelineFrame: { top: number; bottom: number; left: number; right: number } | null = null;
 
   private bodies: CelestialBody[] = [];
   // Keep the ten reference particles in ephemeris order for date changes
@@ -2295,6 +2296,8 @@ export class OrbitalEngine {
     };
     resize(this.camera.position, this.controls.target);
     if (this.camLerpTarget) resize(this.camLerpTarget.pos, this.camLerpTarget.look);
+    // ResizeObserver will measure the timeline again when visible.
+    this.timelineFrame = null;
     this.camera.aspect = to;
     this.camera.clearViewOffset();
     this.renderer.setSize(w, h);
@@ -2583,6 +2586,16 @@ export class OrbitalEngine {
         height > width
       ) {
         this.camera.setViewOffset(width, height, 0, height * 0.13, width, height);
+      } else if (this.timelineFrame && !this.catalogFocus && this.selectedBodyId === null) {
+        // Fit the inner orbits above or beside the timeline. Only change
+        // the projection, preserving camera, zoom and target in saves.
+        const { top, bottom, left, right } = this.timelineFrame;
+        const span = Math.min(width / 1.45, height);
+        const available = Math.min((right - left) / 0.9, (bottom - top) / 0.68);
+        const scale = THREE.MathUtils.clamp(available / span, 0.2, 1);
+        const w = width * scale,
+          h = height * scale;
+        this.camera.setViewOffset(w, h, (w - left - right) / 2, (h - top - bottom) / 2, width, height);
       } else if (this.camera.view?.enabled) this.camera.clearViewOffset();
       else this.camera.updateProjectionMatrix();
     }
@@ -2637,6 +2650,7 @@ export class OrbitalEngine {
       this.selectedBodyId,
       BASE_G * this.settings.gravityG,
       this.approachInstant === this.simTime,
+      this.timelineFrame,
     );
     // Use the updated camera matrices and the current moving attractor.
     if (this.pointerDown && this.settings.tool === 'launch') this.updateSlingshotPrediction();

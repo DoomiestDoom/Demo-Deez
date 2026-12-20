@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import type { CatalogGroup } from '../types.ts';
 import {
   fromElements,
   orbitAt,
@@ -144,6 +145,15 @@ export function catalogOrbit(entry: CatalogEntry, day: number) {
     plutoOrbit = { ...entry, ...elements, periodDays };
   }
   return plutoOrbit;
+}
+
+// Match the ellipses in the 3D view. Only Pluto changes elements at the
+// calendar boundary. Keep both lists stable while the clock is running.
+let continuedKuiper: CatalogEntry[] | undefined;
+export function catalogEllipses(group: CatalogGroup, day: number): readonly CatalogEntry[] {
+  const entries = catalogEntries(group);
+  if (group !== 'kuiper' || day <= MAX_DAY) return entries;
+  return (continuedKuiper ??= entries.map((entry) => catalogOrbit(entry, day)));
 }
 
 // All belt objects are test particles, so they share the same integrated

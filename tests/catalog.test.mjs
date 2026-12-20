@@ -3,14 +3,16 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import companions from '../src/engine/tnoSatellites.json' with { type: 'json' };
 import { DISTANT_TNOS, MAIN_BELT, KUIPER_BELT, SATELLITE_HOSTS } from '../src/engine/beltData.ts';
-import { catalogEntries, centerOffset, groups, orbitAt, satellitePosition } from '../src/engine/catalog.ts';
+import {
+  catalogEntries, centerOffset, groups, orbitAt, orbitShape, orderOrbits, satellitePosition,
+} from '../src/engine/catalog.ts';
 import { MOON_DATA } from '../src/engine/moonData.ts';
 import { KM_PER_UNIT, UNITS_PER_AU } from '../src/engine/solar.ts';
 import { SOLAR_DATA } from '../src/engine/solarData.ts';
 import { LAST_DAY, MAX_DAY } from '../src/engine/calendar.ts';
 import { moonState } from '../src/engine/barycenters.ts';
 import { hasMajorOrbit } from '../src/engine/majorMoons.ts';
-import { beltMotion, catalogOrbit, catalogPosition } from '../src/engine/tnoSystems.ts';
+import { beltMotion, catalogEllipses, catalogOrbit, catalogPosition } from '../src/engine/tnoSystems.ts';
 import {
   ageDay,
   FUTURE_ANCHOR_END,
@@ -42,6 +44,62 @@ test('planetary catalogs contain each moon once and preserve unknown sizes', () 
   for (const name of ['Daphnis', 'S/2009 S 1']) {
     assert.equal(byName.get(name).source, 'Estimated orbit');
   }
+});
+
+test('period and shape orders include the full group and leave landmark and tie order intact', () => {
+  for (const group of groups) {
+    const list = catalogEntries(group);
+    const original = list.slice();
+    for (const [order, key, sign] of [
+      ['Shortest period', 'periodDays', 1], ['Longest period', 'periodDays', -1],
+      ['Most circular', 'eccentricity', 1], ['Most eccentric', 'eccentricity', -1],
+    ]) {
+      const rows = orderOrbits(list, order);
+      assert.deepEqual(new Set(rows), new Set(original));
+      assert.ok(rows.every((row, i) => !i || sign * (row[key] - rows[i - 1][key]) >= 0));
+    }
+    assert.deepEqual(orderOrbits(list, 'Catalog order'), original);
+    assert.deepEqual(catalogEntries(group), original);
+  }
+  const asteroids = catalogEntries('main');
+  assert.equal(orderOrbits(asteroids, 'Shortest period')[0].name, '516160');
+  const [first, second] = asteroids;
+  const tied = [second, { ...first, periodDays: second.periodDays }];
+  assert.deepEqual(orderOrbits(tied, 'Longest period'), tied);
+});
+
+test('the face-on sketches and distances match both ends of the modeled ellipses', () => {
+  for (const group of groups) {
+    for (const row of catalogEntries(group)) {
+      const shape = orbitShape(row);
+      assert.ok(Math.abs(shape.minorRatio - row.q.length() / row.p.length()) < 1e-12);
+      assert.ok(Math.abs(shape.focus ** 2 + shape.minorRatio ** 2 - 1) < 1e-12);
+      const near = orbitAt({ ...row, phase: 0 }, 0).length() * KM_PER_UNIT;
+      const far = orbitAt({ ...row, phase: Math.PI }, 0).length() * KM_PER_UNIT;
+      assert.ok(Math.abs(shape.nearestKm / near - 1) < 1e-12, row.name);
+      assert.ok(Math.abs(shape.farthestKm / far - 1) < 1e-12, row.name);
+      assert.ok(Math.abs((1 + shape.focus) / (1 - shape.focus) - near / far) < 1e-12);
+    }
+  }
+});
+
+test('Pluto changes ellipse at the calendar boundary and scales with the belt during solar mass loss', () => {
+  const original = catalogEllipses('kuiper', MAX_DAY);
+  const continued = catalogEllipses('kuiper', MAX_DAY + 1);
+  const day = ageDay(15);
+  assert.equal(catalogEllipses('kuiper', day), continued);
+  assert.equal(catalogEllipses('kuiper', 0), original);
+  const [pluto] = original;
+  assert.equal(pluto.name, 'Pluto');
+  assert.equal(continued[0], catalogOrbit(pluto, MAX_DAY + 1));
+  assert.notEqual(pluto.periodDays, continued[0].periodDays);
+  assert.ok(continued.every((item, i) => i === 0 || item === original[i]));
+  const { scale } = beltMotion(day, true, false);
+  const shape = orbitShape(continued[0], scale);
+  const { nearestKm, farthestKm, minorRatio } = orbitShape(continued[0]);
+  assert.equal(shape.minorRatio, minorRatio);
+  assert.ok(Math.abs(shape.nearestKm / nearestKm - scale) < 1e-12);
+  assert.ok(Math.abs(shape.farthestKm / farthestKm - scale) < 1e-12);
 });
 
 test('every moon starts at its catalog position and moves in the supplied direction', () => {

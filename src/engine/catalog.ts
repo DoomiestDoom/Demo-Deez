@@ -136,6 +136,31 @@ export function catalogTitle(group: CatalogGroup) {
       : SOLAR_DATA[group].name + ' moons';
 }
 
+export const orbitOrders = [
+  'Catalog order', 'Shortest period', 'Longest period', 'Most eccentric', 'Most circular',
+] as const;
+export type OrbitOrder = (typeof orbitOrders)[number];
+
+export function orderOrbits(entries: readonly CatalogEntry[], order: OrbitOrder) {
+  if (order === 'Catalog order') return entries;
+  const field = order === 'Shortest period' || order === 'Longest period' ? 'periodDays' : 'eccentricity';
+  const direction = order === 'Shortest period' || order === 'Most circular' ? 1 : -1;
+  // Sorting a copy preserves the scene's landmark indices and breaks ties in catalog order.
+  // Solar mass loss multiplies every belt period by the same factor.
+  return entries.slice().sort((a, b) => direction * (a[field] - b[field]));
+}
+
+export function orbitShape({ axisKm, eccentricity: e }: CatalogEntry, scale = 1) {
+  const a = axisKm * scale;
+  return {
+    // Draw face-on with unit semimajor axis and the host at the left focus.
+    minorRatio: Math.sqrt(1 - e * e),
+    focus: -e,
+    nearestKm: a * (1 - e),
+    farthestKm: a * (1 + e),
+  };
+}
+
 // Evaluate relative to the moving host. The catalog is kinematic: its GM is
 // already accounted for in the system mass, and no extra force is applied.
 export function orbitAt(row: CatalogEntry, days: number, out = new Vector3(), velocity?: Vector3) {

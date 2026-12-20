@@ -1152,9 +1152,35 @@ offlineTest(
     await page.getByRole('heading', { name: 'Eris · Dysnomia' }).waitFor();
     await activate('Show Eris orbit');
     await activate('Kuiper belt & TNOs');
-    await page.getByRole('searchbox').fill('sedna');
-    await page.locator('.catalog .choice').filter({ hasText: 'Sedna' }).press('Enter');
+    const orbitOrder = page.getByRole('combobox', { name: 'Sort orbits' });
+    const topOrbit = page.locator('.catalog .choice').first();
+    const beltQuery = page.getByRole('searchbox');
+    await orbitOrder.waitFor();
+    assert.equal(await topOrbit.locator('.catalog-name').textContent(), 'Pluto');
+    // The shortest period belongs to an object well beyond the first page.
+    await orbitOrder.selectOption({ label: 'Shortest period' });
+    assert.equal(await topOrbit.locator('.catalog-name').textContent(), '459865');
+    assert.match(await topOrbit.locator('.catalog-stat').textContent(), /48\.879 yr/);
+    await orbitOrder.selectOption({ label: 'Most eccentric' });
+    assert.equal(await topOrbit.locator('.catalog-name').textContent(), 'Sedna');
+    assert.match(await topOrbit.locator('.catalog-stat').textContent(), /0\.8610/);
+    assert.ok(await topOrbit.locator('svg.catalog-shape').isVisible());
+    await beltQuery.fill('sedna');
+    await topOrbit.filter({ hasText: 'Sedna' }).press('Enter');
     await button('Focus camera').waitFor();
+    assert.deepEqual(await page.locator('.catalog-limits b').allTextContents(), ['76.215 AU', '1,020.8 AU']);
+    await page.setViewportSize({ width: 480, height: 320 });
+    await activate('Kuiper belt & TNOs');
+    assert.equal(await beltQuery.inputValue(), 'sedna');
+    assert.ok(await topOrbit.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return document.activeElement === el && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await orbitOrder.locator('option:checked').textContent(), 'Most eccentric');
+    await beltQuery.fill('');
+    await orbitOrder.selectOption({ label: 'Catalog order' });
+    assert.equal(await topOrbit.locator('.catalog-name').textContent(), 'Pluto');
     await activate('Close panel');
     await activate('Full system');
     await button('Inspect Saturn').waitFor();

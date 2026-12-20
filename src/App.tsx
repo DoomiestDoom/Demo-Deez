@@ -830,7 +830,7 @@ export default function App() {
             )}
             <button
               data-step={4}
-              data-guide="Visit moons, asteroids and distant worlds. Tap Compare on a body with a known size. Try Pluto and Charon, then see how they orbit their shared center of mass."
+              data-guide="Sort moons and belt objects by orbit period or shape. Try Kuiper belt & TNOs → Most eccentric to see Sedna’s orbit. Tap Compare on a body with a known size, or visit Pluto and Charon’s shared center of mass."
               aria-pressed={!!stats.solarView.focus && stats.solarView.focus.group !== 0}
               onClick={() => {
                 if (stats.solarView?.focus?.group === 0) simulation?.solarRegion(false);

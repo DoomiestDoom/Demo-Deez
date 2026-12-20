@@ -136,6 +136,117 @@
   font-size: 11.5px;
   padding: 12px 29px 5px 5px;
 }
+.catalog-order {
+  margin: 6px 0 3px;
+  color: var(--dim);
+  font-size: 11.5px;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.catalog-order > div {
+  text-align: right;
+  margin: 0 5px 0 auto;
+}
+.catalog-order strong {
+  display: block;
+  font-weight: 600;
+  color: var(--ink);
+}
+.catalog-order label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 9px;
+  color: #a2e3fb;
+  background: #82daff10;
+  font-size: 12px;
+  font-weight: 600;
+}
+.catalog-order label:hover {
+  background: #82daff24;
+}
+.catalog-order svg {
+  width: 14px;
+  height: 14px;
+}
+.catalog-order select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+  scroll-margin-bottom: 72px;
+}
+.catalog-order label:has(:focus-visible) {
+  outline: 2px solid var(--amber);
+}
+.catalog-shape-key {
+  margin: 6px 5px;
+  color: #bec9d8;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.catalog :is(.choice[data-orbit], .catalog-search input, .catalog-order select) {
+  scroll-margin-top: 44px;
+}
+.catalog [data-orbit] .catalog-stat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.catalog .catalog-stat .catalog-shape {
+  width: 32px;
+  height: 32px;
+  margin: -4px 4px -4px 0;
+}
+.catalog-shape ellipse {
+  stroke: #84e7dc;
+  stroke-width: 1.5;
+}
+.catalog-shape circle {
+  fill: var(--amber);
+}
+.catalog-limits {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  text-align: center;
+  margin: 12px 0;
+  padding-block: 9px;
+  border-block: 1px solid var(--rule);
+  color: #bec9d8;
+  font-size: 12px;
+}
+.catalog-limits figcaption {
+  grid-column: 1 / -1;
+  margin-bottom: 4px;
+}
+.catalog-limits b {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink);
+  font: 500 11.5px var(--mono);
+  overflow-wrap: anywhere;
+}
+.catalog-limits .catalog-shape {
+  width: 66px;
+  height: 66px;
+}
+@media (forced-colors: active) {
+  .catalog-shape ellipse {
+    stroke: CanvasText;
+  }
+  .catalog-shape circle {
+    fill: CanvasText;
+  }
+  .catalog-order label {
+    border: 1px solid ButtonText;
+  }
+}
 .catalog dd {
   text-align: right;
 }
@@ -148,6 +259,15 @@
     width: min(306px, 43vw);
     max-height: calc(100% - var(--top) - var(--bottom) - 72px);
     padding: 10px 14px;
+  }
+}
+@media (min-width: 566px) and (max-width: 660px) {
+  .catalog-order label {
+    gap: 3px;
+    padding-inline: 6px;
+  }
+  .catalog-order svg:first-child {
+    display: none;
   }
 }
 @media (max-width: 565px) {
@@ -167,6 +287,37 @@
   .catalog dl > div {
     padding: 3px 0;
   }
+  .catalog-limits {
+    margin-block: 8px;
+    padding-block: 6px;
+  }
+  .catalog-limits .catalog-shape {
+    width: 54px;
+    height: 54px;
+  }
+}
+@media (max-width: 565px) and (orientation: portrait) {
+  .panel.catalog:has(.catalog-order, .catalog-limits) {
+    max-height: max(42%, min(392px, 51%));
+  }
+  .catalog-bar + .secondary.center-link {
+    padding-block: 8px;
+    margin-bottom: 5px;
+  }
+}
+@media (max-height: 440px) {
+  .catalog-bar {
+    position: static;
+  }
+  .catalog :is(.choice[data-orbit], .catalog-search input, .catalog-order select) {
+    scroll-margin-top: 0;
+  }
+  .catalog-order select {
+    scroll-margin-bottom: 44px;
+  }
+  .catalog-shape-key {
+    display: none;
+  }
 }
 
 .catalog .orb-tno {
@@ -184,7 +335,7 @@
   border-radius: 50%;
   background: #e8c7a0;
 }
-.catalog .choice svg:first-child {
+.catalog .choice > svg:first-child {
   width: 16px;
   height: 16px;
   flex: none;

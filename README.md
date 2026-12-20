@@ -311,6 +311,17 @@ stay visible while you browse, search or edit settings.
   designation. **All moons** zooms out to include the distant satellites.
   **Focus camera** shows a close-up when a radius is available.
   **View options → Bodies** controls markers for the moons and belts.
+- Open **Catalog order** beside the result count. **Shortest period** and
+  **Longest period** sort the full list or your current search. Try the
+  asteroid belt to find **516160**, which takes about 2.52 years per orbit.
+- Try **Kuiper belt & TNOs → Most eccentric** and open **Sedna**. Its
+  model ellipse runs from about 76 to 1,021 AU from the Sun. Switch to
+  **Most circular** to see orbits with eccentricity (*e*) close to zero.
+  The sketches show each orbit face-on at the same width. The dot marks
+  the Sun or the host planet. **Nearest** and **Farthest** measure from
+  its center to the ends of that ellipse. Fitted positions can depart
+  from the ellipse. Pluto's sketch and readings follow the 3D orbit
+  when the model switches to a new ellipse after 2149.
 - Open **Moons & belts → Earth & Moon** and switch to **Planet motion**.
   Choose **Play orbit** to see Earth’s center move around the turquoise
   marker. **Orbits** frames the full lunar orbit.

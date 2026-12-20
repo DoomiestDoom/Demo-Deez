@@ -1,5 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChartSpline, ChevronRight, Crosshair, Focus, Orbit, Pause, Play, Ruler, Search } from 'lucide-react';
+import {
+  ArrowLeft, ArrowUpDown, ChartSpline, ChevronDown, ChevronRight, Crosshair, Focus,
+  Orbit, Pause, Play, Ruler, Search,
+} from 'lucide-react';
 import { CenterPanel } from './CenterPanel';
 import { SunPassages } from './SunPassages';
 import { hasMajorOrbit } from './engine/majorMoons';
@@ -13,8 +16,10 @@ import {
   TnoIndex,
   type CompanionEntry,
 } from './TnoPanel';
-import { systemFor, beltMotion, catalogOrbit, catalogPosition } from './engine/tnoSystems';
-import { catalogEntries, catalogTitle, type CatalogEntry } from './engine/catalog';
+import { systemFor, beltMotion, catalogEllipses, catalogPosition } from './engine/tnoSystems';
+import {
+  catalogEntries, catalogTitle, orbitOrders, orbitShape, orderOrbits, type CatalogEntry, type OrbitOrder,
+} from './engine/catalog';
 import { KM_PER_UNIT } from './engine/solar';
 import { MAX_DAY, MIN_DAY, ONE_YEAR } from './engine/calendar';
 import { comparisonSubject } from './engine/sizeComparison';
@@ -54,6 +59,17 @@ function period(days: number) {
   if (days < 2) return number.format(days * 24) + ' h';
   if (days > 730) return number.format(days / 365.25) + ' yr';
   return number.format(days) + ' d';
+}
+
+const eccentricity = (e: number) => (e > 0 && e < 0.0001 ? '<0.0001' : e.toFixed(4));
+
+function OrbitShape({ shape }: { shape: ReturnType<typeof orbitShape> }) {
+  return (
+    <svg className="catalog-shape" viewBox="-1.15 -1.15 2.3 2.3" aria-hidden="true">
+      <ellipse rx="1" ry={shape.minorRatio} fill="none" vectorEffect="non-scaling-stroke" />
+      <circle cx={shape.focus} r="0.13" />
+    </svg>
+  );
 }
 
 function CatalogIndex({ hosts, select, browse }: CatalogProps & { browse: () => void }) {
@@ -120,34 +136,48 @@ function CatalogGroupView({
 }: CatalogProps & { focus: CatalogFocus }) {
   const { group, name, wide, closeUp } = focus;
   const [query, setQuery] = useState('');
+  const [order, setOrder] = useState<OrbitOrder>('Catalog order');
+  const shapes = order === 'Most eccentric' || order === 'Most circular';
   const [limit, setLimit] = useState(pageSize);
   const back = useRef<HTMLButtonElement>(null);
-  const scroll = useRef(0);
-  const entries = catalogEntries(group);
+  const previous = useRef<{ name: string; scroll: number } | null>(null);
+  const entries = catalogEllipses(group, days);
   const title = catalogTitle(group);
   const moons = typeof group === 'number';
+  const host = moons ? SOLAR_DATA[group].name : 'the Sun';
   const belt = moons ? undefined : beltMotion(days, reference, watchSun);
   const scale = belt?.scale ?? 1;
-  const orbit = (item: CatalogEntry) => (belt ? catalogOrbit(item, days) : item);
-  const orbitPeriod = (item: CatalogEntry) => period(orbit(item).periodDays * scale ** 2);
+  const orbitPeriod = (item: CatalogEntry) => period(item.periodDays * scale ** 2);
   const entry = name && entries.find((item) => item.name === name);
   const matches = useMemo(() => {
     const term = searchKey(query);
-    return term
+    const filtered = term
       ? entries.filter(
           (item) =>
             searchKey(item.name).includes(term) ||
             (group === 'kuiper' && systemFor(item.name)?.moons.some((m) => searchMoon(item.name, m, term))),
         )
       : entries;
-  }, [entries, query, group]);
+    return orderOrbits(filtered, order);
+  }, [entries, query, group, order]);
   useLayoutEffect(() => {
     const container = back.current?.closest('.panel-content');
-    if (container) container.scrollTop = name ? 0 : scroll.current;
+    if (!container) return;
+    const last = previous.current;
+    container.scrollTop = !name && last ? last.scroll : 0;
+    if (!last) return;
+    if (name) back.current?.focus({ preventScroll: true });
+    else {
+      const row = container.querySelector<HTMLButtonElement>(`[data-orbit="${CSS.escape(last.name)}"]`);
+      (row ?? back.current)?.focus({ preventScroll: true });
+      // The same scroll offset may no longer fit after a phone rotates.
+      row?.scrollIntoView({ block: 'nearest' });
+      previous.current = null;
+    }
   }, [name]);
 
   if (entry) {
-    const host = moons ? SOLAR_DATA[group].name : 'Sun';
+    const shape = orbitShape(entry, scale);
     const system = group === 'kuiper' ? systemFor(entry.name) : undefined;
     const distance = catalogPosition(entry, days, undefined, belt).length() * KM_PER_UNIT;
     const length = (km: number) => (moons ? number.format(km) + ' km' : number.format(km / AU_KM) + ' AU');
@@ -195,11 +225,11 @@ function CatalogGroupView({
           </div>
           <div>
             <dt>Semimajor axis</dt>
-            <dd>{length(orbit(entry).axisKm * scale)}</dd>
+            <dd>{length(entry.axisKm * scale)}</dd>
           </div>
           <div>
             <dt>Eccentricity</dt>
-            <dd>{orbit(entry).eccentricity.toFixed(4)}</dd>
+            <dd>{eccentricity(entry.eccentricity)}</dd>
           </div>
           <div>
             <dt>Direction</dt>
@@ -221,12 +251,20 @@ function CatalogGroupView({
         ) : (
           <p className="note">No radius is listed. A marker shows the estimated position.</p>
         )}
+        <figure className="catalog-limits">
+          <figcaption>Model ellipse · dot marks {host}</figcaption>
+          <span>Nearest<b>{length(shape.nearestKm)}</b></span>
+          <OrbitShape shape={shape} />
+          <span>Farthest<b>{length(shape.farthestKm)}</b></span>
+        </figure>
         <p className="note">
           {belt
             ? 'Estimated orbit with solar mass loss.' +
               (watchSun ? ' Orbital motion is slowed for viewing.' : '')
             : days > MAX_DAY && (entry.name === 'Pluto' || (entry.moonId && hasMajorOrbit(entry.moonId)))
-              ? 'Approximate orbit beyond the 1850–2149 fit. Elements describe the 2026 orbit.'
+              ? entry.name === 'Pluto'
+                ? 'Approximate orbit continued from the final JPL position and velocity in 2149.'
+                : 'Approximate orbit beyond the 1850–2149 fit. Elements describe the 2026 orbit.'
               : entry.name === 'Pluto'
                 ? 'JPL DE440 system position for 1850–2149. The ellipse shows the 2026 orbit. New Horizons mosaic with illustrative color and polar fill.'
                 : entry.moonId && hasMajorOrbit(entry.moonId)
@@ -266,7 +304,7 @@ function CatalogGroupView({
         </button>
       )}
       {group === 'kuiper' && (
-        <p className="note">Select a trans-Neptunian object (TNO) to see its orbit beyond Neptune.</p>
+        <p className="note">Includes trans-Neptunian objects (TNOs) and two Centaurs, 459865 and 501214.</p>
       )}
       <label className="catalog-search">
         <Search />
@@ -281,23 +319,57 @@ function CatalogGroupView({
           }}
         />
       </label>
-      <div className="row catalog-legend">
-        <span role="status">
-          {count.format(matches.length)} {matches.length === 1 ? 'result' : 'results'}
-        </span>
-        <span>Orbit period</span>
+      <div className="row catalog-order">
+        <label>
+          <ArrowUpDown aria-hidden="true" />{order}<ChevronDown aria-hidden="true" />
+          <select
+            aria-label="Sort orbits"
+            value={order}
+            onChange={(event) => {
+              // Leave room for the leading result in a shallow phone panel.
+              event.currentTarget.scrollIntoView({ block: 'nearest' });
+              setOrder(event.target.value as OrbitOrder);
+              setLimit(pageSize);
+            }}
+          >
+            {orbitOrders.map((item) => <option key={item}>{item}</option>)}
+          </select>
+        </label>
+        <div>
+          <span role="status">
+            {count.format(matches.length)} {matches.length === 1 ? 'result' : 'results'}
+          </span>
+          {matches.length > 0 && <strong>{shapes ? 'Eccentricity' : 'Orbit period'}</strong>}
+        </div>
       </div>
+      {shapes && matches.length > 0 && (
+        <p className="catalog-shape-key">A circle has <i>e</i> = 0. The dot marks {host}.</p>
+      )}
       {matches.slice(0, limit).map((item) => (
         <button
           className="choice"
           key={item.name}
+          data-orbit={item.name}
+          aria-label={item.name + (shapes
+            ? ', eccentricity ' + eccentricity(item.eccentricity)
+            : ', orbit period ' + orbitPeriod(item))}
           onClick={() => {
-            scroll.current = back.current?.closest('.panel-content')?.scrollTop ?? 0;
+            previous.current = {
+              name: item.name,
+              scroll: back.current?.closest('.panel-content')?.scrollTop ?? 0,
+            };
             select({ group, name: item.name, wide });
           }}
         >
           <span className="catalog-name">{item.name}</span>
-          <span className="catalog-stat">{orbitPeriod(item)}</span>
+          <span className="catalog-stat">
+            {shapes ? (
+              <>
+                <OrbitShape shape={orbitShape(item)} />
+                <span aria-hidden="true">e</span> {eccentricity(item.eccentricity)}
+              </>
+            ) : orbitPeriod(item)}
+          </span>
           <ChevronRight />
         </button>
       ))}

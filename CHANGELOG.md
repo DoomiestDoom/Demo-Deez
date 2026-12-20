@@ -2,6 +2,9 @@
 
 ## 2026-12-20
 
+- **Light travel time** lets you pause or scrub a pulse. Jump to the
+  instant reply or the returning echo to see which other worlds have
+  received light from the same launch.
 - **Offline browser tests** now run the calendar and sandbox checks in
   separate sessions so slow rendering in one leaves time for the other.
 - **Gravity well** now previews the direction, strongest added acceleration

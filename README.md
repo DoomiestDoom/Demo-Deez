@@ -589,14 +589,23 @@ and **Send to** to pair any two of the Sun, eight planets and Moon.
 The double arrow swaps the endpoints. Changing either end cancels the
 pulse. Longer trips play at the speed shown on the button.
 
-Try **Sun** as the sender to compare how long sunlight takes to reach
-each planet. The list updates as the bodies move. Tap a row to change
-the destination. At the **Reset** date of 1 January 2026, a signal from
-Jupiter to Saturn takes about 1 h 41 min each way.
+Try **Reset system**, then send from the **Sun** to **Earth**. Choose
+**One way** to pause when Earth replies, 8 min 11 s after launch.
+Check marks show that Mercury, Venus and Earth have received sunlight.
+The Moon receives it about a second after Earth. Choose **Round trip** to
+jump to the echo at 16 min 21 s. By then Mars has received sunlight too.
 
-**Light from Earth** in a body’s inspector still starts at Earth.
-A pulse uses the distance when you send it, independently of the
-simulation clock.
+Use **Pause pulse** or drag the time slider to stop anywhere along the
+trip. With the slider focused, the arrow keys step through the trip and
+**Home** and **End** jump to the start and finish. Each bar shows the
+fraction of that world’s one-way distance covered by a signal sent at
+the same instant. The check marks use the unrounded arrival times.
+
+Starting a pulse or moving the slider freezes all distances for the
+experiment. The list returns to live distances a few seconds after
+playback ends. A manual jump stays paused until you choose **Cancel
+pulse** or start playback. Tap a row to change the destination.
+**Light from Earth** in a body’s inspector starts at Earth.
 
 Orbitona divides the straight-line separation between the modeled centers
 by 299,792.458 km/s. The round trip assumes stationary endpoints and an

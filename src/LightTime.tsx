@@ -1,6 +1,6 @@
-import { memo, useEffect, useState } from 'react';
-import { ArrowLeftRight, ChevronRight, Radio, Send, X } from 'lucide-react';
-import { formatDelay, lightSeconds, pulseRate, signalRoute } from './engine/lightTime';
+import { memo, useEffect, useRef, useState } from 'react';
+import { ArrowLeftRight, ArrowRight, Check, ChevronRight, CornerDownLeft, Pause, Play, Radio, Send, X } from 'lucide-react';
+import { formatDelay, lightSeconds, pulseAt, pulseRate, signalRoute } from './engine/lightTime';
 import { solarMap } from './engine/surfaceMaps';
 import type { SolarReading } from './types';
 import './lightTime.css';
@@ -12,7 +12,7 @@ export function LightTimeLink({ km, open, describe }: { km?: number; open: () =>
     <button className="light-link" aria-label={describe ? 'Light travel time' : undefined} onClick={open}>
       <Radio aria-hidden="true" />
       {describe ? (
-        <span>Light travel time<small>Send a pulse between two worlds.</small></span>
+        <span>Light travel time<small>Send a pulse and compare arrival times.</small></span>
       ) : km === undefined ? 'Light travel time' : 'Light from Earth'}
       {km !== undefined && <span className="light-delay">{formatDelay(lightSeconds(km))}</span>}
       <ChevronRight aria-hidden="true" />
@@ -32,64 +32,154 @@ export const World = memo(function World({ index }: { index: number }) {
   );
 });
 
-function Pulse({ origin, target }: { origin: SolarReading; target: SolarReading & { km: number } }) {
-  const [sent, setSent] = useState<{ km: number }>();
-  const [phase, setPhase] = useState<'out' | 'back' | 'received'>('out');
-  // Hold the geometric estimate for both legs of a pulse. Neither playback
-  // speed nor the simulation's pause button controls the demonstration.
-  const km = sent?.km ?? target.km;
-  const seconds = lightSeconds(km);
-  const rate = pulseRate(seconds);
-  const duration = seconds / rate;
+type Route = NonNullable<ReturnType<typeof signalRoute>>;
+type Flight = { route: Route; elapsed: number; playing: boolean };
+
+function Pulse({ live, sendTo }: { live: Route; sendTo: (to: number) => void }) {
+  // Use one snapshot for the diagram and every row, even if the Solar
+  // System is playing at a different speed behind the experiment.
+  const launch = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const [flight, setFlight] = useState<Flight>();
+  const route = flight?.route ?? live;
+  const { origin, target, targets } = route;
+  const oneWay = lightSeconds(target.km);
+  const duration = oneWay * 2;
+  const rate = pulseRate(oneWay);
+  const elapsed = flight?.elapsed ?? 0;
+  const { phase, position, progress, reached } = pulseAt(targets, oneWay, elapsed);
+  const finished = phase === 'received';
+  const playing = !!flight?.playing && !finished;
+  const seek = (time: number) => setFlight({ route, elapsed: time, playing: false });
+  const message = !flight ? 'Distance' : {
+    out: 'Outbound', reply: 'Instant reply', back: 'Returning', received: 'Echo received',
+  }[phase];
+
   useEffect(() => {
-    if (sent === undefined) return;
-    const back = window.setTimeout(() => setPhase('back'), duration * 1000);
-    const done = window.setTimeout(() => setPhase('received'), duration * 2000);
-    const live = window.setTimeout(() => setSent(undefined), duration * 2000 + 2400);
-    return () => {
-      clearTimeout(back);
-      clearTimeout(done);
-      clearTimeout(live);
+    if (!playing) return;
+    let frame: number;
+    let previous = performance.now();
+    const tick = (now: number) => {
+      const step = Math.max(0, now - previous) * rate / 1000;
+      previous = now;
+      setFlight((current) => current?.playing
+        ? { ...current, elapsed: Math.min(duration, current.elapsed + step) } : current);
+      frame = requestAnimationFrame(tick);
     };
-  }, [sent, duration]);
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, rate, duration]);
 
-  const running = sent !== undefined && phase !== 'received';
-  const message = sent === undefined
-    ? 'Distance'
-    : { out: 'Outbound', back: 'Returning', received: 'Echo received' }[phase];
+  // A played echo returns to live distances. A deliberate jump to the
+  // end stays paused so the arrival marks can be inspected.
+  useEffect(() => {
+    if (!finished || !flight?.playing) return;
+    const timer = window.setTimeout(() => {
+      if (document.activeElement === cancel.current) launch.current?.focus();
+      setFlight(undefined);
+    }, 2400);
+    return () => clearTimeout(timer);
+  }, [finished, flight?.playing]);
 
+  const arrivals = reached + ' of ' + targets.length + ' reached';
+  // Keep the track still when the elapsed time gains minutes or hours.
+  const clockWidth = duration >= 3600 ? 15 : duration >= 60 ? 11 : 7;
   return (
-    <div className="signal">
-      <div className="signal-route">
-        <World index={origin.index} />
-        <div className="signal-path">
-          <span role="status">{message}</span>
-          <div className="signal-beam" aria-hidden="true">
-            {running && <i style={{ animationDuration: duration + 's' }} />}
+    <>
+      <div className="signal">
+        <div className="signal-route">
+          <World index={origin.index} />
+          <div className="signal-path">
+            <span role="status">{message}</span>
+            <div className="signal-beam" aria-hidden="true">
+              {flight && <i style={{ left: position * 100 + '%' }} />}
+            </div>
+            <span>{kmFormat.format(target.km)} km</span>
           </div>
-          <span>{kmFormat.format(km)} km</span>
+          <World index={target.index} />
         </div>
-        <World index={target.index} />
+        <div className="signal-jumps">
+          <button onClick={() => seek(oneWay)} title="Pause at the instant reply">
+            <span><ArrowRight aria-hidden="true" />One way</span>
+            <b>{formatDelay(oneWay)}</b>
+          </button>
+          <button onClick={() => seek(duration)} title="Pause when the echo returns">
+            <span><CornerDownLeft aria-hidden="true" />Round trip</span>
+            <b>{formatDelay(duration)}</b>
+          </button>
+        </div>
+        <div className="signal-time">
+          <span style={{ minWidth: clockWidth + 'ch' }}>{formatDelay(elapsed)}</span>
+          <input
+            type="range" min={0} max={1000} step={1}
+            aria-label="Pulse elapsed time"
+            aria-valuetext={[formatDelay(elapsed), message, arrivals].join(', ')}
+            value={Math.round(1000 * elapsed / duration)}
+            onPointerDown={() => seek(elapsed)}
+            onChange={(e) => seek(Number(e.target.value) / 1000 * duration)}
+          />
+        </div>
+        <div className="signal-actions">
+          <button
+            ref={launch}
+            className="primary"
+            onClick={() => {
+              if (playing) seek(elapsed);
+              else if (!flight || finished) setFlight({ route: live, elapsed: 0, playing: true });
+              else setFlight({ ...flight, playing: true });
+            }}
+          >
+            {playing ? <Pause /> : flight && !finished ? <Play /> : <Send />}
+            {playing ? 'Pause pulse' : flight && !finished ? 'Resume pulse' : 'Send pulse'}
+            <span>{rate === 1 ? 'Real time' : kmFormat.format(rate) + '×'}</span>
+          </button>
+          {flight && (
+            <button
+              ref={cancel}
+              className="signal-cancel" aria-label="Cancel pulse" title="Return to live distances"
+              onClick={() => {
+                launch.current?.focus();
+                setFlight(undefined);
+              }}
+            ><X aria-hidden="true" /></button>
+          )}
+        </div>
       </div>
-      <dl>
-        <div><dt>One way</dt><dd>{formatDelay(seconds)}</dd></div>
-        <div><dt>Round trip</dt><dd>{formatDelay(seconds * 2)}</dd></div>
-      </dl>
-      <button
-        className="primary"
-        onClick={() => {
-          if (running) setSent(undefined);
-          else {
-            setPhase('out');
-            setSent({ km: target.km });
-          }
-        }}
-      >
-        {running ? <X /> : <Send />}
-        {running ? 'Cancel pulse' : 'Send pulse'}
-        <span>{rate === 1 ? 'Real time' : kmFormat.format(rate) + '×'}</span>
-      </button>
-    </div>
+      <p className="note">All signals leave together. Distances stay fixed. One way pauses at the instant reply.</p>
+      <h3>
+        One way from {origin.name === 'Sun' || origin.name === 'Moon' ? 'the ' : ''}{origin.name}
+        {flight && <span>{arrivals}</span>}
+      </h3>
+      <div className="signal-targets" role="group" aria-label="Signal destination">
+        {targets.map((body, i) => {
+          const arrived = progress[i] === 1;
+          const delay = formatDelay(lightSeconds(body.km));
+          return (
+            <button
+              key={body.id}
+              aria-pressed={body === target}
+              aria-label={body.name + ', ' + delay + (flight ? arrived ? ', reached' : ', in transit' : '')}
+              onClick={(e) => {
+                const panel = e.currentTarget.closest('.panel-content');
+                sendTo(body.index);
+                // The new route replaces the pulse. Bring the launch
+                // button into reach even when the whole panel scrolls.
+                if (panel) {
+                  panel.scrollTop = 0;
+                  requestAnimationFrame(() => panel.querySelector<HTMLButtonElement>('.primary')?.focus());
+                }
+              }}
+            >
+              <World index={body.index} />
+              <span className="signal-name">{body.name}</span>
+              {arrived && <Check aria-hidden="true" />}
+              <span>{delay}</span>
+              {flight && <i className="signal-track" aria-hidden="true"><i style={{ width: progress[i] * 100 + '%' }} /></i>}
+            </button>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
@@ -127,30 +217,11 @@ export function LightTime({ bodies, initial }: { bodies: SolarReading[]; initial
           </select>
         </label>
       </div>
-      <Pulse key={origin.id + ':' + target.id} origin={origin} target={target} />
-      <p className="note">Distance is fixed at launch. Replies are instant.</p>
-      <h3>One way from {origin.name === 'Sun' || origin.name === 'Moon' ? 'the ' : ''}{origin.name}</h3>
-      <div className="signal-targets" role="group" aria-label="Signal destination">
-        {targets.map((body) => (
-          <button
-            key={body.id}
-            aria-pressed={body === target}
-            onClick={(e) => {
-              sendTo(body.index);
-              // On short screens the whole panel scrolls together.
-              const panel = e.currentTarget.closest('.panel-content');
-              if (panel?.scrollTop) {
-                panel.scrollTop = 0;
-                requestAnimationFrame(() => panel.querySelector<HTMLButtonElement>('.primary')?.focus());
-              }
-            }}
-          >
-            <World index={body.index} />
-            <span className="signal-name">{body.name}</span>
-            <span>{formatDelay(lightSeconds(body.km))}</span>
-          </button>
-        ))}
-      </div>
+      <Pulse
+        key={[origin.id, target.id, ...targets.map((body) => body.id)].join(':')}
+        live={route}
+        sendTo={sendTo}
+      />
     </>
   );
 }

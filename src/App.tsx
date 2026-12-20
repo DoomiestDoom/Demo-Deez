@@ -805,7 +805,7 @@ export default function App() {
             <IconButton
               label="Experiments"
               step={9}
-              guide="Open Compare sizes &amp; spin and choose Spin. Move Latitude from the equator to 60° N. Both dots travel half as fast. You can also find a size match, send a light pulse or try Gravity drop."
+              guide="In the Solar System, open Light travel time. Send from the Sun to Earth. Choose One way to see which worlds have received light, then Round trip to check again. Or try Gravity drop and compare sizes and spin."
               active={experiments}
               click={() => toggle('experiments')}
             >

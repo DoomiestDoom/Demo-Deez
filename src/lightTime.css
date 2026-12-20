@@ -131,36 +131,64 @@
   background: white;
   box-shadow: 0 0 5px #93deff, 0 0 13px #93deff;
   transform: translate(-50%, -3px);
-  animation: light-pulse linear 2 alternate;
 }
-@keyframes light-pulse {
-  from { left: 0; }
-  to { left: 100%; }
-}
-.signal dl {
+.signal-jumps {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin: 10px 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
 }
-.signal dl > div {
-  display: grid;
-  justify-content: center;
-  text-align: center;
-  gap: 5px;
-  padding: 3px 0;
-  font-size: 12px;
-}
-.signal dl > div + div {
-  border-left: 1px solid var(--rule);
-}
-.signal dd {
+.signal-jumps button,
+.signal-actions .signal-cancel {
+  background: #82daff0d;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
   color: #a2e3fb;
-  font-size: 14px;
 }
-@media (max-width: 380px), (max-height: 560px) {
-  .signal dd {
-    font-size: 12px;
-  }
+.signal-jumps button {
+  padding: 6px 0;
+}
+.signal-jumps span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 3px;
+  color: #c0cbd9;
+  font-size: 12px;
+  gap: 5px;
+}
+.signal-jumps svg,
+.signal-targets svg {
+  width: 14px;
+  height: 14px;
+}
+.signal-jumps b {
+  font: 500 13px var(--mono);
+}
+.signal-time,
+.signal-actions,
+.light-panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.signal-time {
+  font: 500 11px var(--mono);
+  margin: 3px 0;
+}
+.signal-time input[type='range'] {
+  height: 30px;
+  margin: 0;
+}
+.signal-actions .primary {
+  margin: 0;
+}
+.signal-actions .signal-cancel {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  flex: none;
+  align-self: stretch;
 }
 .signal .primary span {
   font: 500 11px var(--mono);
@@ -170,6 +198,13 @@
 .light-panel h3 {
   margin: 10px 0 4px;
   overflow-wrap: anywhere;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.light-panel h3 span {
+  color: #a2e3fb;
+  font-size: 11px;
 }
 .light-panel .note {
   line-height: 1.5;
@@ -188,9 +223,32 @@
 .signal-targets button:focus-visible {
   outline-offset: -2px;
 }
+@media (max-height: 690px) {
+  .hud .light-panel {
+    padding: 7px 12px 10px;
+  }
+  .light-panel .panel-head {
+    padding-bottom: 4px;
+  }
+  .signal-endpoints {
+    margin-bottom: 7px;
+  }
+  .signal-jumps {
+    margin-top: 6px;
+  }
+}
 @media (max-height: 625px) {
   .light-panel .panel-content {
     display: block;
+  }
+  .signal-targets {
+    overflow: visible;
+  }
+}
+@media (max-height: 450px) and (max-width: 565px) {
+  .hud .light-panel {
+    bottom: var(--bottom);
+    max-height: calc(100% - var(--top) - var(--bottom) - 44px);
   }
 }
 .signal-name {
@@ -198,7 +256,27 @@
   overflow: hidden;
   white-space: nowrap;
 }
-.signal-targets button span:last-child {
+.signal-targets button {
+  position: relative;
+}
+.signal-targets svg {
+  color: #95edce;
+}
+.signal-track {
+  position: absolute;
+  inset: auto 9px 1px;
+  height: 2px;
+  background: var(--rule);
+}
+.signal-track i {
+  display: block;
+  height: 100%;
+  background: #a2e3fb;
+}
+.signal-targets svg ~ .signal-track i {
+  background: #95edce;
+}
+.signal-targets button span:last-of-type {
   margin-left: auto;
   font: 500 12px var(--mono);
   flex: none;
@@ -216,13 +294,29 @@
 @media (hover: hover) {
   .light-link:hover,
   .signal-endpoints button:hover,
+  .signal-jumps button:hover,
+  .signal-actions .signal-cancel:hover,
   .signal-targets button:hover {
     background: #e3eeff14;
     color: white;
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .signal-track,
   .signal-beam i {
     display: none;
+  }
+}
+@media (forced-colors: active) {
+  .signal-targets svg {
+    stroke: ButtonText;
+    stroke-width: 3;
+  }
+  .signal-beam, .signal-beam i, .signal-track i {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .signal-targets button[aria-pressed='true'] {
+    border: 1px solid Highlight;
   }
 }

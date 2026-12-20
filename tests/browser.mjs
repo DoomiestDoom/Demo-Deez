@@ -733,7 +733,7 @@ async function checkGuide(page, button, activate) {
       assert.match(await guide.locator('#guide-description').textContent(), /Kepler-16.*Closest and Farthest/);
     }
     if (step.name === 'Experiments') {
-      assert.match(await guide.locator('#guide-description').textContent(), /Spin.*Latitude.*60° N/);
+      assert.match(await guide.locator('#guide-description').textContent(), /Light travel time.*Sun to Earth.*One way.*Round trip/);
     }
     if (step.name === 'Playback speed') {
       assert.match(await guide.locator('#guide-description').textContent(), /Watch Sun evolve.*Min gap.*Peak/);
@@ -1165,9 +1165,9 @@ offlineTest(
     const delay = page.locator('.inspect .light-link');
     await delay.filter({ hasText: '1 h 20 min 48 s' }).tap();
     const signal = page.locator('.light-panel .signal');
-    const times = signal.locator('dd');
+    const times = signal.locator('.signal-jumps b');
     assert.deepEqual(await times.allTextContents(), ['1 h 20 min 48 s', '2 h 41 min 36 s']);
-    const pulse = signal.locator('button');
+    const pulse = signal.locator('.primary');
     await pulse.press('Enter');
     await signal.getByText('Outbound').waitFor();
     await page.locator('.signal-targets button').filter({ hasText: 'Moon' }).tap();
@@ -1197,6 +1197,26 @@ offlineTest(
     await from.press('s');
     assert.equal(await from.inputValue(), '6');
     assert.equal(await button('Playback speed').textContent(), speedBefore);
+
+    // Scrub the same launch through the reply and the returning echo.
+    await from.selectOption({ label: 'Sun' });
+    await to.selectOption({ label: 'Earth' });
+    const time = signal.getByRole('slider', { name: 'Pulse elapsed time' });
+    await signal.getByRole('button', { name: /^One way/ }).tap();
+    assert.equal(await time.inputValue(), '500');
+    assert.equal(await time.getAttribute('aria-valuetext'), '8 min 11 s, Instant reply, 3 of 9 reached');
+    await button('Moon, 8 min 12 s, in transit').waitFor();
+    await time.press('ArrowRight');
+    await time.press('ArrowRight');
+    await button('Moon, 8 min 12 s, reached').waitFor();
+    assert.match(await time.getAttribute('aria-valuetext'), /Returning, 4 of 9 reached/);
+    await signal.getByRole('button', { name: /^Round trip/ }).press('Enter');
+    assert.equal(await time.getAttribute('aria-valuetext'), '16 min 21 s, Echo received, 5 of 9 reached');
+    await time.press('Home');
+    assert.equal(await time.getAttribute('aria-valuetext'), '0.00 s, Outbound, 0 of 9 reached');
+    await activate('Cancel pulse');
+    assert.ok(await pulse.evaluate((el) => el.matches(':focus')));
+    assert.equal(await signal.getByRole('status').textContent(), 'Distance');
     await activate('Close panel');
     await page.locator('.inspect h2').filter({ hasText: 'Saturn' }).waitFor();
     await activate('Close panel');

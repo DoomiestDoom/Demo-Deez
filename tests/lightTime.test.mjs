@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { formatDelay, lightSeconds, pulseRate, signalRoute, solarReadings } from '../src/engine/lightTime.ts';
+import { formatDelay, lightSeconds, pulseAt, pulseRate, signalRoute, solarReadings } from '../src/engine/lightTime.ts';
 import { KM_PER_UNIT, solarBodies } from '../src/engine/solar.ts';
 
 test('the 1 January 2026 reference positions give geometric light times from Earth', () => {
@@ -105,4 +105,36 @@ test('the pulse uses real time for the Moon and accelerates long round trips', (
     const rate = pulseRate(seconds);
     assert.ok(rate >= 1 && 2 * seconds / rate <= 8);
   }
+});
+
+test('a simultaneous pulse keeps spreading while the selected echo comes back', () => {
+  const targets = [1, 2, 2, 3, 8].map((seconds) => ({ km: seconds * 299792.458 }));
+  const at = (elapsed) => pulseAt(targets, 2, elapsed);
+  assert.deepEqual(at(-1), at(0));
+  assert.deepEqual(at(1), {
+    phase: 'out', position: 0.5, reached: 1, progress: [1, 0.5, 0.5, 1 / 3, 0.125],
+  });
+  assert.equal(at(2 - 1e-10).reached, 1);
+  assert.deepEqual(at(2), {
+    phase: 'reply', position: 1, reached: 3, progress: [1, 1, 1, 2 / 3, 0.25],
+  });
+  assert.deepEqual(at(3), {
+    phase: 'back', position: 0.5, reached: 4, progress: [1, 1, 1, 1, 0.375],
+  });
+  assert.deepEqual(at(4), {
+    phase: 'received', position: 0, reached: 4, progress: [1, 1, 1, 1, 0.5],
+  });
+  assert.deepEqual(at(5), at(4));
+});
+
+test('Reset sunlight reaches Earth just under one second before the Moon', () => {
+  const rows = solarReadings(solarBodies().map((b, i) => ({ ...b, id: i + 1 })));
+  const { targets, target } = signalRoute(rows, 0, 3);
+  const arrival = lightSeconds(target.km);
+  const moon = lightSeconds(targets.find((b) => b.name === 'Moon').km);
+  assert.equal(formatDelay(arrival), '8 min 11 s');
+  assert.equal(formatDelay(moon), '8 min 12 s');
+  assert.ok(moon - arrival > 0.99 && moon - arrival < 1);
+  const at = (time) => pulseAt(targets, arrival, time).reached;
+  assert.deepEqual([arrival, arrival + 0.99, arrival + 1, 2 * arrival].map(at), [3, 3, 4, 5]);
 });

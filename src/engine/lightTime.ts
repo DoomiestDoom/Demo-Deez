@@ -61,3 +61,14 @@ export function pulseRate(oneWay: number) {
   const unit = 10 ** Math.floor(Math.log10(minimum));
   return [1, 2, 5, 10].find((n) => n * unit >= minimum)! * unit;
 }
+
+// All one-way signals leave together. The selected destination replies
+// immediately, while light keeps spreading to the other worlds.
+export function pulseAt(targets: readonly { km: number }[], oneWay: number, elapsed: number) {
+  const time = Math.max(0, Math.min(2 * oneWay, elapsed));
+  const phase = time === 2 * oneWay ? 'received' : time === oneWay ? 'reply' : time < oneWay ? 'out' : 'back';
+  const position = Math.min(time, 2 * oneWay - time) / oneWay;
+  const progress = targets.map(({ km }) => Math.min(1, time / lightSeconds(km)));
+  const reached = progress.filter((fraction) => fraction === 1).length;
+  return { phase, position, progress, reached };
+}

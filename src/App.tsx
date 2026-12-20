@@ -42,7 +42,7 @@ import { OrbitalEngine, BODY_SPECS, calendar } from './engine/orbitalEngine';
 import { appLink, readPostcard, type SharedPostcard } from './engine/postcardShare';
 import { pace } from './engine/presets';
 import { elapsedClock } from './engine/checkpointView';
-import { DAYS_PER_SECOND, DAYS_PER_UNIT, solarDate, SPEED_KMS, UNITS_PER_AU } from './engine/solar';
+import { ACCELERATION_MS2, DAYS_PER_SECOND, DAYS_PER_UNIT, solarDate, SPEED_KMS, UNITS_PER_AU } from './engine/solar';
 import { readSharedSnapshot, shareUrl, viewUrl } from './engine/snapshots';
 import { defaults, type DropPreview, type EngineSettings, type EngineStats, type ScenePresetId, type ToolId } from './types';
 import { scenes, tools, Panel, Library, Settings, ViewOptions, Help, Inspector, Builder } from './controls';
@@ -142,12 +142,44 @@ function DropReadout({ aim, preset }: { aim: DropPreview; preset: ScenePresetId 
   );
 }
 
+const wellNumber = (n: number) => Number(n.toPrecision(3));
+
+function wellAcceleration(value: number, preset: ScenePresetId) {
+  // Time here follows the simulation clock, independent of playback speed.
+  if (preset !== 'solar') return wellNumber(value * pace(preset) ** 2) + ' units/s²';
+  const a = value * ACCELERATION_MS2;
+  if (a > 0 && a < 0.001) return wellNumber(a * 1e6) + ' µm/s²';
+  if (a > 0 && a < 1) return wellNumber(a * 1000) + ' mm/s²';
+  return wellNumber(a) + ' m/s²';
+}
+
 function LaunchReadout({ aim, preset }: { aim: NonNullable<EngineStats['aim']>; preset: ScenePresetId }) {
   const solar = preset === 'solar';
   if (aim.state === 'drop') {
     return (
       <div className="launch-readout drop-readout" role="group" aria-label="Orbit drop preview">
         <DropReadout aim={aim} preset={preset} />
+      </div>
+    );
+  }
+  if (aim.state === 'well') {
+    const { reverse, active, peak } = aim;
+    return (
+      <div className="launch-readout well-readout" role="group" aria-label="Gravity well">
+        <div>
+          <strong role="status" className={reverse ? 'repel' : ''}>
+            {reverse ? 'Repel' : 'Attract'} · {active ? 'Active' : 'Preview'}
+          </strong>
+          {peak && <b><span className="sr-only">Added acceleration </span>{wellAcceleration(peak.acceleration, preset)}</b>}
+        </div>
+        <div className="launch-frame">
+          {peak ? (
+            <>
+              <span>Strongest on <bdi>{peak.name}</bdi></span>
+              <span>{wellNumber(solar ? peak.distance / UNITS_PER_AU : peak.distance)} {solar ? 'AU' : 'units'} away</span>
+            </>
+          ) : <span>No bodies to compare</span>}
+        </div>
       </div>
     );
   }
@@ -1168,7 +1200,7 @@ export default function App() {
                           : 'Prograde'}
                     </button>
                     <span>
-                      {tool.id === 'well' ? 'Hold in space to apply force.'
+                      {tool.id === 'well' ? (settings.paused ? 'Hold to preview.' : 'Hold to apply force.')
                         : tool.id === 'orbit' ? 'Hold to preview.' : 'Drag to preview the belt.'}
                     </span>
                   </>

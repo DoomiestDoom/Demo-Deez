@@ -81,6 +81,13 @@ export type DropPreview = { state: 'drop' } & (
   | { kind: 'empty' }
 );
 
+export interface WellPreview {
+  state: 'well';
+  reverse: boolean;
+  active: boolean;
+  peak?: { name: string; distance: number; acceleration: number };
+}
+
 export interface BeltPreview {
   state: 'belt';
   anchor?: string;
@@ -113,7 +120,7 @@ export interface EngineStats {
   lastNote: string | null;
   eventBanner: string | null;
   eventSeq: number;
-  aim: LaunchPreview | DropPreview | BeltPreview | null;
+  aim: LaunchPreview | DropPreview | BeltPreview | WellPreview | null;
   selected: SelectedBodyInfo | null;
 }
 

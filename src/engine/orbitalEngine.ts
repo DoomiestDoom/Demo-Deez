@@ -16,8 +16,9 @@ import { populate, framing, pace, resizeOverview } from './presets';
 import { captureSnapshot, RewindBuffer, type Checkpoint, type Snapshot } from './snapshots';
 import { Sky, OrbitOverlay, type SkyMode } from './sky';
 import { previewDrop } from './orbitDrop';
-import { BeltGuide, DRAG_SPEED, DropGuide, LaunchGuide, TAP_RADIUS } from './launchGuide';
+import { BeltGuide, DRAG_SPEED, DropGuide, LaunchGuide, TAP_RADIUS, WellGuide } from './launchGuide';
 import { beltCapacity, beltSeeds, planBelt } from './asteroidBelt';
+import { addWellAcceleration, strongestWellEffect, wellStrength } from './gravityWell';
 import { inspectorPrimary, nudgeVelocity, speedPreview } from './inspector';
 import { ExoScene, type VisitOptions } from './exoScene';
 import { DiscoveryScene, TourScene, type TourOverlay } from './tourScene';
@@ -228,8 +229,8 @@ export class OrbitalEngine {
   private dropGuide: DropGuide;
   private beltGuide: BeltGuide;
   private beltPattern: ReturnType<typeof beltSeeds> = [];
-  private wellRing: THREE.Group;
-  private wellActive = false;
+  private wellGuide: WellGuide;
+  private well: 'preview' | 'applied' | null = null;
   private wellPos = new THREE.Vector3();
   private selectionRing: THREE.Mesh;
 
@@ -432,32 +433,7 @@ export class OrbitalEngine {
 
     this.dropGuide = new DropGuide(container);
     this.beltGuide = new BeltGuide(container);
-
-    // Gravity Well visual indicator
-    this.wellRing = new THREE.Group();
-    const wOuter = new THREE.Mesh(
-      new THREE.RingGeometry(2.6, 3.1, 44).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({
-        color: '#A855F7',
-        transparent: true,
-        opacity: 0.7,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-      }),
-    );
-    const wInner = new THREE.Mesh(
-      new THREE.RingGeometry(0.9, 1.35, 36).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({
-        color: '#ffd7a5',
-        transparent: true,
-        opacity: 0.85,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-      }),
-    );
-    this.wellRing.add(wOuter, wInner);
-    this.wellRing.visible = false;
-    this.scene.add(this.wellRing);
+    this.wellGuide = new WellGuide(container);
 
     // Selection reticle ring
     this.selectionRing = new THREE.Mesh(
@@ -817,7 +793,10 @@ export class OrbitalEngine {
           : this.catalogFocus.group !== 0 && patch.showMoons === false)
     )
       this.clearSelection();
-    if (this.settings.tool === 'orbit' && patch.reverse !== undefined && patch.reverse !== this.settings.reverse) {
+    if (
+      (this.settings.tool === 'orbit' || this.well) &&
+      patch.reverse !== undefined && patch.reverse !== this.settings.reverse
+    ) {
       this.pointerShift = !this.pointerShift;
     }
     this.settings = { ...this.settings, ...patch };
@@ -846,14 +825,16 @@ export class OrbitalEngine {
       this.controls.touches.ONE = navigating ? THREE.TOUCH.ROTATE : null;
       this.activePointer = null;
       this.pointerDown = false;
-      this.wellActive = false;
+      const applied = this.well === 'applied';
+      this.well = null;
+      if (applied) this.computeAccelerations();
+      this.wellGuide.hide();
       this.ghostSphere.visible = false;
       this.launchGuide.hide();
       this.predictLine.visible = false;
       this.dropGuide.hide();
       this.beltGuide.hide();
       this.beltPattern = [];
-      this.wellRing.visible = false;
       this.aim = null;
     }
   }
@@ -1554,14 +1535,7 @@ export class OrbitalEngine {
 
   private computeAccelerations() {
     gravity(this.bodies, BASE_G * this.settings.gravityG);
-    if (!this.wellActive) return;
-    const strength = (this.pointerShift ? -1 : 1) * BASE_G * 650;
-    const offset = new THREE.Vector3();
-    for (const b of this.bodies) {
-      offset.subVectors(this.wellPos, b.pos);
-      const d2 = offset.lengthSq() + 4;
-      b.acc.addScaledVector(offset, strength / (d2 * Math.sqrt(d2)));
-    }
+    if (this.well === 'applied') addWellAcceleration(this.bodies, this.wellPos, this.pointerShift);
   }
 
   private stepPhysics(dt: number) {
@@ -1583,8 +1557,8 @@ export class OrbitalEngine {
           this.bodies,
           h,
           BASE_G * this.settings.gravityG,
-          this.wellActive ? this.wellPos : undefined,
-          (this.pointerShift ? -1 : 1) * BASE_G * 650,
+          this.well === 'applied' ? this.wellPos : undefined,
+          wellStrength(this.pointerShift),
         );
       step(this.bodies, h, refresh, BASE_G * this.settings.gravityG);
       if (this.resolveCollisions()) refresh();
@@ -1839,7 +1813,7 @@ export class OrbitalEngine {
         const dist = Math.sqrt(dx * dx + dz * dz + 14);
         potential += (b.mass * gScale) / dist;
       }
-      if (this.wellActive) {
+      if (this.well) {
         const dx = x - this.wellPos.x;
         const dz = z - this.wellPos.z;
         const dist = Math.sqrt(dx * dx + dz * dz + 10);
@@ -1955,6 +1929,17 @@ export class OrbitalEngine {
     if (this.settings.showVectors) {
       const vAttr = this.velVectorLines.geometry.attributes.position as THREE.BufferAttribute;
       const aAttr = this.accVectorLines.geometry.attributes.position as THREE.BufferAttribute;
+      // A held, paused well can move or reverse between physics steps.
+      // Preview the combined vectors without writing into the integrator.
+      const preview = this.settings.paused && this.well
+        ? this.bodies.map(({ pos, vel, mass, radius, solarIndex, galaxyIndex }) => ({
+            pos, vel, mass, radius, solarIndex, galaxyIndex, acc: new THREE.Vector3(),
+          }))
+        : null;
+      if (preview) {
+        gravity(preview, BASE_G * this.settings.gravityG);
+        addWellAcceleration(preview, this.wellPos, this.pointerShift);
+      }
       const count = Math.min(MAX_BODIES, this.bodies.length);
       for (let i = 0; i < count; i++) {
         const b = this.bodies[i];
@@ -1967,11 +1952,12 @@ export class OrbitalEngine {
           b.pos.z + b.vel.z * vScale,
         );
 
-        const aLen = b.acc.length();
+        const acc = preview ? preview[i].acc : b.acc;
+        const aLen = acc.length();
         const aDraw = Math.min(7, Math.log1p(aLen) * 1.4);
-        const ax = aLen > 0.01 ? (b.acc.x / aLen) * aDraw : 0;
-        const ay = aLen > 0.01 ? (b.acc.y / aLen) * aDraw : 0;
-        const az = aLen > 0.01 ? (b.acc.z / aLen) * aDraw : 0;
+        const ax = aLen > 0.01 ? (acc.x / aLen) * aDraw : 0;
+        const ay = aLen > 0.01 ? (acc.y / aLen) * aDraw : 0;
+        const az = aLen > 0.01 ? (acc.z / aLen) * aDraw : 0;
         aAttr.setXYZ(i * 2, b.pos.x, b.pos.y, b.pos.z);
         aAttr.setXYZ(i * 2 + 1, b.pos.x + ax, b.pos.y + ay, b.pos.z + az);
       }
@@ -2148,12 +2134,8 @@ export class OrbitalEngine {
     } else if (tool === 'orbit') {
       this.aimStart.copy(pt);
     } else if (tool === 'well') {
-      this.checkpoint('gravity well');
-      this.editSolar();
-      this.wellActive = true;
+      this.well = 'preview';
       this.wellPos.copy(pt);
-      this.wellRing.position.copy(pt);
-      this.wellRing.visible = true;
     } else if (tool === 'belt') {
       const dominant = this.findDominantAttractor(pt);
       const anchor = dominant && dominant.pos.distanceTo(pt) < 8 ? dominant.pos : pt;
@@ -2187,7 +2169,6 @@ export class OrbitalEngine {
       this.aimStart.copy(pt);
     } else if (tool === 'well' && this.pointerDown) {
       this.wellPos.copy(pt);
-      this.wellRing.position.copy(pt);
     } else if (tool === 'belt' && this.pointerDown) {
       this.aimCurrent.copy(pt);
     }
@@ -2202,7 +2183,7 @@ export class OrbitalEngine {
 
   private onDirectionKey = (e: KeyboardEvent) => {
     const tool = this.settings.tool;
-    if (e.key === 'Shift' && (tool === 'orbit' || (tool === 'belt' && this.pointerDown))) {
+    if (e.key === 'Shift' && (tool === 'orbit' || this.well || (tool === 'belt' && this.pointerDown))) {
       this.pointerShift = e.shiftKey !== this.settings.reverse;
     }
   };
@@ -2417,11 +2398,19 @@ export class OrbitalEngine {
 
     // Let the inner planets breathe. The sandbox presets run at a quicker pace.
     const solar = this.currentPreset === 'solar';
+    const playing = !this.settings.paused && this.flight?.options.tab !== 'sky';
+    // A paused hold is only a preview. Commit once, before
+    // choosing the first step, so edited solar scenes use the sandbox speed cap.
+    if (
+      playing && this.well === 'preview' && (this.bodies.length || this.galaxy) &&
+      (!solar || this.simTime < LAST_DAY / DAYS_PER_UNIT)
+    ) {
+      this.checkpoint('gravity well');
+      this.editSolar();
+      this.well = 'applied';
+    }
     const wallTime = solar && this.reference ? Math.max(elapsed, 0) : rawDt;
-    let simDt =
-      this.settings.paused || this.flight?.options.tab === 'sky'
-        ? 0
-        : wallTime * this.settings.timeScale * pace(this.currentPreset);
+    let simDt = playing ? wallTime * this.settings.timeScale * pace(this.currentPreset) : 0;
     if (simDt) {
       if (now - this.checkpointTime > 1000 && !this.pointerDown) this.checkpoint();
       const oldDay = this.simTime * DAYS_PER_UNIT;
@@ -2458,13 +2447,6 @@ export class OrbitalEngine {
     updateBodyArt(this.bodies, this.simTime);
     this.updateSpacetimeGrid();
     this.updateFX(rawDt);
-
-    // Animate well indicator
-    if (this.wellRing.visible) {
-      this.wellRing.rotation.y += rawDt * (this.pointerShift ? -3.2 : 3.2);
-      const col = this.pointerShift ? '#FF5E7E' : '#A855F7';
-      ((this.wellRing.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(col);
-    }
 
     // Track focused/selected body smoothly
     if (this.selectedBodyId !== null) {
@@ -2656,6 +2638,16 @@ export class OrbitalEngine {
     if (this.pointerDown && this.settings.tool === 'launch') this.updateSlingshotPrediction();
     if (this.pointerDown && this.settings.tool === 'belt') this.updateBeltPreview();
     if (this.settings.tool === 'orbit' && (this.pointerDown || this.ghostSphere.visible)) this.updateDropPreview();
+    if (this.well) {
+      const effect = strongestWellEffect(this.bodies, this.wellPos);
+      this.wellGuide.update(this.camera, this.wellPos, this.pointerShift, effect?.body.group.position);
+      this.aim = {
+        state: 'well',
+        reverse: this.pointerShift,
+        active: this.well === 'applied' && !this.settings.paused,
+        peak: effect && { name: effect.body.name, distance: effect.distance, acceleration: effect.acceleration },
+      };
+    }
     this.renderer.render(this.scene, camera);
     this.hdr.present();
 
@@ -2723,6 +2715,7 @@ export class OrbitalEngine {
     this.launchGuide.dispose();
     this.dropGuide.dispose();
     this.beltGuide.dispose();
+    this.wellGuide.dispose();
     this.catalog.dispose();
     this.sky.dispose();
     this.sound.dispose();

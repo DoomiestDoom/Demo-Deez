@@ -1,0 +1,44 @@
+# Orbitona changelog
+
+## 2026-12-20
+
+- **Gravity well** now previews the direction, strongest added acceleration
+  and distance while you hold. Shift reverses the arrows without a drag.
+  Releasing while still paused keeps the reference Solar System and rewind
+  history intact. The first running step creates a single checkpoint.
+- **Find a star** compares two stars by sky angle and estimated 3D separation.
+- **Watch Sun evolve** shows the gap between the Sun’s surface and Earth’s
+  orbit. Compare the smallest gap with the Sun’s peak radius.
+- **Orbit drop** previews the launch circle, speed, direction and period in 3D.
+- **Simulation date** accepts times to the second and previews the Moon as
+  you scrub through a day.
+- **Galaxy Collision** tracks stars from each original disk through the merger.
+- **Compare sizes & spin** shows how rotation speed changes with latitude.
+- **Asteroid belt** previews individual starting points, orbit direction and
+  which bodies the belt would replace.
+- **Exoplanets** compares the closest and farthest points of a binary orbit.
+- **Rewind history** previews earlier scenes and lets you jump to a checkpoint.
+- **Screensaver** offers nine destination lists, each with its own shuffle.
+- **Moons & belts** sorts by period or eccentricity and shows face-on orbits.
+
+## 2026-12-19
+
+- **Galactic orbit** plots the Solar System’s height and five disk crossings.
+- **Search objects** accepts nine more groups, including dwarf planets.
+- **Speed** previews orbital changes. Braking the Moon now uses its speed
+  relative to Earth.
+- **Solar barycenter** charts 18 passages inside the Sun.
+- **Slingshot** marks circular launch targets and escape speed relative to
+  the attractor.
+- **Postcards** offer four alternate frames for each discovery flyby.
+- **Stellar evolution** plots luminosity, radius, temperature and mass.
+- **Compare sizes & spin** finds objects closest in diameter to either body.
+- **Closest approaches** shows how planetary phases and angular sizes change
+  throughout a pass.
+- **Transit** pairs the planet’s silhouette with a light curve for three paths.
+- **Gravity drop** compares vertical tosses and landing times on 14 worlds.
+- **Find a star** sorts by distance or brightness within a constellation.
+- **Light travel time** sends signals between any two of the Sun, planets
+  and Moon.
+- **Moon phases** previews phase times offline and can pause at the
+  selected minute.

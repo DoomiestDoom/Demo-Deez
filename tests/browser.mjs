@@ -1378,6 +1378,52 @@ async function checkSunPassages(page, button, activate) {
   await offset.filter({ hasText: '93,279 km' }).waitFor();
 }
 
+async function checkGravityWell(page, button) {
+  await button('Play').waitFor();
+  const preview = page.getByRole('group', { name: 'Gravity well' });
+  const undo = button('Rewind one checkpoint');
+  const clock = page.locator('.date-button time');
+  const before = await clock.textContent();
+  await page.keyboard.press('4');
+  await page.mouse.move(265, 422);
+  await page.mouse.down();
+  await preview.getByText('Attract · Preview').waitFor();
+  await page.locator('.well-target').waitFor();
+  const reading = await preview.locator('b').textContent();
+  assert.match(reading, /m\/s²$/);
+  await page.keyboard.down('Shift');
+  await preview.getByText('Repel · Preview').waitFor();
+  await page.locator('.well-guide.repel').waitFor();
+  assert.equal(await preview.locator('b').textContent(), reading);
+  await page.keyboard.up('Shift');
+  await preview.getByText('Attract · Preview').waitFor();
+  await page.mouse.up();
+  await preview.waitFor({ state: 'hidden' });
+  await page.keyboard.press('Escape');
+  await button('Milky Way').waitFor();
+  assert.ok(await undo.isDisabled());
+
+  // Starting the clock mid-hold applies the well once and is reversible.
+  await page.keyboard.press('4');
+  await page.mouse.down();
+  await preview.waitFor();
+  await page.keyboard.press('Space');
+  await preview.getByText('Attract · Active').waitFor();
+  await page.keyboard.press('Space');
+  await preview.getByText('Attract · Preview').waitFor();
+  await page.mouse.up();
+  await preview.waitFor({ state: 'hidden' });
+  await page.keyboard.press('Escape');
+  await page.locator('[data-tool=focus]').waitFor();
+  assert.equal(await button('Milky Way').count(), 0);
+  assert.ok(await undo.isEnabled());
+  await page.keyboard.press('z');
+  await page.keyboard.press('Escape');
+  await button('Milky Way').waitFor();
+  assert.equal(await clock.textContent(), before);
+  assert.ok(await undo.isDisabled());
+}
+
 async function checkRewindHistory(page, button, activate, count) {
   await activate('Save and load');
   assert.ok(await button('Rewind history').isDisabled());
@@ -1497,6 +1543,7 @@ offlineTest(
   'offline planet approaches, solar and lunar calendars, rewind, orbit challenge, screensaver and persistence',
   async ({ page, button, activate, count }) => {
     await button('Skip tour').tap();
+    await checkGravityWell(page, button);
     await checkRewindHistory(page, button, activate, count);
     await activate('Reset system');
     await page.getByText('01 Jan 2026', { exact: true }).waitFor();

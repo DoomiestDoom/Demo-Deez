@@ -94,7 +94,7 @@ export const tools: { id: ToolId; title: string; shortcut: string; hint: string;
     id: 'well',
     title: 'Gravity well',
     shortcut: '4',
-    hint: 'Hold to attract bodies. Hold Shift to push them away.',
+    hint: 'Pause and hold in space to preview the pull. The ring marks the body with the largest added acceleration. Tap Attract before dragging or hold Shift to repel. Hold during playback to apply the force.',
     icon: Magnet,
   },
   {

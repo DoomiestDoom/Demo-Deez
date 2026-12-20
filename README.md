@@ -1,6 +1,6 @@
 # Orbitona
 
-[Launch Orbitona](https://doomiestdoom.github.io/Demo-Deez/) · [Standalone edition](https://doomiestdoom.github.io/Demo-Deez/Orbitona.html)
+[Launch Orbitona](https://doomiestdoom.github.io/Demo-Deez/) · [Standalone edition](https://doomiestdoom.github.io/Demo-Deez/Orbitona.html) · [Changelog](CHANGELOG.md)
 
 Orbitona is a 3D space explorer and gravity sandbox. Follow a moon, trace the
 planets' paths through the Milky Way, visit exoplanets, or launch a
@@ -817,6 +817,27 @@ contact or replacement of the attractor at the body limit. With gravity
 off the new body matches the attractor’s velocity. In an empty scene it
 starts at rest.
 
+Pause **Orbit Challenge**, choose **Gravity well** or press **4**, then
+hold beside the Sun. Drag the well to see how the added acceleration
+changes. The arrows point inward for **Attract** and outward for **Repel**.
+Tap **Attract** before holding to switch direction, or hold **Shift**
+to reverse even when the pointer is still. Press **V** for the combined
+acceleration and velocity vectors.
+
+The white ring marks the body with the largest acceleration from the well
+alone. The readout gives its 3D distance from the well and the magnitude
+of that acceleration. In the Solar System it uses AU and metric units.
+Elsewhere it uses model distances and seconds on the simulation clock.
+The [well](src/engine/gravityWell.ts) works even with mutual gravity off.
+Its pull peaks about 1.41 model units from the center and falls to zero
+right at the center. Catalog markers and the individual stellar groups
+in Galaxy Collision stay out of the ranking.
+
+Release while paused to leave the system and rewind history untouched.
+Hold during playback to apply the force, or press **Space** while holding.
+Applying a well switches the reference Solar System to sandbox motion.
+**Rewind** restores the scene just before the force took effect.
+
 The other scenes include Solar System, Binary Stars, Black Hole, Figure Eight,
 Trojans and Galaxy Collision. Try Figure Eight with trails enabled to see three
 stars trace the same path.
@@ -842,7 +863,7 @@ belt will replace.
 | Explore · 3 | Select a body or its name, follow it, inspect its orbit or change its velocity. |
 | Slingshot · 1 | Choose a body, mass, radius and name. Drag to set the launch velocity. |
 | Orbit drop · 2 | Hold to check the direction, radius, speed and orbit time. Release to place a body. |
-| Gravity well · 4 | Hold to attract bodies or switch to repel. |
+| Gravity well · 4 | Hold while paused to preview. Hold during playback to attract or repel bodies. |
 | Asteroid belt · 5 | Drag outward to set the size of a ring. |
 | Supernova · 6 | Select a body to detonate it. |
 | Space · Z · R | Pause or resume, rewind one checkpoint, reset the current scene. |

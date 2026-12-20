@@ -225,3 +225,57 @@ export class BeltGuide {
     this.root.remove();
   }
 }
+
+// Fixed-size arrows keep the direction visible even at full-system zoom.
+// The dashed line identifies the strongest response, not a predicted path.
+export class WellGuide {
+  private root = svg('svg', 'well-guide');
+  private link = svg('path', 'well-link');
+  private target = svg('circle', 'well-target');
+  private marker = svg('g', 'well-marker');
+
+  constructor(container: HTMLElement) {
+    this.root.setAttribute('aria-hidden', 'true');
+    this.target.setAttribute('r', '11');
+    const center = svg('circle', 'well-center');
+    center.setAttribute('r', '5');
+    this.marker.append(center);
+    for (const angle of [0, 90, 180, 270]) {
+      const spoke = svg('g', 'well-spoke');
+      spoke.setAttribute('transform', 'rotate(' + angle + ')');
+      const arrow = svg('path', 'well-arrow');
+      arrow.setAttribute('d', 'M29,0H16 M21,-5L16,0L21,5');
+      spoke.append(arrow);
+      this.marker.append(spoke);
+    }
+    this.root.append(this.link, this.target, this.marker);
+    this.hide();
+    container.append(this.root);
+  }
+
+  hide() {
+    this.root.style.display = 'none';
+  }
+
+  update(camera: PerspectiveCamera, center: Vector3, reverse: boolean, body?: Vector3) {
+    const project = projector(this.root, camera);
+    const p = project(center);
+    if (!p) return this.hide();
+    this.root.style.display = '';
+    this.root.classList.toggle('repel', reverse);
+    this.marker.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ')');
+    const q = body && project(body);
+    this.target.style.display = q ? '' : 'none';
+    if (q) this.target.setAttribute('transform', 'translate(' + q.x + ' ' + q.y + ')');
+    const length = q ? Math.hypot(q.x - p.x, q.y - p.y) : 0;
+    if (q && length > 52) {
+      const angle = Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI;
+      this.link.setAttribute('transform', `translate(${p.x} ${p.y}) rotate(${angle})`);
+      this.link.setAttribute('d', 'M32,0H' + (length - 13));
+    } else this.link.setAttribute('d', '');
+  }
+
+  dispose() {
+    this.root.remove();
+  }
+}

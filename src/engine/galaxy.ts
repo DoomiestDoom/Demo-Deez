@@ -1,4 +1,5 @@
 import { Euler, Vector3 } from 'three';
+import { wellSofteningSq } from './gravityWell.ts';
 import { BASE_G } from './solar.ts';
 
 // Two extended, prograde disks in sandbox units. R and V are relative
@@ -160,7 +161,7 @@ export function advanceDisk(
         b.galaxyIndex === undefined ? 0.06 : haloSq,
       );
     }
-  if (well) kick(well.x, well.y, well.z, strength, 4);
+  if (well) kick(well.x, well.y, well.z, strength, wellSofteningSq);
   drift();
 }
 

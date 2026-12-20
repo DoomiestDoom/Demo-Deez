@@ -12,6 +12,7 @@ const SECONDS_PER_UNIT = Math.sqrt((BASE_G * SUN_MASS * KM_PER_UNIT ** 3) / SOLA
 export const DAYS_PER_UNIT = SECONDS_PER_UNIT / SECONDS_PER_DAY;
 export const DAYS_PER_SECOND = 4;
 export const SPEED_KMS = KM_PER_UNIT / SECONDS_PER_UNIT;
+export const ACCELERATION_MS2 = (1000 * KM_PER_UNIT) / SECONDS_PER_UNIT ** 2;
 export const MASS_KG = SOLAR_DATA[0].gm / SUN_MASS / 6.6743e-20;
 export { KM_PER_UNIT };
 

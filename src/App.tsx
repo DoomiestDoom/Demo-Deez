@@ -48,6 +48,7 @@ import { defaults, type EngineSettings, type EngineStats, type ScenePresetId, ty
 import { scenes, tools, Panel, Library, Settings, ViewOptions, Help, Inspector, Builder } from './controls';
 
 import { CatalogPanel } from './CatalogPanel';
+import { GalaxyDisks } from './GalaxyDisks';
 import { MilkyWay, GalaxyIcon } from './MilkyWay';
 import { SolarDate } from './SolarDate';
 import { MoonDisc } from './MoonPortrait';
@@ -779,6 +780,13 @@ export default function App() {
             <SupportLink placement="header" />
           </nav>
         </header>
+        {stats?.disks && tool.id === 'focus' && (
+          <GalaxyDisks
+            disks={stats.disks}
+            hidden={!!menu || !!stats.selected}
+            change={(view) => simulation?.setGalaxyView(view)}
+          />
+        )}
         {stats?.solarView && !menu && tool.id === 'focus' && (
           <nav aria-label="Solar System scale" className="solar-scale surface">
             {stats.solarView.reference && (

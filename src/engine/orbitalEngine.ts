@@ -6,6 +6,7 @@ import type {
   CameraPreset,
   EngineSettings,
   EngineStats,
+  GalaxyView,
   ScenePresetId,
   SelectedBodyInfo,
 } from '../types';
@@ -24,7 +25,7 @@ import { SizeScene } from './sizeScene';
 import type { SceneBody, TourTarget } from './tourTarget';
 import { FlightView } from './flightView';
 import { GalaxyField } from './galaxyField';
-import { advanceDisk, encodeGalaxyState } from './galaxy';
+import { advanceDisk, distantGroups, encodeGalaxyState } from './galaxy';
 import { HdrOutput } from './hdr';
 import type { EvolutionScene } from './evolutionScene';
 import type { FlightOptions } from './flightPaths';
@@ -523,6 +524,7 @@ export class OrbitalEngine {
       preset: this.currentPreset,
       catalog: this.catalogFocus ?? undefined,
       galaxyState: this.galaxy ? encodeGalaxyState(this.galaxy.state) : undefined,
+      galaxyView: this.galaxy?.view,
       reference: this.currentPreset === 'solar' ? this.reference : undefined,
       settings: this.settings,
       simTime: this.simTime,
@@ -588,8 +590,10 @@ export class OrbitalEngine {
     this.nameCounter = state.nameCounter;
     this.mergers = state.mergers;
     this.simTime = state.simTime;
-    if (state.galaxyState)
+    if (state.galaxyState) {
       this.galaxy = new GalaxyField(this.scene, BASE_G * this.settings.gravityG, state.galaxyState);
+      if (state.galaxyView) this.galaxy.view = state.galaxyView;
+    }
     this.reference = state.reference ?? false;
     if (this.reference && this.simTime * DAYS_PER_UNIT > MAX_DAY)
       this.placeReference(this.simTime * DAYS_PER_UNIT);
@@ -871,6 +875,10 @@ export class OrbitalEngine {
     this.clearSelection();
     const look = this.computeBarycenter();
     this.camLerpTarget = { pos: framing(this.currentPreset, this.camera.aspect, preset).add(look), look };
+  }
+
+  public setGalaxyView(view: GalaxyView) {
+    if (this.galaxy) this.galaxy.view = view;
   }
 
   public solarRegion(inner: boolean) {
@@ -2627,6 +2635,10 @@ export class OrbitalEngine {
       this.onStats({
         bodies: this.bodies.length,
         historyLength: this.history.length,
+        disks: this.galaxy && {
+          view: this.galaxy.view,
+          distant: this.galaxy.view === 'starlight' ? null : distantGroups(this.galaxy.state, this.bodies),
+        },
         solarView:
           this.currentPreset === 'solar'
             ? {

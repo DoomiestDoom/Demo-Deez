@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { GalaxyView } from '../types';
 import { decodeGalaxyState, disks, perDisk, randomStream, seedDisk, tracerCount } from './galaxy.ts';
 import type { CelestialBody } from './orbitalEngine';
 
@@ -9,6 +10,7 @@ const side = Math.sqrt(tracerCount);
 // Only its center and local orientation change, in one small texture upload.
 export class GalaxyField {
   readonly state = new Float32Array(tracerCount * 6);
+  private mode: GalaxyView = 'starlight';
   private texels = new Float32Array(tracerCount * 4);
   private field = new THREE.DataTexture(this.texels, side, side, THREE.RGBAFormat, THREE.FloatType);
   private points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -77,6 +79,7 @@ export class GalaxyField {
       uniforms: {
         centers: { value: this.field },
         up: { value: this.poles },
+        origins: { value: false },
         viewport: { value: 1 },
       },
       transparent: true,
@@ -87,6 +90,7 @@ export class GalaxyField {
       vertexShader: /* glsl */ `
         uniform sampler2D centers;
         uniform vec3 up[2];
+        uniform bool origins;
         uniform float viewport;
         attribute vec4 light;
         varying vec4 flux;
@@ -104,7 +108,12 @@ export class GalaxyField {
           float px = viewport * projectionMatrix[1][1] * .5 / max(.01,-view.z);
           float size = px * abs(light.w);
           gl_PointSize = clamp(size, 1.45, 78.);
-          flux = vec4(light.rgb,light.w < 0. ? .43 : 0.) * min(1.,size*size/(gl_PointSize*gl_PointSize));
+          vec3 rgb = light.rgb;
+          if (origins && light.w > 0.) {
+            vec3 tint = i < ${perDisk} ? vec3(.14,.72,1.) : vec3(1.,.48,.10);
+            rgb = tint * dot(rgb,vec3(.3,.6,.1)) * 1.55;
+          }
+          flux = vec4(rgb,light.w < 0. ? .43 : 0.) * min(1.,size*size/(gl_PointSize*gl_PointSize));
         }
       `,
       fragmentShader: /* glsl */ `
@@ -118,6 +127,19 @@ export class GalaxyField {
     this.points = new THREE.Points(geometry, material);
     this.points.frustumCulled = false;
     scene.add(this.points);
+  }
+
+  get view() {
+    return this.mode;
+  }
+
+  set view(mode: GalaxyView) {
+    this.mode = mode;
+    this.points.material.uniforms.origins.value = mode !== 'starlight';
+    // Draw contiguous blocks without renumbering gl_VertexID. Both disks
+    // keep evolving under the same forces even when only one is visible.
+    const block = perDisk * pointsPerSample;
+    this.points.geometry.setDrawRange(mode === 'b' ? block : 0, mode === 'a' || mode === 'b' ? block : 2 * block);
   }
 
   update(bodies: readonly CelestialBody[], height: number) {

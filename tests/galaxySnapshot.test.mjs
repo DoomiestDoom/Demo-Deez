@@ -42,12 +42,14 @@ function scene() {
 
 test('rewind, local saves and links preserve both galaxy cores and the full tracer state', async () => {
   const data = Float32Array.from({ length: tracerCount * 6 }, (_, i) => Math.sin(i));
-  const live = { ...scene(), galaxyState: encodeGalaxyState(data) };
+  const live = { ...scene(), galaxyState: encodeGalaxyState(data), galaxyView: 'origins' };
   const history = new RewindBuffer();
   history.record(captureSnapshot(live));
   live.galaxyState = undefined;
+  live.galaxyView = 'starlight';
   live.bodies.pop();
   const state = history.rewind();
+  assert.equal(state.galaxyView, 'origins');
   assert.deepEqual(
     state.bodies.map((body) => body.galaxyIndex),
     [0, 1],
@@ -63,6 +65,23 @@ test('rewind, local saves and links preserve both galaxy cores and the full trac
   assert.deepEqual(loadSnapshot(saved.id), state);
   globalThis.location = new URL('https://example.test/');
   assert.deepEqual(await readSharedSnapshot(await shareUrl(state)), state);
+});
+
+test('disk filters round-trip in compact links and starlight keeps the original format', async () => {
+  globalThis.location = new URL('https://example.test/');
+  const live = { ...scene(), galaxyState: encodeGalaxyState(new Float32Array(tracerCount * 6)) };
+  const original = captureSnapshot(live);
+  assert.ok(!('galaxyView' in original));
+  assert.deepEqual(captureSnapshot({ ...live, galaxyView: 'starlight' }), original);
+  assert.deepEqual(await readSharedSnapshot(link({ ...original, galaxyView: 'starlight' })), original);
+  assert.deepEqual(await readSharedSnapshot(await shareUrl(original)), original);
+  for (const galaxyView of ['a', 'b']) {
+    const snapshot = captureSnapshot({ ...live, galaxyView });
+    assert.equal(snapshot.galaxyView, galaxyView);
+    assert.deepEqual(await readSharedSnapshot(await shareUrl(snapshot)), snapshot);
+  }
+  await assert.rejects(readSharedSnapshot(link({ ...original, galaxyView: 'c' })));
+  await assert.rejects(readSharedSnapshot(link({ ...original, galaxyState: undefined, galaxyView: 'a' })));
 });
 
 test('disk tracers survive a merger or removal of both cores', async () => {

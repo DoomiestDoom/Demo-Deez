@@ -62,7 +62,7 @@ export const scenes: { id: ScenePresetId; title: string; description: string; ic
   {
     id: 'galaxy',
     title: 'Galaxy Collision',
-    description: 'Spiral disks stretch into tidal tails',
+    description: 'Try Origins to trace each disk’s tidal tails',
     icon: Sparkles,
   },
   { id: 'challenge', title: 'Orbit Challenge', description: 'Guide a planet around the Sun', icon: Rocket },

@@ -1032,6 +1032,19 @@ around 58 seconds. Tap either bright nucleus to follow it and see how
 fast the separation is changing. A negative radial speed means the cores
 are approaching.
 
+Choose **Origins** to follow the 2,048 stellar groups from each disk.
+Disk A starts in blue and disk B in orange. Each group keeps its color
+as the two disks mix. Pause around **00:00:22** and switch between
+**Disk A** and **Disk B** to see where the two tidal tails came from.
+The bright cores stay visible. **Starlight** restores the original colors.
+
+The counts show how many groups from each disk are currently more than
+30 model units from the nearest core, measured in 3D. Both disks start
+inside that distance. Groups can fall back, so the counts can go down.
+After the cores merge, both counts use the remaining core. Switching
+views leaves the motion unchanged. Saves, shared links and rewind
+checkpoints remember the view.
+
 ![Two spiral disks at the beginning of Galaxy Collision](docs/galaxy-collision.png)
 
 The disks begin with [trailing spiral arms](https://galaxiesbook.org/chapters/IV-04.-Internal-Evolution-in-Galaxies_3-Spiral-structure.html).

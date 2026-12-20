@@ -17,7 +17,7 @@ function check(ok: unknown): asserts ok {
 const header = {
   preset: 'solar', reference: true, simTime: 0, mergers: 0, nextId: 11, nameCounter: 0,
   selectedBodyId: null, mission: undefined, catalog: undefined, galaxyState: undefined,
-  position: [0, 0, 0], target: [0, 0, 0],
+  position: [0, 0, 0], target: [0, 0, 0], galaxyView: undefined,
 } satisfies Omit<Snapshot, 'settings' | 'bodies' | 'version'>;
 
 const settings: EngineSettings = {

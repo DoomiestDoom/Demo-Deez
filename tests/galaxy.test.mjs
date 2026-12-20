@@ -5,6 +5,7 @@ import {
   advanceDisk,
   armAngle,
   disks,
+  distantGroups,
   haloSq,
   perDisk,
   seedDisk,
@@ -58,6 +59,24 @@ test('both tilted disks rotate against the outward winding of their arms', () =>
   }
 });
 
+test('distant groups keep their disk of origin and use the nearest surviving core in 3D', () => {
+  const a = { galaxyIndex: 0, pos: new Vector3() };
+  const b = { galaxyIndex: 1, pos: new Vector3(90, 0, 0) };
+  const star = { pos: new Vector3(0, 0, -31) };
+  const state = new Float32Array(6 * tracerCount);
+  state.set([0, 18, 24, 100, 0, 0]); // Exactly 30 units away, regardless of velocity.
+  state.set([90, 0, 1], 6); // Group A near core B.
+  state.set([0, 18, 24.01], 6 * (perDisk - 1));
+  state.set([0, 0, -31], 6 * perDisk);
+  state.set([0, -31, 0], 6 * (tracerCount - 1));
+  const before = state.slice();
+  assert.deepEqual(distantGroups(state, [star, b, a]), [1, 2]);
+  assert.deepEqual(distantGroups(state, [a, star]), [2, 2]);
+  assert.deepEqual(distantGroups(state, [b]), [perDisk - 1, perDisk]);
+  assert.equal(distantGroups(state, [star]), null);
+  assert.deepEqual(state, before);
+});
+
 test('the pair grazes before merging and pulls stellar groups into extended tails', () => {
   const { bodies, state } = encounter();
   const h = 1 / 480;
@@ -69,16 +88,20 @@ test('the pair grazes before merging and pulls stellar groups into extended tail
       assert.ok(sum.length() < 1e-7);
     }
   }
-  const distant = () => {
+  const checkTails = () => {
     let count = 0;
-    for (let i = 0; i < state.length; i += 6) {
-      const p = new Vector3().fromArray(state, i);
-      if (bodies.every((b) => p.distanceTo(b.pos) > 27)) count++;
+    const expected = [0, 0];
+    for (let i = 0; i < tracerCount; i++) {
+      const p = new Vector3().fromArray(state, 6 * i);
+      const nearest = Math.min(...bodies.map((b) => p.distanceTo(b.pos)));
+      if (nearest > 27) count++;
+      if (nearest > 30) expected[Math.floor(i / perDisk)]++;
     }
+    assert.deepEqual(distantGroups(state, bodies), expected);
     return count;
   };
   checkCenter();
-  assert.equal(distant(), 0);
+  assert.equal(checkTails(), 0);
   let first = Infinity,
     contact = null;
   refresh();
@@ -89,7 +112,7 @@ test('the pair grazes before merging and pulls stellar groups into extended tail
     if (i * h === 4) {
       assert.ok(first > 10 && first < 20);
       assert.ok(bodies[0].pos.distanceTo(bodies[1].pos) > first + 5);
-      assert.ok(distant() > tracerCount / 10);
+      assert.ok(checkTails() > tracerCount / 10);
     }
     if (bodies.length === 2 && touching(...bodies)) {
       contact = (i * h) / pace('galaxy');
@@ -99,6 +122,7 @@ test('the pair grazes before merging and pulls stellar groups into extended tail
     }
   }
   checkCenter();
+  checkTails();
   assert.ok(contact > 45 && contact < 75);
   assert.ok(state.every(Number.isFinite));
   assert.equal(bodies[0].mass, 800);

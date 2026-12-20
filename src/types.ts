@@ -10,6 +10,7 @@ export type CollisionMode = 'merge' | 'shatter' | 'bounce';
 export type SoundPatch = 'crystal' | 'harp' | 'synth' | 'pulsar';
 
 export type CameraPreset = 'angled' | 'top' | 'ecliptic';
+export type GalaxyView = 'starlight' | 'origins' | 'a' | 'b';
 
 export type MoonPlanet = 3 | 4 | 5 | 6 | 7 | 8;
 export type CatalogGroup = 'main' | 'kuiper' | 0 | MoonPlanet;
@@ -87,6 +88,7 @@ export interface BeltPreview {
 export interface EngineStats {
   bodies: number;
   historyLength: number;
+  disks?: { view: GalaxyView; distant: [number, number] | null };
   solarView?: {
     inner: boolean;
     closeUp: boolean;

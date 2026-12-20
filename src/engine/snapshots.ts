@@ -1,4 +1,4 @@
-import type { CatalogFocus, BodyClass, EngineSettings, ScenePresetId } from '../types.ts';
+import type { CatalogFocus, BodyClass, EngineSettings, GalaxyView, ScenePresetId } from '../types.ts';
 import { LAST_DAY, MIN_DAY, ONE_YEAR, REAL_TIME, DEEP_RATES, type PlanetCalendar } from './calendar.ts';
 import { packSnapshot, packView, unpackSnapshot, unpackView } from './snapshotLink.ts';
 import { DAYS_PER_UNIT } from './solar.ts';
@@ -34,6 +34,7 @@ export interface Snapshot {
   reference?: boolean;
   catalog?: CatalogFocus;
   galaxyState?: string;
+  galaxyView?: GalaxyView;
   settings: EngineSettings;
   simTime: number;
   mergers: number;
@@ -58,6 +59,12 @@ interface LiveState extends Omit<Snapshot, 'version' | 'bodies' | 'position' | '
 
 const point = ({ x, y, z }: Vector): Point => [x, y, z];
 
+// Older encounters already use starlight. Keep their saves and links unchanged.
+function galaxyFields(galaxyState?: string, galaxyView?: GalaxyView) {
+  if (!galaxyState || !galaxyView || galaxyView === 'starlight') return { galaxyState };
+  return { galaxyState, galaxyView };
+}
+
 // The renderer, trail buffers, visual effects and cached accelerations are transient.
 // Explicitly copy vectors so even in-memory checkpoints survive later integration.
 export function captureSnapshot(state: LiveState): Snapshot {
@@ -65,7 +72,7 @@ export function captureSnapshot(state: LiveState): Snapshot {
     version: 2,
     preset: state.preset,
     reference: state.reference,
-    galaxyState: state.preset === 'galaxy' ? state.galaxyState : undefined,
+    ...galaxyFields(state.preset === 'galaxy' ? state.galaxyState : undefined, state.galaxyView),
     catalog: state.catalog && { name: undefined, wide: undefined, closeUp: undefined, ...state.catalog },
     settings: {
       ...state.settings,
@@ -239,6 +246,11 @@ function parseSnapshot(value: unknown): Snapshot {
     check(preset === 'galaxy' && typeof galaxyState === 'string');
     decodeGalaxyState(galaxyState);
   }
+  let galaxyView: GalaxyView | undefined;
+  if (s.galaxyView !== undefined) {
+    check(galaxyState !== undefined);
+    galaxyView = choice(s.galaxyView, ['starlight', 'origins', 'a', 'b']);
+  }
   const nextId = integer(s.nextId, 1);
   const ids = new Set<number>();
   const cores = new Set<number>();
@@ -327,7 +339,7 @@ function parseSnapshot(value: unknown): Snapshot {
     preset,
     reference,
     catalog,
-    galaxyState,
+    ...galaxyFields(galaxyState, galaxyView),
     settings,
     simTime,
     mergers: integer(s.mergers),

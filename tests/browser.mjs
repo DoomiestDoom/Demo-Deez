@@ -681,6 +681,8 @@ async function checkGuide(page, button, activate) {
   assert.ok(extra);
   await picker.selectOption({ label: extra.name });
   assert.equal(await title.textContent(), extra.name);
+  await picker.selectOption({ label: 'Galaxy Collision scene' });
+  assert.match(await guide.locator('#guide-description').textContent(), /Origins.*tidal tails/);
   await button('Skip tour').tap();
   await guide.waitFor({ state: 'hidden' });
 
@@ -1498,11 +1500,33 @@ offlineTest(
     await page.locator('.scenes .choice').filter({ hasText: 'Galaxy Collision' }).press('Enter');
     await count(2);
     assert.equal(await page.locator('.body-labels button:visible').count(), 0);
-    // Tap the upper nucleus in the initial portrait framing, without relying on a label.
+    // Tap the upper nucleus in the initial portrait framing, before changing the viewport.
     await page.touchscreen.tap(145, 338);
     await page.locator('.inspect').getByText('Approaching').waitFor();
     await activate('Focus camera');
     await activate('Close panel');
+    const disks = page.getByRole('navigation', { name: 'Galaxy Collision disks' });
+    const activeDisk = (name) => disks.getByRole('button', { name, pressed: true }).waitFor();
+    await activeDisk('Starlight');
+    await button('Origins').tap();
+    await activeDisk('Origins');
+    assert.deepEqual(await disks.locator('.disk-counts [data-disk]').allTextContents(), [
+      'A 0 / 2,048', 'B 0 / 2,048',
+    ]);
+    await activate('Disk A');
+    await activeDisk('Disk A');
+    // The portrait camera toolbar must leave the disk controls reachable.
+    await page.setViewportSize({ width: 320, height: 320 });
+    await button('Disk B').tap();
+    await activeDisk('Disk B');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.querySelector('.canvas-host canvas').clientHeight === 844);
+    await activate('Reset system');
+    await activeDisk('Starlight');
+    await activate('Rewind one checkpoint');
+    await activeDisk('Disk B');
+    await activate('Starlight');
+    await disks.locator('.disk-counts').waitFor({ state: 'hidden' });
     await activate('Galaxy Collision');
     await page.locator('.scenes .choice').filter({ hasText: 'Orbit Challenge' }).press('Enter');
     await count(1);

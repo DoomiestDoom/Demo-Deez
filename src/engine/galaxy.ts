@@ -40,6 +40,26 @@ interface Source {
   galaxyIndex?: 0 | 1;
 }
 
+// A fixed ruler just outside both initial disks. Measure each group's
+// center in 3D, even if its original nucleus is gone or the view hides it.
+export const outerDistance = 30;
+
+export function distantGroups(
+  state: Float32Array,
+  bodies: readonly Pick<Source, 'pos' | 'galaxyIndex'>[],
+): [number, number] | null {
+  const cores = bodies.filter((body) => body.galaxyIndex !== undefined);
+  if (!cores.length) return null;
+  const counts: [number, number] = [0, 0];
+  const center = new Vector3();
+  for (let i = 0; i < tracerCount; i++) {
+    center.fromArray(state, 6 * i);
+    if (cores.every((core) => center.distanceToSquared(core.pos) > outerDistance ** 2))
+      counts[i < perDisk ? 0 : 1]++;
+  }
+  return counts;
+}
+
 // Each sample represents a small stellar association. Its luminosity and
 // substructure are seeded separately so restoring motion also restores detail.
 export function seedDisk(

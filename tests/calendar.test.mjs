@@ -13,6 +13,7 @@ import {
   ONE_YEAR,
   PlanetCalendar,
   REAL_TIME,
+  atTime,
   dayOf,
   isoDay,
   solarClock,
@@ -153,6 +154,48 @@ test('dates and clocks round consistently at midnight and whole seconds', () => 
     assert.equal(solarClock(day + 1 / 86400), '00:00:01');
     assert.equal(solarClock(day - 1 / 86400), '23:59:59');
   }
+});
+
+test('TDB time entry is independent of local clocks, leap days and the ephemeris cutoff', () => {
+  assert.equal(atTime(MIN_DAY, 0), MIN_DAY);
+  assert.equal(atTime(dayOf('2149-12-31'), 86399), MAX_DAY);
+  for (const [date, hour, minute, second] of [
+    ['1850-01-01', 0, 0, 1],
+    ['2000-02-29', 12, 34, 56],
+    ['2025-12-31', 23, 59, 59],
+    ['2026-03-08', 2, 30, 0], // Missing hour in America/Chicago
+    ['2026-11-01', 1, 30, 0], // Repeated hour
+    ['2100-03-01', 0, 0, 0],
+    ['2149-12-31', 23, 59, 59],
+    ['2400-02-29', 7, 8, 9],
+    ['9999-12-31', 0, 0, 2],
+    ['275760-09-13', 0, 0, 1],
+    ['275760-09-13', 23, 59, 59],
+  ]) {
+    const time = [hour, minute, second].map((v) => String(v).padStart(2, '0')).join(':');
+    const day = atTime(dayOf(date), hour * 3600 + minute * 60 + second);
+    for (const value of [day, (day / DAYS_PER_UNIT) * DAYS_PER_UNIT]) {
+      assert.equal(isoDay(value), date);
+      assert.equal(solarClock(value), time, date);
+    }
+  }
+  // Keep real sub-second playback on the current second.
+  for (const date of ['1850-01-01', '2026-01-01', '9999-12-31', '275760-09-13']) {
+    const day = atTime(dayOf(date), 43200) - 0.01 / 86400;
+    assert.equal(solarClock((day / DAYS_PER_UNIT) * DAYS_PER_UNIT), '11:59:59');
+  }
+});
+
+test('time entry rejects invalid dates and fields instead of rolling into the next day', () => {
+  for (const day of [MIN_DAY - 1, dayOf('2100-02-29'), 0.5, NaN, Infinity, LAST_DAY + 1]) {
+    assert.ok(Number.isNaN(atTime(day, 0)));
+  }
+  for (const value of [-1, 0.5, NaN, Infinity, '1', undefined, 86400]) {
+    assert.ok(Number.isNaN(atTime(0, value)));
+  }
+  assert.ok(Number.isNaN(atTime(LAST_DAY, 1)));
+  assert.ok(Number.isNaN(atTime(LAST_DAY, 86399)));
+  assert.equal(atTime(LAST_DAY, 0), LAST_DAY);
 });
 
 test('playback rates advance one second, one hour or one Julian year per second', () => {

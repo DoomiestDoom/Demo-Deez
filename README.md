@@ -282,11 +282,18 @@ Controls and labels fade after four seconds of inactivity. Tap once to
 bring them back without activating a tool, or move the pointer. Menus
 stay visible while you browse, search or edit settings.
 
-- Click the **date** and choose **Go to date** to pause at midnight on
-  any day from 1850 onward. Use **Enter year** to jump straight to 1 January,
-  including years beyond the browser calendar. **Now** follows the current time at one
-  simulated second per second. The clock uses barycentric dynamical time
-  (TDB). Positions are geometric, without light travel time to an observer.
+- Open **Simulation date** to choose a day from 1850 onward. Time starts
+  at midnight. Drag the slider through the day or choose the hour, minute
+  and second on the 24-hour clock. With the slider focused, the arrow keys
+  move one second. **Home** selects midnight and **End** selects 23:59:59.
+- Try **29 February 2000**. The Moon preview changes from 33.1% lit at
+  midnight to 28.5% at **12:34:56** and 24.6% at the end of the day.
+  **Go to date** pauses at the chosen instant. **Rewind** takes you back.
+  The clock uses barycentric dynamical time (TDB), independent of local
+  time zones. Positions are geometric, without light travel time to an observer.
+- **Enter year** always jumps to 1 January at midnight, including years
+  beyond the browser calendar. **Now** follows the current time at one
+  simulated second per second.
 - Open **Playback speed** to choose real time, one hour per second or
   accelerated playback. **1×** is four days per second. Rates up to
   **1B yr/s** are available in the unedited Solar System. Editing orbits
@@ -511,7 +518,7 @@ Drag the distance graph or use the left and right arrows to explore
 up to 30 days on either side. **Closest** returns to the minimum.
 **Go to date** pauses at the displayed minute with Earth on the left
 and the planet on the right. **Rewind** restores your previous state.
-**Date entry** returns to the original date field without making a jump.
+**Date entry** restores your original date and time without making a jump.
 
 The [finder](src/engine/approaches.ts) samples the offline
 [planetary tracks](docs/planet-paths.md) daily and refines each minimum
@@ -541,8 +548,10 @@ Choose a phase time to preview a new Moon, first quarter, full Moon or
 last quarter. Try **May 2026** to compare the full Moons on the 1st and
 31st. Picking a day in the grid returns the preview to midnight TDB.
 
-Browsing leaves the simulation alone. **Date entry** copies the selected
-day back to the date field. **Go to date** pauses at the time shown.
+Browsing leaves the simulation alone. The preview opens at the time you
+set in **Simulation date**. **Date entry** copies the displayed date and
+time back to the form, including a selected phase time. **Go to date**
+pauses at the time shown.
 In an edited system, this restores the reference positions. Rewind returns
 to your edits. The Moon icon beside the clock, where space permits, tracks
 the current simulation time in the reference Solar System.
@@ -662,8 +671,9 @@ still be visited. Flight time is compressed. When the distance is unknown,
 Orbitona opens the destination directly and omits its surrounding star field.
 
 Choose **Play orbits** to start an independent clock at the Solar System's
-date. Pick a date or speed, including real time, or tap a planet to follow
-it. **System** restores the full view. **Find a system** starts another
+date. Open **Simulation date** to set a date and time to the second in TDB.
+Choose a speed, including real time, or tap a planet to follow it.
+**System** restores the full view. **Find a system** starts another
 journey. **Solar System** returns you to the original calendar.
 
 The [offline catalog](docs/exoplanets.md) covers 6,488 confirmed entries

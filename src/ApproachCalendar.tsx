@@ -82,8 +82,6 @@ export const ApproachCalendar = memo(function ApproachCalendar({
   const visit = (day: number) => {
     engine.goToApproach(day, chosen.index);
     close();
-    // The date button stays mounted. A delayed focus could steal the next keystroke.
-    document.querySelector<HTMLButtonElement>('.date-button')?.focus({ preventScroll: true });
   };
   return (
     <>

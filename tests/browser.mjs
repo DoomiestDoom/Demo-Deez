@@ -406,6 +406,44 @@ async function checkDiscoveries(page, button) {
   assert.equal(await progress(), before);
 }
 
+async function checkTimeEntry(page, button, activate) {
+  const time = page.getByRole('slider', { name: 'Time of day' });
+  const date = page.locator('.date-button span');
+  await activate('Simulation date');
+  assert.match(await button('Simulation date').getAttribute('data-guide'), /hour, minute and second in TDB/);
+  await page.locator('input[type=date]').fill('2000-02-29');
+  assert.equal(await time.getAttribute('aria-valuetext'), '00:00:00 TDB');
+  const moon = page.locator('.moon-link');
+  assert.match(await moon.textContent(), /33\.1% lit/);
+  await time.press('End');
+  assert.equal(await time.getAttribute('aria-valuetext'), '23:59:59 TDB');
+  assert.match(await moon.textContent(), /24\.6% lit/);
+  for (const [name, value] of [['Hour', '12'], ['Minute', '34'], ['Second', '55']]) {
+    await page.getByRole('combobox', { name, exact: true }).selectOption(value);
+  }
+  await time.press('ArrowRight');
+  assert.equal(await time.getAttribute('aria-valuetext'), '12:34:56 TDB');
+  assert.match(await moon.textContent(), /28\.5% lit/);
+  await moon.tap();
+  assert.equal(await page.locator('.moon-preview time').textContent(), '29 Feb 2000 · 12:34:56 TDB');
+  assert.equal(await page.locator('.moon-days [aria-current=date]').textContent(), '29');
+  await activate('Date entry');
+  assert.equal(await time.getAttribute('aria-valuetext'), '12:34:56 TDB');
+  assert.equal(await date.textContent(), '01 Jan 2026');
+  await activate('Go to date');
+  await date.filter({ hasText: '29 Feb 2000' }).waitFor();
+  assert.equal(await button('Simulation date').getAttribute('aria-description'), '29 Feb 2000 · 12:34:56 TDB');
+  assert.ok(await button('Simulation date').evaluate((el) => el.matches(':focus')));
+  assert.equal(await page.locator('.date-button time').textContent(), '12:34:56');
+  assert.match(await button('Simulation date').getAttribute('title'), /28\.5% lit/);
+  await page.setViewportSize({ width: 844, height: 390 });
+  assert.ok(await page.locator('.date-button time').isVisible());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button('Play').waitFor();
+  await activate('Rewind one checkpoint');
+  await date.filter({ hasText: '01 Jan 2026' }).waitFor();
+}
+
 async function checkApproaches(page, button, activate) {
   const panel = page.getByRole('region', { name: 'Closest approaches' });
   const year = panel.getByRole('combobox', { name: 'Approach year' });
@@ -413,6 +451,7 @@ async function checkApproaches(page, button, activate) {
   const date = page.locator('.date-button span');
   await activate('Simulation date');
   await page.locator('input[type=date]').fill('2026-10-20');
+  await page.getByRole('combobox', { name: 'Second', exact: true }).selectOption('17');
   await button('Closest approaches').tap();
   await panel.getByText('40.81 million km', { exact: true }).waitFor();
   assert.equal(await panel.locator('.approach-list button').count(), 8);
@@ -457,6 +496,7 @@ async function checkApproaches(page, button, activate) {
   await button('Date entry').tap();
   await page.locator('.approach-link:focus').waitFor();
   assert.equal(await page.locator('input[type=date]').inputValue(), '2026-10-20');
+  assert.equal(await page.getByRole('slider', { name: 'Time of day' }).inputValue(), '17');
   assert.equal(await date.textContent(), '01 Jan 2026');
   await activate('Closest approaches');
   await activate('Go to date');
@@ -981,6 +1021,11 @@ offlineTest(
     await page.locator('.gravity-status', { hasText: '3 masses' }).waitFor();
     await activate('Pause');
     assert.equal(await button('Mutual gravity').getAttribute('aria-pressed'), 'true');
+    await activate('Simulation date');
+    await page.getByRole('slider', { name: 'Time of day' }).press('End');
+    await activate('Go to date');
+    await page.locator('.exo-time', { hasText: '23:59:59 TDB' }).waitFor();
+    assert.equal(await button('Mutual gravity').getAttribute('aria-pressed'), 'true');
     await activate('Back to Solar System');
     assert.equal(await page.locator('.exo-labels').count(), 0);
     assert.equal(await page.locator('.date-button span').textContent(), '01 Jan 2026');
@@ -1374,6 +1419,7 @@ offlineTest(
     await checkRewindHistory(page, button, activate, count);
     await activate('Reset system');
     await page.getByText('01 Jan 2026', { exact: true }).waitFor();
+    await checkTimeEntry(page, button, activate);
     await checkApproaches(page, button, activate);
     await activate('Simulation date');
     const moonLink = page.locator('.moon-link');

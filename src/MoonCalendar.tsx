@@ -26,12 +26,11 @@ type CalendarProps = { engine: OrbitalEngine; day: number };
 export const MoonLink = memo(function MoonLink({
   engine, day, open, returning,
 }: CalendarProps & { open: (day: number) => void; returning: boolean }) {
-  const month = useMonth(engine, day);
-  const phase = month[day - month[0].day];
+  const phase = useMemo(() => engine.previewMoon(day), [engine, day]);
   return (
     <button type="button" className="moon-link" autoFocus={returning} onClick={() => open(day)}>
       <MoonPortrait phase={phase} />
-      <span>Moon phases<small>{phaseLabel(phase)}</small></span>
+      <span>Moon phases<small aria-live="polite">{phaseLabel(phase)}</small></span>
       <ChevronRight aria-hidden="true" />
     </button>
   );
@@ -46,22 +45,22 @@ export function MoonCalendar({
 }) {
   // Keep the event distinct from its date, even when it rounds to midnight.
   const [choice, select] = useState<number | MoonDay>(day);
-  const selected = typeof choice === 'number' ? choice : wholeDay(choice.day);
+  const selected = wholeDay(typeof choice === 'number' ? choice : choice.day);
   const month = useMonth(engine, selected);
   const first = month[0].day;
-  const current = typeof choice === 'number' ? month[selected - first] : choice;
+  const current = useMemo(() => {
+    if (typeof choice !== 'number') return choice;
+    return choice === selected ? month[selected - first] : engine.previewMoon(choice);
+  }, [choice, selected, month, first, engine]);
   const [paths] = useState(() => engine.previewPaths());
   const events = useMemo(() => moonEvents(paths, first), [paths, first]);
-  const visit = () => {
-    jump(current.day);
-    document.querySelector<HTMLButtonElement>('.date-button')?.focus({ preventScroll: true });
-  };
+  const time = typeof choice === 'number' && choice !== selected ? solarClock(choice) : eventTime(current.day);
   return (
     <>
       <div className="moon-preview" role="status" aria-atomic="true">
         <MoonPortrait phase={current} />
         <div>
-          <time>{dateLabel(selected)} · {eventTime(current.day)} TDB</time>
+          <time>{dateLabel(selected)} · {time} TDB</time>
           <strong>{current.name}</strong>
           <small>{lit(current)} · {Math.round(current.distanceKm).toLocaleString('en-US')} km</small>
         </div>
@@ -69,27 +68,29 @@ export function MoonCalendar({
       <MonthGrid
         month={month} selected={selected} select={select}
         events={events} activeEvent={typeof choice === 'number' ? undefined : choice.day}
+        atMidnight={choice === selected}
       />
       <p className="note">
         Phase times are estimates in TDB. Choose a day for midnight. Waxing moons are lit on the right. Eclipse shadows are omitted.
       </p>
       {!reference && <p className="note">Go to date restores the original system. Rewind returns to your edits.</p>}
       <div className="row">
-        <button className="secondary" onClick={() => back(selected)}><ArrowLeft /> Date entry</button>
-        <button className="primary" onClick={visit}><CalendarDays /> Go to date</button>
+        <button className="secondary" onClick={() => back(current.day)}><ArrowLeft /> Date entry</button>
+        <button className="primary" onClick={() => jump(current.day)}><CalendarDays /> Go to date</button>
       </div>
     </>
   );
 }
 
 const MonthGrid = memo(function MonthGrid({
-  month, selected, select, events, activeEvent,
+  month, selected, select, events, activeEvent, atMidnight,
 }: {
   month: MoonDay[];
   selected: number;
   select: (choice: number | MoonDay) => void;
   events: MoonDay[];
   activeEvent?: number;
+  atMidnight: boolean;
 }) {
   const first = month[0].day;
   const { year, month: monthNumber } = calendarParts(first);
@@ -159,8 +160,8 @@ const MonthGrid = memo(function MonthGrid({
           <button
             key={sample.day}
             style={index === 0 ? { gridColumnStart: start.getUTCDay() + 1 } : undefined}
-            aria-pressed={activeEvent === undefined && sample.day === selected}
-            aria-current={activeEvent !== undefined && sample.day === selected ? 'date' : undefined}
+            aria-pressed={atMidnight && sample.day === selected}
+            aria-current={!atMidnight && sample.day === selected ? 'date' : undefined}
             tabIndex={sample.day === selected ? 0 : -1}
             aria-label={dateLabel(sample.day) + ' · 00:00 TDB · ' + phaseLabel(sample)}
             onClick={() => select(sample.day)}

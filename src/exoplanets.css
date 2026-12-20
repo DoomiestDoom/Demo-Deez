@@ -416,6 +416,13 @@
   .exo-bottom small {
     display: none;
   }
+  .exo-bottom .exo-time {
+    display: block;
+    position: absolute;
+    right: 6px;
+    bottom: calc(100% + 3px);
+    font: 500 10px var(--mono);
+  }
   .exo-title {
     top: calc(var(--top) + 44px);
   }

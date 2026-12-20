@@ -48,7 +48,7 @@ import { systemFraming, systemViewport } from './tnoView';
 import { catalogFit, SolarCatalog } from './solarCatalog';
 import { alignSolarFrame, massCenter } from './solarCenter';
 import { solarReadings } from './lightTime';
-import { moonMonth, moonPhase } from './moonPhase';
+import { moonAt, moonMonth, moonPhase } from './moonPhase';
 import { PlanetPaths } from './planetPaths';
 import { PlanetCalendar, PlaybackClock, validDay, LAST_DAY, MAX_DAY, REAL_TIME, todayTDB } from './calendar';
 import { setFuture } from './solarFuture';
@@ -724,6 +724,10 @@ export class OrbitalEngine {
 
   public moonMonth(day: number) {
     return moonMonth(calendar, day);
+  }
+
+  public previewMoon(day: number) {
+    return moonAt(calendar, day);
   }
 
   public previewPaths() {

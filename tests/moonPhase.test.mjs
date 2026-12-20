@@ -3,12 +3,29 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { MAX_DAY, MIN_DAY, PlanetCalendar, dayOf, isoDay } from '../src/engine/calendar.ts';
-import { moonEvents, moonMonth, moonPhase } from '../src/engine/moonPhase.ts';
+import { moonAt, moonEvents, moonMonth, moonPhase } from '../src/engine/moonPhase.ts';
 import { PlanetPaths } from '../src/engine/planetPaths.ts';
 import { KM_PER_UNIT, solarBodies } from '../src/engine/solar.ts';
 
 const calendar = new PlanetCalendar(readFileSync(new URL('../src/engine/planetEpochs.bin', import.meta.url)));
 const paths = new PlanetPaths(calendar);
+
+test('the time slider previews the Moon at the entered second, including before the epoch', () => {
+  const leap = dayOf('2000-02-29');
+  const bodies = solarBodies().map((b) => ({ ...b, acc: new Vector3() }));
+  for (const day of [MIN_DAY, leap, leap + 45296 / 86400, -1 / 86400, 0, MAX_DAY]) {
+    const sample = moonAt(calendar, day);
+    calendar.set(bodies, day);
+    const [sun, , , earth, , , , , , moon] = bodies;
+    const angle = earth.pos.clone().sub(moon.pos).angleTo(sun.pos.clone().sub(moon.pos));
+    assert.equal(sample.day, day);
+    assert.ok(Math.abs(sample.illuminated - (1 + Math.cos(angle)) / 2) < 1e-12);
+    assert.equal(sample.distanceKm, moon.pos.distanceTo(earth.pos) * KM_PER_UNIT);
+  }
+  assert.equal((moonAt(calendar, leap).illuminated * 100).toFixed(1), '33.1');
+  assert.equal((moonAt(calendar, leap + 45296 / 86400).illuminated * 100).toFixed(1), '28.5');
+  assert.throws(() => moonAt(calendar, MAX_DAY + 1 / 86400), /Invalid/);
+});
 
 test('the visible fraction uses the 3D angle at the Moon, with waxing in the Y-up ecliptic frame', () => {
   const earth = new Vector3(7, 9, -3);

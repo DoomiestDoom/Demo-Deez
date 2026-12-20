@@ -49,6 +49,14 @@ export function moonPhase(sun: Vector3, earth: Vector3, moon: Vector3): MoonPhas
 
 const phaseNames = ['New Moon', 'First quarter', 'Full Moon', 'Last quarter'];
 
+// Match a direct jump at the chosen second, without moving the live bodies
+// or constructing a whole month for each movement of the time slider.
+export function moonAt(calendar: PlanetCalendar, day: number): MoonDay {
+  const bodies = solarBodies().map((body) => ({ ...body, acc: new Vector3() }));
+  calendar.set(bodies, day);
+  return { day, ...moonPhase(bodies[0].pos, bodies[3].pos, bodies[9].pos) };
+}
+
 // Find geometric phase crossings on the same offline tracks as the approach
 // calendar. Almanacs use apparent longitudes, so these are model estimates.
 export function moonEvents(paths: PlanetPaths, day: number): MoonDay[] {

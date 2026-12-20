@@ -63,7 +63,7 @@ import {
 } from './engine/calendar';
 import { visitEvolution, type VisitEpoch } from './engine/exoEvolution';
 import { ExoGravity, gravityUnavailable } from './engine/exoGravity';
-import { DateForm } from './SolarDate';
+import { dateDescription, DateForm } from './SolarDate';
 import { OrbitPreview } from './OrbitPreview';
 import { previewTarget } from './engine/orbitPreview';
 import { TransitPreview } from './TransitPreview';
@@ -809,6 +809,7 @@ export function ExoExplorer({
     play(now);
     if (now) speed(real);
     menu(null);
+    document.querySelector<HTMLButtonElement>('.exo-clock .mw-calendar')?.focus({ preventScroll: true });
   };
   const warning =
     !model && h.stars > 1 && !focus
@@ -1102,6 +1103,7 @@ export function ExoExplorer({
                 <button
                   className={days > 1e10 ? 'mw-calendar deep-time' : 'mw-calendar'}
                   aria-label="Simulation date"
+                  aria-description={dateDescription(days)}
                   onClick={() => menu(panel === 'date' ? null : 'date')}
                 >
                   <CalendarDays />
@@ -1140,7 +1142,9 @@ export function ExoExplorer({
                 </label>
               </div>
             )}
-            {rate < 1 && days < 1e10 && hasClock && !previewing && <small>{solarClock(days)} TDB</small>}
+            {(!playing || rate < 1) && days < 1e10 && hasClock && !previewing && (
+              <small className="exo-time">{solarClock(days)} TDB</small>
+            )}
           </div>
         </>
       )}

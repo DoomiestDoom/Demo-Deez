@@ -64,6 +64,16 @@ export function dayOf(iso: string) {
   return day <= LAST_DAY ? day : NaN;
 }
 
+// A TDB day always has 86,400 seconds, even when the local clock skips
+// or repeats an hour. Keep year-only dates valid beyond browser Date limits.
+export function atTime(midnight: number, seconds: number) {
+  if (!validDay(midnight) || !Number.isInteger(midnight) ||
+      !Number.isInteger(seconds) || seconds < 0 || seconds >= 86400) return NaN;
+  const day = midnight + seconds / 86400;
+  // At very large years a second can disappear or round into the next day.
+  return wholeDay(day) === midnight && Math.round((day - midnight) * 86400) === seconds ? day : NaN;
+}
+
 export function yearAt(days: number) {
   return calendarParts(days).year;
 }
@@ -80,8 +90,15 @@ export function todayTDB() {
 }
 
 export function solarClock(day: number) {
-  const fraction = day - wholeDay(day);
-  const t = Math.min(86399, Math.floor((Math.max(0, fraction) + 1e-10) * 86400));
+  const midnight = wholeDay(day);
+  const fraction = Math.max(0, day - midnight);
+  const elapsed = (fraction + 1e-10) * 86400;
+  // At distant dates a whole second can round down, either directly or
+  // on the trip through simulation units. Only snap to those exact values.
+  const nearest = Math.round(elapsed);
+  const boundary = midnight + nearest / 86400;
+  const onBoundary = day === boundary || day === (boundary / DAYS_PER_UNIT) * DAYS_PER_UNIT;
+  const t = Math.min(86399, onBoundary ? nearest : Math.floor(elapsed));
   return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]
     .map((n) => String(n).padStart(2, '0'))
     .join(':');

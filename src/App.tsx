@@ -50,7 +50,7 @@ import { scenes, tools, Panel, Library, Settings, ViewOptions, Help, Inspector, 
 import { CatalogPanel } from './CatalogPanel';
 import { GalaxyDisks } from './GalaxyDisks';
 import { MilkyWay, GalaxyIcon } from './MilkyWay';
-import { SolarDate } from './SolarDate';
+import { dateDescription, SolarDate } from './SolarDate';
 import { MoonDisc } from './MoonPortrait';
 import { phaseLabel } from './MoonCalendar';
 import { LightTime, LightTimeLink } from './LightTime';
@@ -981,15 +981,16 @@ export default function App() {
             {preset === 'solar' ? (
               <button
                 className="date-button"
-                data-guide="Choose a date or use Moon phases to jump to a full Moon, new Moon or quarter. In Closest approaches, pick Venus in 2026 and tap a disk or drag the graph to watch its crescent change. Now returns to the present."
+                data-guide="Drag through a day to watch the Moon change, or set the hour, minute and second in TDB. Go to date pauses there. Pick a phase in Moon phases or a planet in Closest approaches. Now returns to the present."
                 aria-label="Simulation date"
+                aria-description={dateDescription(days)}
                 title={stats?.solarView?.moon && phaseLabel(stats.solarView.moon)}
                 aria-expanded={menu === 'date'}
                 onClick={() => toggle('date')}
               >
                 {stats?.solarView?.moon ? <MoonDisc phase={stats.solarView.moon} /> : <Clock3 />}
                 <span>{solarDate(simTime)}</span>
-                {settings.timeScale < 0.1 && days < 1e10 && <time>{solarClock(days)}</time>}
+                {(settings.paused || settings.timeScale < 0.1) && days < 1e10 && <time>{solarClock(days)}</time>}
                 <ChevronDown />
               </button>
             ) : (

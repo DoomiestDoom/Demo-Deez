@@ -36,7 +36,7 @@ import { ExoExplorer, SystemFinder } from './ExoExplorer';
 import { fromStar, type Destination } from './engine/stellarTravel';
 import type { FocusBody } from './engine/exoScene';
 import { GalaxyMap } from './GalaxyMap';
-import { SolarDate } from './SolarDate';
+import { dateDescription, SolarDate } from './SolarDate';
 import type { OrbitalEngine } from './engine/orbitalEngine';
 import type { EngineSettings } from './types';
 import './milkyWay.css';
@@ -508,14 +508,15 @@ export function MilkyWay({
                 />
               </div>
               {days > MAX_DAY && <small className="future-model">{futureModel(days)}</small>}
-              {!settings.paused && settings.timeScale === REAL_TIME && days < 1e10 && (
-                <small>Real time · {solarClock(days)} TDB</small>
+              {(settings.paused || settings.timeScale === REAL_TIME) && days < 1e10 && (
+                <small>{!settings.paused && 'Real time · '}{solarClock(days)} TDB</small>
               )}
               <div className="mw-playback surface">
                 <button
                   className={days > 1e10 ? 'mw-calendar deep-time' : 'mw-calendar'}
                   onClick={() => menu(panel === 'date' ? null : 'date')}
                   aria-label="Simulation date"
+                  aria-description={dateDescription(days)}
                 >
                   <Clock3 />
                   {solarDate(days / DAYS_PER_UNIT)}

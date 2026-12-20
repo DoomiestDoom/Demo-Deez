@@ -80,7 +80,7 @@ export type Hierarchy = {
   tracks: Track[];
   parent: Map<Planet, Group>;
   scopes: Scope[];
-  update: (jd: number) => void;
+  update: (jd: number, offset?: number) => void;
 };
 export type VisitSystem = ExoSystem & { hierarchy?: Hierarchy };
 
@@ -145,21 +145,24 @@ export function assembleVisit(host: Host): VisitSystem {
   }
   scopes.sort((a, b) => Number(a.kind === 'planets') - Number(b.kind === 'planets'));
   const scratch = new Vector3();
-  function place(g: Group, jd: number) {
+  function place(g: Group, jd: number, offset: number) {
     g.anchor.copy(g.center);
     for (const orbit of g.orbits) {
       if (orbit.massUsed)
-        g.anchor.addScaledVector(orbitPosition(orbit, jd, scratch), -orbit.massUsed / g.mass);
+        g.anchor.addScaledVector(orbitPosition(orbit, jd, scratch, offset), -orbit.massUsed / g.mass);
     }
     if (!g.children) return;
     const [a, b] = g.children;
-    orbitPosition(g.path!, jd, scratch);
+    orbitPosition(g.path!, jd, scratch, offset);
     a.center.copy(g.anchor).addScaledVector(scratch, -b.mass / (a.mass + b.mass));
     b.center.copy(g.anchor).addScaledVector(scratch, a.mass / (a.mass + b.mass));
-    place(a, jd);
-    place(b, jd);
+    place(a, jd, offset);
+    place(b, jd, offset);
   }
-  const hierarchy = { data, groups, parent, tracks, scopes, root, update: (jd: number) => place(root, jd) };
+  const hierarchy = {
+    data, groups, parent, tracks, scopes, root,
+    update: (jd: number, offset = 0) => place(root, jd, offset),
+  };
   return {
     host: { ...host, planets },
     hierarchy,

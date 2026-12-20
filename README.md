@@ -711,17 +711,29 @@ stars and 31 catalog companions. Tap **Play orbits** to advance the date.
 The green crosshair follows the center of mass of the selected system.
 Tap **Barycenter** to hide it, or **System details** for masses, separations,
 assumptions and published sources. The button with the orbital period
-previews one revolution on a temporary clock. Scrub or pause the preview,
-then close it to return to the same date.
+previews one revolution on a temporary clock. Play or drag the slider,
+then close the preview to return to the same date.
 
 - **Kepler-16** shows a planet orbiting both stars. Select **Binary** to
-  zoom in on the stellar pair. **Kepler-47** has three circumbinary planets.
+  zoom in on the stellar pair. Tap **41.08 d orbit** and compare **Closest**
+  with **Farthest**. The stars move at 69.77 km/s relative to each other
+  when 0.1885 AU apart and slow to 50.58 km/s at 0.2601 AU.
+  **Kepler-47** has three circumbinary planets.
 - **Alpha Centauri** shows the wide orbit of Proxima and the tight pair.
   Switch to **AB pair** or **Around Proxima** to resolve each subsystem.
   The half-million-year preview illustrates an uncertain fitted ellipse.
 - **LTT 1445** has two planets around A and a close BC pair. **Struve 2398**
   has a planet around each star. Select **Around A** or **Around B** to
   follow that star's local system.
+
+The small diagram shows the fitted relative orbit face-on. The gold point
+holds the first body fixed and the blue ring follows the second. Dots mark
+equal time intervals. Wider gaps mean faster motion. The readings measure
+the full separation and relative speed, even when you turn the 3D view
+edge-on. In a wider pair, either point can represent the center of mass
+of a whole subsystem. **Around** views follow the planet with the shortest
+fitted period relative to its star. A circular fit has constant separation
+and speed, so there are no jumps.
 
 See the [center-of-mass calculation](docs/exoDynamics.md#multiple-stars),
 [circumbinary solutions](docs/circumbinaries.md), [planet-hosting binaries](docs/planetPairs.md)

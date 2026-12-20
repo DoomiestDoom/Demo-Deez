@@ -613,27 +613,214 @@
 .mass-tools .trace-orbit svg {
   width: 13px;
 }
-.orbit-preview {
+.exo-bottom:has(.orbit-preview) > small {
+  display: none;
+}
+.exo-ui .orbit-preview {
+  flex: none;
+  display: grid;
+  grid-template-columns: 94px 226px 98px;
+  grid-template-areas: 'plot caption jumps' 'plot data jumps' 'plot playback playback';
+  align-items: center;
+  gap: 4px 13px;
+  padding: 9px 11px 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.relative-orbit {
+  grid-area: plot;
+  width: 100%;
+  height: auto;
+  color: #7eb4d8;
+}
+.orbit-caption,
+.orbit-readings,
+.orbit-playback {
   display: flex;
   align-items: center;
-  max-width: 100%;
-  gap: 10px;
+  justify-content: space-between;
+}
+.orbit-caption {
+  grid-area: caption;
+  gap: 5px;
+}
+.orbit-caption strong {
+  white-space: nowrap;
+}
+.orbit-caption span {
   font: 11px var(--mono);
+  color: #a8eecf;
+  text-align: right;
+}
+.orbit-readings {
+  grid-area: data;
+  margin: 0;
+}
+.orbit-readings > div {
+  display: block;
+  padding: 0;
+  white-space: nowrap;
+}
+.orbit-readings dt {
+  color: #adbed4;
+  font-size: 11px;
+}
+.orbit-readings dd {
+  margin: 0;
+  font: 14px var(--mono);
   color: #cdeaff;
 }
-.orbit-preview div {
-  display: grid;
-  gap: 2px;
-  width: min(55vw, 230px);
+.orbit-readings > div:last-child {
+  text-align: right;
 }
-.orbit-preview input {
+.orbit-jumps {
+  grid-area: jumps;
+  display: grid;
+  gap: 3px;
+  text-align: center;
+}
+.orbit-jumps span {
+  color: #b6ccde;
+  text-wrap: balance;
+  font-size: 11px;
+}
+.orbit-jumps button {
+  color: #bceaff;
+  background: #183347;
+  min-height: 30px;
+  border-radius: 9px;
+  padding: 0 6px;
+}
+.orbit-jumps button[aria-pressed='true'] {
+  color: #a8ffda;
+  background: #123732;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.orbit-playback {
+  grid-area: playback;
+  gap: 8px;
+}
+.orbit-playback input {
+  min-width: 0;
   width: 100%;
+  height: 30px;
   accent-color: #9ceacc;
   margin: 0;
 }
-.exo-ui .orbit-preview button {
-  min-width: 36px;
-  padding: 0 5px;
+.exo-ui .orbit-playback button {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+}
+@media (min-width: 600px) {
+  .exo-bottom:has(.orbit-preview) {
+    flex-direction: row;
+  }
+}
+@media (max-width: 495px) and (min-height: 520px) {
+  .exo-ui .orbit-preview {
+    width: min(360px, calc(100vw - 16px));
+    grid-template-columns: 25% 1fr;
+    grid-template-areas: 'plot caption' 'plot data' 'plot jumps' 'playback playback';
+    gap: 4px 10px;
+    padding: 7px 9px 5px;
+  }
+  .orbit-jumps {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+}
+@media (max-width: 370px), (max-height: 519px) {
+  .orbit-readings dd {
+    font-size: 12px;
+  }
+  .orbit-jumps button,
+  .orbit-caption strong {
+    font-size: 11px;
+  }
+  .orbit-caption span,
+  .orbit-readings dt {
+    font-size: 10px;
+  }
+}
+@media (max-height: 519px) {
+  .exo-ui:has(.orbit-preview) .exo-title-buttons {
+    width: min-content;
+  }
+  .exo-ui:has(.orbit-preview) .exo-title p {
+    display: none;
+  }
+  .exo-ui:has(.orbit-preview) .trace-orbit {
+    position: fixed;
+    top: calc(var(--top) + 48px);
+    right: var(--edge);
+  }
+  .exo-ui:has(.orbit-preview) .exo-warning {
+    width: 124px;
+    font-size: 10px;
+  }
+  .exo-ui .orbit-preview {
+    grid-template-columns: 68px 194px 72px;
+    gap: 1px 8px;
+    padding: 5px 8px 3px;
+  }
+  .orbit-jumps button {
+    min-height: 25px;
+  }
+  .orbit-playback input,
+  .exo-ui .orbit-playback button {
+    height: 28px;
+    min-height: 28px;
+  }
+}
+@media (max-height: 519px) and (max-width: 510px) {
+  .exo-navigation svg {
+    display: none;
+  }
+  .exo-ui .orbit-preview {
+    grid-template-columns: minmax(0, 68px) 168px 64px;
+    gap: 2px 5px;
+    width: min(330px, calc(100vw - 16px));
+  }
+}
+@media (max-height: 519px) and (max-width: 420px) {
+  .exo-top > button {
+    font-size: 0;
+    gap: 0;
+    padding: 0 3px;
+  }
+  .exo-tools button {
+    width: 26px;
+  }
+  .exo-navigation button {
+    padding: 0 4px;
+    font-size: 10px;
+  }
+  .exo-bottom:has(.orbit-preview) {
+    width: 100%;
+    justify-content: center;
+  }
+  .exo-bottom:has(.orbit-preview) .exo-strip {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 8px);
+    width: 25vw;
+  }
+}
+@media (forced-colors: active) {
+  .orbit-jumps button {
+    border: 1px solid ButtonText;
+    transition: none;
+  }
+  .orbit-jumps button[aria-pressed='true'] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  .relative-orbit {
+    forced-color-adjust: none;
+    background: #101a29;
+  }
 }
 .exo-title-buttons {
   flex-wrap: wrap;

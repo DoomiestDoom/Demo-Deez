@@ -387,6 +387,9 @@ async function checkDiscoveries(page, button) {
   assert.equal(new URL(page.url()).hash, '');
   assert.equal(await progress(), before);
   // The screensaver can loop just this favorite, including after an offline reload.
+  // Closing the postcard restores focus on the next frame. Wait for that
+  // handoff before sending Enter to Settings.
+  await page.locator('.discover:focus').waitFor();
   await button('Settings').press('Enter');
   await button('Preferences').press('Enter');
   const picker = page.getByRole('combobox', { name: 'Destinations' });
@@ -652,6 +655,9 @@ async function checkGuide(page, button, activate) {
     }
     if (step.name === 'Save and load') {
       assert.match(await guide.locator('#guide-description').textContent(), /Rewind history/);
+    }
+    if (step.name === 'Exoplanets') {
+      assert.match(await guide.locator('#guide-description').textContent(), /Kepler-16.*Closest and Farthest/);
     }
     await checkSupportLink(guide);
     await activate(index === steps.length - 1 ? 'Finish' : 'Next');
@@ -944,8 +950,26 @@ offlineTest(
     await activate('Binary');
     await button('Focus star Kepler-16 B').waitFor();
     await activate('Preview one orbit');
-    await page.getByRole('slider', { name: 'Orbit preview time' }).waitFor();
+    const orbitTime = page.getByRole('slider', { name: 'Orbit preview time' });
+    const orbitValues = page.locator('.orbit-readings dd');
+    await button('Closest').tap();
+    await button('Play preview').waitFor();
+    assert.deepEqual(await orbitValues.allTextContents(), ['0.1885 AU', '69.77 km/s']);
+    assert.equal(await button('Closest').getAttribute('aria-pressed'), 'true');
+    assert.match(await orbitTime.getAttribute('aria-valuetext'), /23.4 d elapsed.*69.77 km\/s/);
+    await page.setViewportSize({ width: 480, height: 320 });
+    const diagram = await page.locator('.relative-orbit').boundingBox();
+    assert.ok(diagram.width >= 50 && diagram.y + diagram.height <= 320);
+    await activate('Farthest');
+    assert.deepEqual(await orbitValues.allTextContents(), ['0.2601 AU', '50.58 km/s']);
+    assert.ok(Number(await page.locator('.relative-orbit line').getAttribute('x2')) < 0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await orbitTime.press('Home');
+    assert.deepEqual(await orbitValues.allTextContents(), ['0.2575 AU', '51.17 km/s']);
+    await orbitTime.press('End');
+    assert.deepEqual(await orbitValues.allTextContents(), ['0.2575 AU', '51.17 km/s']);
     await activate('Exit orbit preview');
+    assert.ok(await button('Preview one orbit').evaluate((el) => el.matches(':focus')));
     assert.equal(await button('Simulation date').textContent(), '01 Jan 2026');
     await activate('Mutual gravity');
     await page.locator('.gravity-status', { hasText: '3 masses' }).waitFor();

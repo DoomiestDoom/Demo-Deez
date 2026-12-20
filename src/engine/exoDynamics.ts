@@ -322,10 +322,16 @@ function evaluate(orbit: KeplerPath, e: number, out: Vector3) {
     .addScaledVector(orbit.q, Math.sin(e));
 }
 
-// AU relative to the host at the specified full Julian date.
-export function orbitPosition(orbit: KeplerPath, jd: number, out = new Vector3()) {
+// Keep the preview's fractional days separate. At a distant epoch adding
+// them to the Julian date first can make a short orbit jump by whole days.
+export function meanAnomaly(orbit: KeplerPath, jd: number, offset = 0) {
   const turns = ((jd - orbit.epoch) % orbit.period) / orbit.period;
-  return evaluate(orbit, eccentricAnomaly(orbit.mean + tau * turns, orbit.ecc), out);
+  return orbit.mean + tau * (turns + (offset % orbit.period) / orbit.period);
+}
+
+// AU relative to the host at the specified full Julian date.
+export function orbitPosition(orbit: KeplerPath, jd: number, out = new Vector3(), offset = 0) {
+  return evaluate(orbit, eccentricAnomaly(meanAnomaly(orbit, jd, offset), orbit.ecc), out);
 }
 
 // Uniform eccentric-anomaly sampling for the path, not equal time steps.

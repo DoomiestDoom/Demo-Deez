@@ -27,7 +27,7 @@ export type VisitOptions = {
   gravity?: ExoGravity;
   evolution?: VisitEvolution;
   scope?: Scope;
-  offset: number;
+  offset?: number; // elapsed preview days, including zero at the start
   centers: boolean;
   days: number;
   focus: FocusBody;
@@ -85,6 +85,7 @@ export class ExoScene {
   private lights: StarLight[] = [];
   private centerMark = document.createElement('div');
   private lastScope?: Scope;
+  private previewing = false;
   private clock = new PlaybackClock();
   private history?: GravityTrails;
   private limitedUntil = 0;
@@ -253,17 +254,33 @@ export class ExoScene {
     this.lastFocus = undefined;
   }
 
-  private frame(now: number, focus: Body | undefined, snap: boolean) {
+  // Fit the preview above its readout without touching a visitor's
+  // rotation or dolly distance. Always calculate the base framing at 1×.
+  private viewport(focus: Body | undefined, previewing: boolean) {
+    this.previewing = previewing;
     const w = this.width,
       h = this.height;
     const phone = w < 760,
       landscape = h < 520;
     const details = !!focus && !phone && !landscape;
+    const tall = this.options.system.hierarchy && !focus && phone && !landscape;
     const freeW = w - (details ? 308 : 0);
-    const multiple = this.options.system.hierarchy;
-    const tall = multiple && !focus && phone && !landscape;
     const freeH = Math.max(h * 0.36, h - (landscape ? 154 : tall ? 438 : phone ? 320 : 280));
-    this.camera.setViewOffset(w, h, details ? 154 : 0, landscape ? 18 : tall ? -24 : phone ? 24 : 30, w, h);
+    let y = landscape ? 18 : tall ? -24 : phone ? 24 : 30;
+    this.camera.zoom = 1;
+    if (previewing && (landscape || tall)) {
+      const available = h - (landscape ? 186 : 438);
+      this.camera.zoom = Math.min(1, Math.max(80, available) / freeH);
+      y = landscape ? 26 : -6;
+    }
+    this.camera.setViewOffset(w, h, details ? 154 : 0, y, w, h);
+    return { freeW, freeH };
+  }
+
+  private frame(now: number, focus: Body | undefined, snap: boolean) {
+    const h = this.height;
+    const multiple = this.options.system.hierarchy;
+    const { freeW, freeH } = this.viewport(focus, false);
     const focal = 0.5 * h * this.camera.projectionMatrix.elements[5];
     // Fit the actual inclined paths to both screen dimensions. A spherical
     // bound wastes much of the screen on compact, nearly coplanar systems.
@@ -452,14 +469,14 @@ export class ExoScene {
       } else opt.days = Math.min(LAST_DAY, this.clock.advance(opt.days, delta));
     }
     this.last = now;
-    const jd = SYSTEM_EPOCH_JD + opt.days + opt.offset;
+    const jd = SYSTEM_EPOCH_JD + opt.days;
     const { hierarchy } = system;
     const epoch = !gravity && !hierarchy ? opt.evolution?.(opt.days) : undefined;
     this.updateStar(epoch);
     if (gravity) {
       if (hierarchy) placeGravityCenters(system, gravity);
       else this.host.copy(gravity.byKey.get('star')!.position);
-    } else if (hierarchy) hierarchy.update(jd);
+    } else if (hierarchy) hierarchy.update(jd, opt.offset);
     else if (epoch) this.host.copy(epoch.host);
     else hostPosition(system, jd, this.host);
     const center = scope
@@ -483,7 +500,7 @@ export class ExoScene {
       const state = body.orbit && epoch?.planets.get(body.orbit.planet);
       if (integrated) body.position.copy(integrated.position);
       else if (state) body.position.copy(state.relative).add(anchor);
-      else if (body.orbit) orbitPosition(body.orbit, jd, body.position).add(anchor);
+      else if (body.orbit) orbitPosition(body.orbit, jd, body.position, opt.offset).add(anchor);
       else body.position.copy(anchor);
       if (body.path && !hierarchy) {
         body.path.position.copy(this.host);
@@ -498,6 +515,8 @@ export class ExoScene {
     this.height = h;
     const changed = this.lastFocus !== opt.focus || this.lastScope !== scope;
     if (changed || resized) this.frame(now, focus, resized || this.lastFocus === undefined);
+    const previewing = opt.offset !== undefined;
+    if (this.previewing !== previewing) this.viewport(focus, previewing);
     if (focus) this.target.copy(focus.position);
     else if (center) this.target.copy(center);
     else this.target.set(0, 0, 0);
@@ -640,7 +659,7 @@ export class ExoScene {
             x < size ||
             x > w - size ||
             y < 78 ||
-            y > h - 86 ||
+            y > h - (this.previewing ? (h < 520 ? 114 : w < 760 ? 212 : 156) : 86) ||
             labels.some((q) => Math.abs(x - q.x) < size + q.size && Math.abs(y - q.y) < 19) ||
             this.spots.some(
               (q) => q.body !== b && Math.abs(x - q.x) < size + q.r && Math.abs(y - q.y) < q.r + 10,

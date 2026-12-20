@@ -64,6 +64,8 @@ import {
 import { visitEvolution, type VisitEpoch } from './engine/exoEvolution';
 import { ExoGravity, gravityUnavailable } from './engine/exoGravity';
 import { DateForm } from './SolarDate';
+import { OrbitPreview } from './OrbitPreview';
+import { previewTarget } from './engine/orbitPreview';
 import { TransitPreview } from './TransitPreview';
 import { transitRatio } from './engine/transit';
 import { AU_KM } from './engine/solarData';
@@ -308,10 +310,12 @@ function MultipleData({
   model,
   selected,
   days,
+  offset,
   gravity,
 }: {
   model: Hierarchy;
   selected: string | null;
+  offset: number;
   gravity?: ExoGravity;
   days: number;
 }) {
@@ -358,7 +362,7 @@ function MultipleData({
       </dl>
       {data.pairs.map((pair) => {
         const group = model.groups.get(pair.name)!;
-        const fit = orbitPosition(group.path!, SYSTEM_EPOCH_JD + days);
+        const fit = orbitPosition(group.path!, SYSTEM_EPOCH_JD + days, undefined, offset);
         const [a, b] = group.children!;
         const live = gravity && b.center.clone().sub(a.center);
         const separation = (live ?? fit).length();
@@ -433,12 +437,14 @@ function Data({
   system,
   focus,
   days,
+  offset = 0,
   gravity,
   projection,
 }: {
   system: VisitSystem;
   focus: FocusBody;
   days: number;
+  offset?: number;
   gravity?: ExoGravity;
   projection?: VisitEpoch;
 }) {
@@ -452,6 +458,7 @@ function Data({
         model={model}
         selected={typeof focus === 'string' ? focus : null}
         days={days}
+        offset={offset}
       />
     );
   const o = system.orbits.find((o) => o.planet === p);
@@ -616,10 +623,12 @@ export function ExoExplorer({
   const [region, setRegion] = useState(() => startingScope(system)?.label);
   const [centers, mark] = useState(true);
   const scope = model?.scopes.find((s) => s.label === region);
-  const period = scope?.period ?? model?.root.path?.period ?? 0;
+  const tracked = useMemo(() => model && previewTarget(model, scope), [model, scope]);
+  const period = tracked?.path.period ?? 0;
+  const previewButton = useRef<HTMLButtonElement>(null);
   const [preview, trace] = useState<number | null>(null);
   const previewing = preview !== null;
-  const offset = period * (preview ?? 0);
+  const offset = previewing ? period * preview : undefined;
   const noTracks = !model && system.orbits.length === 0;
   const hasClock = !noTracks || !!evolution;
   const [focus, select] = useState<FocusBody>(initialFocus ?? first.planet ?? (noTracks ? 'star' : null));
@@ -631,7 +640,9 @@ export function ExoExplorer({
   const unavailable = gravityUnavailable(system);
   const tracers = system.orbits.filter((o) => !o.massUsed).length;
   const stopped = days >= LAST_DAY || !!gravity?.failure;
-  const [panel, setPanel] = useState<Panel>(null);
+  const [panel, menu] = useState<Panel>(null);
+  // Keep the measurements visible for the whole 24-second preview.
+  useLayoutEffect(() => keepVisible(!!panel || previewing), [panel, previewing]);
   const [labels, label] = useState(true),
     [trueSize, scale] = useState(false),
     [lines, paths] = useState(true);
@@ -663,9 +674,13 @@ export function ExoExplorer({
       trace(null);
     }
   };
-  const menu = (p: Panel) => {
-    setPanel(p);
-    keepVisible(!!p);
+  const exitPreview = () => {
+    leavePreview();
+    previewButton.current?.focus({ preventScroll: true });
+  };
+  const togglePlayback = () => {
+    if (preview === 1) trace(0);
+    play(!playing);
   };
   const choose = (f: FocusBody) => {
     leavePreview();
@@ -735,7 +750,8 @@ export function ExoExplorer({
         setLimited(slow);
         setDays(time);
         progress(left);
-        if (time >= LAST_DAY || visit.current?.options.gravity?.failure) play(false);
+        const options = visit.current?.options;
+        if ((time >= LAST_DAY && !options?.paused) || options?.gravity?.failure) play(false);
       },
     });
     if (initialFocus !== undefined && !from) scene.skip();
@@ -767,14 +783,14 @@ export function ExoExplorer({
       if (touring) return;
       if (e.key === 'Escape') {
         if (panel) menu(null);
-        else if (previewing) leavePreview();
+        else if (previewing) exitPreview();
         else if (remaining) visit.current?.skip();
         else if (focus && !noTracks) choose(null);
         else back();
       }
-      if (e.key === ' ' && !panel && hasClock && e.target === document.body && !stopped) {
+      if (e.key === ' ' && !panel && hasClock && e.target === document.body && (previewing || !stopped)) {
         e.preventDefault();
-        play(!playing);
+        togglePlayback();
       }
     };
     document.addEventListener('fullscreenchange', resize);
@@ -925,12 +941,16 @@ export function ExoExplorer({
                 </button>
                 {!gravity && (
                   <button
+                    ref={previewButton}
                     className="trace-orbit"
                     aria-label="Preview one orbit"
                     aria-pressed={previewing}
                     onClick={() => {
-                      if (previewing) leavePreview();
+                      if (previewing) exitPreview();
                       else {
+                        menu(null);
+                        // The scene can be several frames ahead of its last HUD update.
+                        setDays(visit.current?.options.days ?? days);
                         trace(0);
                         play(true);
                       }
@@ -1062,37 +1082,20 @@ export function ExoExplorer({
                 );
               })}
             </div>
-            {previewing && (
-              <div className="orbit-preview surface">
-                <button
-                  className="mw-play"
-                  aria-label={playing ? 'Pause preview' : 'Play preview'}
-                  onClick={() => {
-                    if (preview === 1) trace(0);
-                    play(!playing);
-                  }}
-                >
-                  {playing ? <Pause /> : <Play />}
-                </button>
-                <div>
-                  <span>Orbit preview · +{duration(offset)}</span>
-                  <input
-                    type="range"
-                    aria-label="Orbit preview time"
-                    min={0}
-                    max={1}
-                    step={0.0001}
-                    value={preview}
-                    onChange={(e) => {
-                      trace(+e.target.value);
-                      play(false);
-                    }}
-                  />
-                </div>
-                <button onClick={leavePreview} aria-label="Exit orbit preview">
-                  <X />
-                </button>
-              </div>
+            {previewing && tracked && (
+              <OrbitPreview
+                target={tracked}
+                jd={SYSTEM_EPOCH_JD + days}
+                fraction={preview}
+                elapsed={duration(period * preview)}
+                playing={playing}
+                toggle={togglePlayback}
+                seek={(fraction) => {
+                  play(false);
+                  trace(fraction);
+                }}
+                close={exitPreview}
+              />
             )}
             {hasClock && !previewing && (
               <div className="mw-playback exo-clock surface">
@@ -1150,6 +1153,14 @@ export function ExoExplorer({
             </button>
           </div>
           <h3>{gravity ? 'Mutual gravity' : projection ? 'Stellar evolution' : 'Fitted orbits'}</h3>
+          {previewing && tracked && (
+            <p>
+              <strong>{tracked.description}</strong>. The small diagram shows the relative orbit face-on.
+              The gold point stays fixed and the blue ring follows the companion. Dots mark equal time
+              intervals. Wider gaps mean faster motion. The readings use the full separation and relative
+              speed in the fitted orbit, regardless of the camera angle.
+            </p>
+          )}
           {evolution && (
             <p>
               After 2149 the clock follows a single-star model using the estimated age today. Slow mass loss
@@ -1188,7 +1199,8 @@ export function ExoExplorer({
             gravity={gravity}
             system={system}
             focus={focus}
-            days={days + offset}
+            days={days}
+            offset={offset}
           />
           <h3>About this model</h3>
           <p>

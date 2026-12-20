@@ -1,10 +1,17 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { galacticToScene } from './engine/galactic';
+import type { FlightOptions } from './engine/flightPaths';
 import { STARS, starTint, type Star } from './engine/stars';
 import './neighborhood.css';
 
-type Props = { star: Star | null; select: (star: Star) => void; labels: boolean };
+type Props = {
+  star: Star | null;
+  reference?: Star;
+  area: FlightOptions['starArea'];
+  select: (star: Star) => void;
+  labels: boolean;
+};
 type Point = { x: number; y: number };
 type Label = Point & { star: Star | null; bright: boolean };
 type Spot = Point & { star: Star; z: number; foot: number };
@@ -31,6 +38,8 @@ function paint(
   canvas: HTMLCanvasElement,
   view: View,
   selected: Star | null,
+  reference: Star | undefined,
+  area: FlightOptions['starArea'],
   hover: Star | null,
   labels: boolean,
 ) {
@@ -46,9 +55,9 @@ function paint(
   ctx.clearRect(0, 0, w, h);
   const phone = w < 700,
     short = h <= 520;
-  const top = short ? 65 : 135;
-  const bottom = h - (short ? 66 : selected && phone ? 240 : 115);
-  const right = w - (selected ? (short ? 236 : phone ? 0 : 326) : 0);
+  const top = area?.top ?? (short ? 65 : 135);
+  const bottom = area?.bottom ?? h - (short ? 66 : 115);
+  const right = area?.right ?? w;
   const cx = right / 2,
     cy = (top + bottom) / 2;
   const size = Math.max(40, Math.min(right - 40, (bottom - top) * 1.06) / 2);
@@ -73,6 +82,7 @@ function paint(
     });
   }
   const focus = dots.find((p) => p.star === selected);
+  const anchor = reference && dots.find((p) => p.star === reference);
   const sparse = dots.length <= 150;
   const crowded = dots.length > 600;
   function line(x: number, y: number, a: number, b: number, color: string) {
@@ -112,7 +122,7 @@ function paint(
   }
   // Draw stems to the reference plane. Limit detail in the wider catalog.
   for (const p of dots) {
-    const highlight = p === focus || p.star === hover;
+    const highlight = p === focus || p === anchor || p.star === hover;
     if (!sparse && !highlight && (p.star.magnitude ?? 12) > (crowded ? 0 : 2.5)) continue;
     const color = highlight ? '#a7d6ffb0' : p.z > 0 ? '#9dcbff5e' : '#9dcbff38';
     line(p.x, p.y, p.x, p.foot, color);
@@ -123,6 +133,7 @@ function paint(
   if (focus) {
     ctx.setLineDash([4, 4]);
     line(cx, cy, focus.x, focus.y, '#a7d6ffb8');
+    if (anchor) line(cx, cy, anchor.x, anchor.y, '#ffca88b8');
     ctx.setLineDash([]);
   }
   function marker(x: number, y: number, r: number, color: string) {
@@ -151,17 +162,31 @@ function paint(
   for (const p of dots) {
     const mag = p.star.magnitude ?? 12;
     const r = sparse ? clamp(4.2 - mag * 0.17, 2, 4.5) : clamp(2.8 - mag * 0.38, 0.7, 3.5);
-    if (p === focus || p.star === hover) continue;
+    if (p === focus || p === anchor || p.star === hover) continue;
     if (crowded) ctx.globalAlpha = clamp(0.6 - mag * 0.06, 0.12, 0.8);
     marker(p.x, p.y, r, starTint(p.star.bv));
   }
   ctx.globalAlpha = 1;
+  if (focus && anchor) {
+    ctx.lineWidth = 4;
+    line(focus.x, focus.y, anchor.x, anchor.y, '#031127');
+    ctx.lineWidth = 2;
+    line(focus.x, focus.y, anchor.x, anchor.y, '#fcf2d5');
+    ctx.lineWidth = 1;
+    marker(anchor.x, anchor.y, 4, starTint(anchor.star.bv));
+    ctx.save();
+    ctx.translate(anchor.x, anchor.y);
+    ctx.rotate(Math.PI / 4);
+    ctx.strokeStyle = '#ffca88';
+    ctx.strokeRect(-8, -8, 16, 16);
+    ctx.restore();
+  }
   marker(cx, cy, 5.3, '#ffbb73');
   circle(cx, cy, 9.5);
   ctx.strokeStyle = '#ffba70ab';
   ctx.stroke();
   for (const p of dots)
-    if (p === focus || p.star === hover) {
+    if (p === focus || (p !== anchor && p.star === hover)) {
       marker(p.x, p.y, 4, starTint(p.star.bv));
       circle(p.x, p.y, p === focus ? 10 : 8);
       ctx.strokeStyle = p === focus ? '#9de3ff' : '#fff';
@@ -220,6 +245,7 @@ function paint(
       }
     }
     if (focus) label(focus.x, focus.y, focus.star, true);
+    if (anchor) label(anchor.x, anchor.y, anchor.star, true);
     label(cx, cy, null, true);
     const score = (p: Spot) =>
       p.star === hover
@@ -234,7 +260,7 @@ function paint(
       : dots.sort((a, b) => score(a) - score(b));
     for (const p of candidates) {
       if (names.length >= budget) break;
-      if (p === focus) continue;
+      if (p === focus || p === anchor) continue;
       // Members of a tight binary can occupy the same pixel at this scale.
       // Keep one component’s label until its companion is selected.
       const primary = p.star.name === 'Alpha Centauri A' && selected?.name !== 'Alpha Centauri B';
@@ -250,17 +276,18 @@ function paint(
   return { dots, names };
 }
 
-export function StarNeighborhood({ star, select, labels }: Props) {
+export function StarNeighborhood({ star, reference, area, select, labels }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ yaw: 2.08, tilt: 0.68, radius: 15 });
   const onSelect = useRef(select);
   onSelect.current = select;
   const [names, setNames] = useState<Label[]>([]);
+  const extent = Math.max(star?.distanceLy ?? 0, reference?.distanceLy ?? 0);
   useLayoutEffect(() => {
     const v = view.current;
-    if (star?.distanceLy) v.radius = Math.max(12, star.distanceLy * 1.18);
+    if (extent) v.radius = Math.max(12, extent * 1.18);
     else v.radius = 15;
-  }, [star]);
+  }, [extent]);
   useLayoutEffect(() => {
     const el = canvas.current!,
       map = el.parentElement!,
@@ -273,7 +300,7 @@ export function StarNeighborhood({ star, select, labels }: Props) {
       frame = 0;
     function draw() {
       frame = 0;
-      const result = paint(el, v, star, hover, labels);
+      const result = paint(el, v, star, reference, area, hover, labels);
       spots = result.dots;
       setNames(result.names);
     }
@@ -302,7 +329,7 @@ export function StarNeighborhood({ star, select, labels }: Props) {
     const zoom = (k: number) => {
       v.radius = clamp(
         v.radius * k,
-        Math.max(2, star?.distanceLy ?? 0),
+        Math.max(2, extent),
         Math.max(1000, stars.at(-1)?.r ?? 0) * 1.2,
       );
       request();
@@ -389,7 +416,7 @@ export function StarNeighborhood({ star, select, labels }: Props) {
       cancelAnimationFrame(frame);
       el.style.cursor = '';
     };
-  }, [star, labels]);
+  }, [star, reference, area, labels, extent]);
   return (
     <div className="star-neighborhood">
       <canvas
@@ -402,6 +429,7 @@ export function StarNeighborhood({ star, select, labels }: Props) {
           <button
             key={n.star.id}
             data-star={n.star.id}
+            data-reference={n.star === reference || undefined}
             className={n.bright ? 'lit' : ''}
             aria-pressed={n.star === star}
             style={{ left: n.x, top: n.y }}

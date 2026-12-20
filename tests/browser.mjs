@@ -545,6 +545,38 @@ async function checkStarFinder(page, button, activate) {
   await finder.waitFor({ state: 'detached' });
   assert.ok(await button('Find a star').evaluate((el) => el === document.activeElement));
   await page.locator('.flight-labels span', { hasText: 'Vega' }).waitFor();
+
+  await button('Compare').tap();
+  const compare = page.getByRole('dialog', { name: 'Compare with Vega' });
+  const match = compare.locator('.star-result').first();
+  await activate('Sky angle');
+  assert.match(await compare.locator('.star-caption').textContent(), /9,284 matches/);
+  assert.equal(await match.locator('b').textContent(), 'HIP 91552');
+  assert.match(await match.textContent(), /0\.76°≈452 ly/);
+  await match.tap();
+  const readings = page.locator('.star-pair dd');
+  assert.deepEqual(await readings.allTextContents(), ['25 ly', '477 ly', '0.76°', '≈452 ly']);
+  await page.locator('.flight-labels .pair-reference').waitFor();
+  await activate('Show in 3D');
+  await activate('Change comparison star');
+  await activate('3D gap');
+  assert.equal(await match.locator('b').textContent(), 'Gl 747A');
+  await compare.getByRole('searchbox').press('Enter');
+  await compare.waitFor({ state: 'detached' });
+  assert.deepEqual(await readings.allTextContents(), ['25 ly', '27.1 ly', '8.83°', '≈4.52 ly']);
+  await page.locator('.star-neighborhood [data-reference]', { hasText: 'Vega' }).waitFor();
+  await activate('Swap');
+  assert.deepEqual(await readings.allTextContents(), ['27.1 ly', '25 ly', '8.83°', '≈4.52 ly']);
+  await activate('Swap');
+  await activate('Change comparison star');
+  await compare.getByRole('searchbox').fill('Beta Phoenicis');
+  await compare.getByRole('searchbox').press('Enter');
+  await compare.waitFor({ state: 'detached' });
+  assert.equal(await button('Our sky').getAttribute('aria-pressed'), 'true');
+  assert.equal(await readings.last().textContent(), 'Unknown');
+  assert.equal(await button('Show in 3D').count(), 0);
+  await activate('End comparison');
+  await page.getByRole('heading', { name: 'Vega', exact: true }).waitFor();
 }
 
 async function checkGravityDrop(page, button, activate) {
@@ -724,6 +756,8 @@ async function checkGuide(page, button, activate) {
   assert.ok(extra);
   await picker.selectOption({ label: extra.name });
   assert.equal(await title.textContent(), extra.name);
+  await picker.selectOption({ label: 'Milky Way' });
+  assert.match(await guide.locator('#guide-description').textContent(), /Vega.*Compare.*Sky angle.*3D gap/);
   await picker.selectOption({ label: 'Galaxy Collision scene' });
   assert.match(await guide.locator('#guide-description').textContent(), /Origins.*tidal tails/);
   await picker.selectOption({ label: 'Orbit drop' });

@@ -658,6 +658,21 @@ Stars without the selected measurement appear last. **Best match** restores
 name and ID matching priority. Clear the search to browse the full catalog
 in either order or return to **Highlights**.
 
+Select **Vega** and tap **Compare**. With the search field empty, choose
+**Sky angle**. The closest entry on the sky, HIP 91552, appears just 0.76°
+from Vega but lies about 452 light-years from it in the catalog. Switch
+to **3D gap** and select **Gl 747A**. It appears 8.83° away yet lies only
+about 4.52 light-years from Vega. Try a constellation name to limit either list.
+
+Choose **Show in 3D** and drag to rotate the map. The solid line joins
+the two stars. Dashed lines run from the Sun to each star. **Change** or
+a tap on another star replaces the second star. **Swap** reverses their
+roles and centers the new second star in **Our sky**. A wide pair can
+span more than one screen. Close the comparison to keep the first star.
+The [estimates](docs/stars.md) use fixed catalog positions. A missing
+distance leaves only the sky angle. **Unresolved** means the catalog
+cannot distinguish the two positions.
+
 The [planet tracks](docs/planet-paths.md) combine the selected date’s planetary positions
 with the [modeled Galactic motion](docs/galactic.md) of the entire system,
 about 53 AU per year. Perspective shortens the apparent trails. The Sun

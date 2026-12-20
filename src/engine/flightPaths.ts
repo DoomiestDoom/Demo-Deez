@@ -9,6 +9,9 @@ export type FlightScope = 'inner' | 'outer' | 'all' | number;
 export type FlightOptions = {
   tab: 'paths' | 'orbit' | 'sky' | 'nearby';
   star?: Star;
+  /** First star held fixed while comparing catalog positions. */
+  reference?: Star;
+  starArea?: { top: number; bottom: number; right: number };
   pick?: (ray: Vector3, tolerance: number) => void;
   scope: FlightScope;
   angle: 'perspective' | 'side' | 'along';

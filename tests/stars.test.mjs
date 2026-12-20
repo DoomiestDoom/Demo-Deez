@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { skyPeaks } from '../src/engine/skyCoordinates.ts';
-import { STARS, browseStars, searchStars } from '../src/engine/stars.ts';
+import {
+  STARS, browseStars, compareStars, searchStars, skyAngleLabel, starGapLabel, starSeparation,
+} from '../src/engine/stars.ts';
 
 test('the local catalog has unique IDs, finite directions and no placeholder distances', () => {
   assert.equal(STARS.length, 9285);
@@ -126,4 +128,54 @@ test('stellar directions coincide with bright points in the independently projec
     }
     assert.ok(nearest < (0.01 * Math.PI) / 180, name);
   }
+});
+
+test('separation uses the angle at the Sun and the full distance between fixed sky positions', () => {
+  const star = (x, y, r) => ({ direction: new Vector3(x, y, 0).normalize(), distanceLy: r });
+  const a = star(1, 0, 3);
+  assert.deepEqual(starSeparation(a, star(0, 1, 4)), { angle: 90, gap: 5 });
+  assert.deepEqual(starSeparation(a, star(-1, 0, 4)), { angle: 180, gap: 7 });
+  assert.deepEqual(starSeparation(a, star(1, 0, 4)), { angle: 0, gap: 1 });
+  assert.deepEqual(starSeparation(a, star(0, 1, null)), { angle: 90, gap: null });
+  const [vega] = searchStars('Vega');
+  const [altair] = searchStars('Altair');
+  const before = vega.direction.clone();
+  const pair = starSeparation(vega, altair);
+  assert.deepEqual(starSeparation(altair, vega), pair);
+  assert.ok(Math.abs(pair.angle - 34.19518) < 0.00001);
+  assert.ok(Math.abs(pair.gap - 14.62863) < 0.00001);
+  assert.deepEqual(vega.direction, before);
+});
+
+test('pair results exclude the reference and distinguish apparent and spatial neighbors', () => {
+  const [vega] = searchStars('Vega');
+  const original = STARS.slice();
+  assert.equal(compareStars(vega, '', 'Highlights').length, 7);
+  assert.deepEqual(compareStars(vega, 'HIP 91262', 'Highlights'), []);
+  for (const [order, field, first] of [
+    ['Sky angle', 'angle', 'HIP 91552'],
+    ['3D gap', 'gap', 'Gl 747A'],
+  ]) {
+    const results = compareStars(vega, '', order);
+    assert.equal(new Set(results).size, original.length - 1);
+    assert.ok(!results.includes(vega));
+    assert.equal(results[0].name, first);
+    const values = results.map((star) => starSeparation(vega, star)[field] ?? Infinity);
+    assert.ok(values.every((v, i) => i === 0 || values[i - 1] <= v));
+    assert.deepEqual(compareStars(vega, 'Lyra', order), results.filter((s) => s.constellation === 'Lyra'));
+  }
+  assert.deepEqual(STARS, original);
+});
+
+test('close companions, shared positions and missing distances do not imply a zero physical gap', () => {
+  const pair = (a, b) => starSeparation(searchStars(a)[0], searchStars(b)[0]);
+  const sirius = pair('Sirius', 'Sirius B');
+  assert.equal(skyAngleLabel(sirius.angle), '6.19″');
+  assert.equal(starGapLabel(sirius.gap), '<0.001 ly');
+  const shared = pair('Gl 667A', 'Gl 667B');
+  assert.equal(skyAngleLabel(shared.angle), 'Unresolved');
+  assert.equal(starGapLabel(shared.gap), 'Unresolved');
+  const unknown = pair('Beta Phoenicis', 'Vega');
+  assert.ok(unknown.angle > 0);
+  assert.equal(starGapLabel(unknown.gap), 'Unknown');
 });

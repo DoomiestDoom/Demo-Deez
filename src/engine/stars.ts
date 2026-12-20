@@ -185,12 +185,16 @@ const highlights = [
   'TRAPPIST-1',
 ].map((name) => STARS.find((star) => star.name === name)!).filter(Boolean);
 
-export function browseStars(query: string, order: StarOrder): Star[] {
+function matchingStars(query: string, order: StarOrder | PairOrder): Star[] {
   if (order === 'Highlights' && !query.trim()) return highlights;
   // A complete constellation name scopes the list. Otherwise sorting a search
   // for Taurus by distance would put Proxima Centauri (in Centaurus) first.
   const region = constellationNames.get(catalogKey(query));
-  const matches = region ? STARS.filter((s) => s.constellation === region) : searchStars(query);
+  return region ? STARS.filter((s) => s.constellation === region) : searchStars(query);
+}
+
+export function browseStars(query: string, order: StarOrder): Star[] {
+  const matches = matchingStars(query, order);
   if (order === 'Highlights') return matches;
 
   // Smaller apparent magnitudes are brighter. Keep unmeasured stars searchable
@@ -199,4 +203,45 @@ export function browseStars(query: string, order: StarOrder): Star[] {
   return matches.slice().sort((a, b) =>
     a[field] === b[field] ? 0 : (a[field] ?? Infinity) - (b[field] ?? Infinity),
   );
+}
+
+export const pairOrders = ['Highlights', 'Sky angle', '3D gap'] as const;
+export type PairOrder = (typeof pairOrders)[number];
+
+/** Separation on the J2000 sphere and between the two fixed catalog positions.
+ * atan2 preserves tiny angles between companions and angles close to 180°. */
+export function starSeparation(a: Star, b: Star) {
+  const cross = a.direction.clone().cross(b.direction).length();
+  const angle = Math.atan2(cross, a.direction.dot(b.direction)) * (180 / Math.PI);
+  const gap =
+    a.distanceLy === null || b.distanceLy === null
+      ? null
+      : a.direction.clone().multiplyScalar(a.distanceLy).addScaledVector(b.direction, -b.distanceLy).length();
+  return { angle, gap };
+}
+
+export function compareStars(reference: Star, query: string, order: PairOrder) {
+  // Retain name ranking, constellation boundaries and the original highlights.
+  const stars = matchingStars(query, order).filter((star) => star.id !== reference.id);
+  if (order === 'Highlights') return stars;
+  const pairs = stars.map((star) => ({ star, ...starSeparation(reference, star) }));
+  if (order === 'Sky angle') pairs.sort((a, b) => a.angle - b.angle);
+  if (order === '3D gap')
+    pairs.sort((a, b) => (a.gap === b.gap ? 0 : (a.gap ?? Infinity) - (b.gap ?? Infinity)));
+  return pairs.map(({ star }) => star);
+}
+
+export function skyAngleLabel(degrees: number) {
+  if (degrees === 0) return 'Unresolved';
+  if (degrees < 0.01 / 3600) return '<0.01″';
+  if (degrees < 0.01) return (degrees * 3600).toFixed(2) + '″';
+  return degrees.toFixed(2) + '°';
+}
+
+export function starGapLabel(ly: number | null) {
+  if (ly === null) return 'Unknown';
+  // Several components share an entry's position. Zero is not a physical measurement.
+  if (ly === 0) return 'Unresolved';
+  if (ly < 0.001) return '<0.001 ly';
+  return '≈' + ly.toLocaleString('en-US', { maximumSignificantDigits: 3 }) + ' ly';
 }

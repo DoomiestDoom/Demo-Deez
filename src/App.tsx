@@ -839,7 +839,7 @@ export default function App() {
                 {' '}
                 <button
                   className="galaxy-link"
-                  data-guide="Follow planet paths through the Milky Way. In Galactic orbit, drag the height curve or tap a ring to pause at a disk crossing. In Our sky or Nearby, use Find a star to compare the nearest and brightest stars."
+                  data-guide="Follow planet paths or pause at a Galactic disk crossing. In Our sky or Nearby, find Vega and choose Compare. Switch between Sky angle and 3D gap to see which stars look close and which lie close in space."
                   aria-label="Milky Way"
                   title="Milky Way"
                   onClick={openGalaxy}

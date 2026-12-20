@@ -1,6 +1,6 @@
 import { futureModel } from './engine/solarFuture';
 import type { EvolutionTarget } from './engine/stellarEvolution';
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Search,
   ArrowLeft,
@@ -198,6 +198,15 @@ function Details({ tab, close }: { tab: FlightOptions['tab']; close: () => void 
       )}
       {(tab === 'sky' || tab === 'nearby') && (
         <p>
+          Select a star and choose Compare. Sky angle measures how far apart the stars look from the Sun.
+          The 3D gap estimates the distance between their catalog positions. Distances can be uncertain,
+          especially for distant stars and companions that share a measurement. Unresolved means the
+          catalog positions overlap. Tap another star to change the second one or swap to center the first
+          in Our sky.
+        </p>
+      )}
+      {(tab === 'sky' || tab === 'nearby') && (
+        <p>
           We adapted the{' '}
           <a
             href="https://github.com/astronexus/HYG-Database/tree/main/hyg/CURRENT"
@@ -247,7 +256,9 @@ export function MilkyWay({
   const [visit, setVisit] = useState<Destination | null>(initialVisit?.destination ?? null);
   const [query, setQuery] = useState('');
   const { tab, scope } = options;
-  const [panel, setPanel] = useState<'date' | 'info' | 'search' | 'systems' | null>(
+  const hud = useRef<HTMLDivElement>(null);
+  const [starArea, setStarArea] = useState<FlightOptions['starArea']>();
+  const [panel, setPanel] = useState<'date' | 'info' | 'search' | 'compare' | 'systems' | null>(
     initial === 'systems' ? 'systems' : initial === 'sky' ? 'search' : null,
   );
   const [nearbyReset, resetNearby] = useState(0);
@@ -262,11 +273,14 @@ export function MilkyWay({
   };
   const patch = (changes: Partial<FlightOptions>) => set((o) => ({ ...o, ...changes }));
   const animating = !settings.paused && (settings.timeScale !== REAL_TIME || speed === REAL_TIME);
-  const selectStar = (star: Star) => {
+  const compareWith = panel === 'compare' ? options.reference ?? options.star : undefined;
+  const endComparison = () => patch({ star: options.reference, reference: undefined });
+  const selectStar = (star: Star, reference?: Star) => {
     menu(null);
     setMiss(0);
+    if (star === reference) return endComparison();
     if (options.star === star && tab === 'sky') engine.resetFlight();
-    patch({ star, tab: tab === 'nearby' && star.distanceLy !== null ? 'nearby' : 'sky' });
+    patch({ star, reference, tab: tab === 'nearby' && star.distanceLy !== null ? 'nearby' : 'sky' });
   };
   const pick = useCallback<NonNullable<FlightOptions['pick']>>((ray, tolerance) => {
     let best: Star | undefined,
@@ -283,7 +297,7 @@ export function MilkyWay({
     }
     if (best) {
       setMiss(0);
-      set((o) => ({ ...o, star: best }));
+      set((o) => ({ ...o, star: best, reference: o.reference === best ? undefined : o.reference }));
     } else setMiss((n) => n + 1);
   }, []);
   useEffect(() => {
@@ -299,9 +313,34 @@ export function MilkyWay({
       change(animating ? { paused: true } : { timeScale: speed, paused: false });
     }
   };
+  // Both maps must fit above a bottom card or beside a side card, even
+  // when a catalog name wraps or a phone rotates during a comparison.
   useLayoutEffect(() => {
-    engine.setFlight({ ...options, pick });
-  }, [engine, options, pick]);
+    const el = hud.current;
+    if (!el || !options.star || (tab !== 'sky' && tab !== 'nearby')) {
+      setStarArea(undefined);
+      return;
+    }
+    const header = el.querySelector('.mw-top')!;
+    const footer = el.querySelector('.exo-links')!;
+    const card = el.querySelector('.star-info')!;
+    const measure = () => {
+      const bounds = card.getBoundingClientRect();
+      const side = bounds.left + bounds.width / 2 > el.clientWidth / 2 + 1;
+      setStarArea({
+        top: header.getBoundingClientRect().bottom + 5,
+        right: side ? bounds.left - 5 : el.clientWidth,
+        bottom: (side ? footer.getBoundingClientRect().top : bounds.top) - 6,
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    for (const part of [el, header, footer, card]) observer.observe(part);
+    measure();
+    return () => observer.disconnect();
+  }, [tab, !!options.star, visit]);
+  useLayoutEffect(() => {
+    engine.setFlight({ ...options, pick, starArea });
+  }, [engine, options, pick, starArea]);
   useLayoutEffect(() => () => engine.setFlight(null), [engine]);
   useEffect(() => {
     if (tab !== 'orbit' || touring || !playing) return;
@@ -325,6 +364,7 @@ export function MilkyWay({
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (panel) menu(null);
+        else if (options.reference && (tab === 'nearby' || tab === 'sky')) endComparison();
         else close();
       }
       if (
@@ -383,11 +423,13 @@ export function MilkyWay({
         <StarNeighborhood
           key={nearbyReset}
           star={options.star ?? null}
-          select={selectStar}
+          reference={options.reference}
+          area={starArea}
+          select={(star) => selectStar(star, options.reference)}
           labels={options.labels}
         />
       )}
-      <div className={'mw-ui hud mw-' + tab} inert={idle || touring}>
+      <div ref={hud} className={'mw-ui hud mw-' + tab} inert={idle || touring}>
         <div className="mw-top">
           <button className="mw-back" onClick={close} aria-label="Back to Solar System">
             <ArrowLeft /> Solar System
@@ -400,9 +442,11 @@ export function MilkyWay({
               select={(tab) => {
                 menu(null);
                 setMiss(0);
+                const missing = options.reference?.distanceLy === null || options.star?.distanceLy === null;
                 patch({
                   tab,
                   star: tab === 'nearby' && options.star?.distanceLy === null ? undefined : options.star,
+                  reference: tab === 'nearby' && missing ? undefined : options.reference,
                 });
               }}
             />
@@ -567,9 +611,12 @@ export function MilkyWay({
             {options.star && (
               <StarInfo
                 star={options.star}
+                reference={options.reference}
+                compare={() => menu('compare')}
+                swap={() => patch({ star: options.reference, reference: options.star })}
                 travel={() => travel(fromStar(options.star!))}
                 sky={tab === 'sky'}
-                close={() => patch({ star: undefined })}
+                close={endComparison}
                 switchView={() => patch({ tab: tab === 'sky' ? 'nearby' : 'sky' })}
               />
             )}
@@ -607,7 +654,14 @@ export function MilkyWay({
           </>
         )}
         {panel === 'systems' && <SystemFinder initial={query} close={() => menu(null)} travel={travel} />}
-        {panel === 'search' && <StarFinder systems={systems} select={selectStar} close={() => menu(null)} />}
+        {(panel === 'search' || panel === 'compare') && (
+          <StarFinder
+            systems={systems}
+            reference={compareWith}
+            select={(star) => selectStar(star, compareWith)}
+            close={() => menu(null)}
+          />
+        )}
         {panel === 'date' && (
           <SolarDate
             engine={engine}

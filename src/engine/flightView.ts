@@ -106,6 +106,7 @@ export class FlightView {
   private width = 0;
   private height = 0;
   private aim = document.createElement('i');
+  private referenceMark = document.createElement('i');
   private down?: { x: number; y: number; id: number };
   private startPick = (e: PointerEvent) => {
     if (!this.controls.enabled || e.button !== 0 || this.options.tab !== 'sky') return;
@@ -172,20 +173,31 @@ export class FlightView {
       old.tab !== options.tab ||
       old.scope !== options.scope ||
       old.sky !== options.sky ||
-      old.star !== options.star
+      old.star !== options.star ||
+      old.reference !== options.reference ||
+      old.starArea !== options.starArea
     )
       this.reset();
   }
 
   reset() {
-    const { tab, angle, scope, sky } = this.options;
+    const { tab, angle, scope, sky, star, reference } = this.options;
     const camera = this.camera;
     this.width = this.canvas.clientWidth;
     this.height = this.canvas.clientHeight;
     const aspect = this.width / Math.max(1, this.height);
     camera.aspect = aspect;
+    const area = tab === 'sky' && star && this.options.starArea;
+    if (area) {
+      const w = this.width,
+        h = this.height;
+      camera.setViewOffset(w, h, (w - area.right) / 2, (h - area.top - area.bottom) / 2, w, h);
+    } else camera.clearViewOffset();
     this.controls?.dispose();
-    this.labels.replaceChildren(this.aim);
+    this.labels.replaceChildren(this.aim, this.referenceMark);
+    this.referenceMark.hidden = true;
+    this.aim.className = this.options.reference ? 'pair-focus' : '';
+    this.referenceMark.className = 'pair-reference';
     this.labels.hidden = tab === 'nearby' || tab === 'orbit';
     this.aim.hidden = true;
     this.names = [];
@@ -202,10 +214,18 @@ export class FlightView {
       camera.near = Math.min(0.001 * frame.distance, 0.1 * minDistance);
       camera.far = 120 * frame.distance;
     } else {
-      camera.position.copy(this.options.star?.direction ?? directions[sky]).negate();
+      camera.position.copy(star?.direction ?? directions[sky]).negate();
       camera.up.copy(Math.abs(camera.position.dot(directions.north)) > 0.985 ? center : directions.north);
       camera.fov = aspect < 1 ? 82 : 60;
-      if (this.options.star) camera.position.multiplyScalar(0.42);
+      if (area && reference) {
+        // Center the second star and fit the first inside the free part
+        // of the sky when possible. Very wide pairs can be viewed by swapping.
+        const separation = star.direction.angleTo(reference.direction);
+        const radius = Math.max(16, 0.34 * Math.min(area.right, area.bottom - area.top));
+        const fov = 2 * Math.atan((Math.tan(separation) * this.height) / (2 * radius));
+        const zoom = separation < Math.PI / 2 ? THREE.MathUtils.radToDeg(fov) / camera.fov : 0.42;
+        camera.position.multiplyScalar(THREE.MathUtils.clamp(zoom, 0.09, 1.35));
+      } else if (star) camera.position.multiplyScalar(0.42);
       camera.near = 0.001;
       camera.far = 320000;
     }
@@ -222,13 +242,15 @@ export class FlightView {
     const names =
       tab === 'paths'
         ? SOLAR_DATA.slice(0, 9).map((b) => b.name)
-        : this.options.star
-          ? [this.options.star.name]
+        : star
+          ? reference
+            ? [star.name, reference.name]
+            : [star.name]
           : Object.values(skyNames);
     for (const [i, label] of names.entries()) {
       const node = document.createElement('span');
       node.textContent = label;
-      node.style.color = tab === 'paths' ? trackColors[i] : '#ffca88';
+      node.style.color = tab === 'paths' ? trackColors[i] : reference && !i ? '#9de3ff' : '#ffca88';
       this.names.push(node);
       this.labels.append(node);
     }
@@ -257,7 +279,7 @@ export class FlightView {
       camera.updateProjectionMatrix();
     }
     camera.updateMatrixWorld();
-    const occupied: { x: number; y: number }[] = [];
+    const occupied: { x: number; y: number; w: number }[] = [];
     const disks: { x: number; y: number; r: number; i: number; pos: THREE.Vector3 }[] = [];
     this.names.forEach((n) => (n.hidden = true));
     const width = this.width,
@@ -265,12 +287,13 @@ export class FlightView {
     // Leave room for the clock and distance readout when an orbit passes
     // through the upper part of a narrow screen.
     const readoutBottom = height <= 520 ? 88 : width <= 870 ? 158 : 125;
+    const area = tab === 'sky' ? this.options.starArea : undefined;
     const annotate = (i: number, point: THREE.Vector3, radius: number) => {
       if (!labels) return;
       const p = point.clone().project(camera);
       const x = ((p.x + 1) * width) / 2;
       const cy = ((1 - p.y) * height) / 2;
-      const w = tab === 'paths' ? 28 : 80;
+      const w = tab === 'paths' ? 28 : area ? Math.max(28, this.names[i].textContent!.length * 4) : 80;
       if (Math.abs(p.z) > 1 || x < 0 || x > width || cy < 0 || cy > height) return;
       const offsets = [
         [0, -1],
@@ -287,16 +310,16 @@ export class FlightView {
         const y = cy + dy * (radius + 16);
         if (
           tx < w ||
-          tx > width - w ||
-          y < 34 ||
-          y > height - 38 ||
+          tx > (area?.right ?? width) - w ||
+          y < (area ? area.top + 10 : 34) ||
+          y > (area ? area.bottom - 10 : height - 38) ||
           (tab === 'paths' && Math.abs(tx - width / 2) < 225 && y < readoutBottom) ||
-          occupied.some((q) => Math.abs(tx - q.x) < 2 * w && Math.abs(y - q.y) < 20)
+          occupied.some((q) => Math.abs(tx - q.x) < q.w + w && Math.abs(y - q.y) < 20)
         )
           continue;
         if (disks.some((q) => q.i !== i && Math.abs(tx - q.x) < w + q.r && Math.abs(y - q.y) < 10 + q.r))
           continue;
-        occupied.push({ x: tx, y });
+        occupied.push({ x: tx, y, w });
         const node = this.names[i];
         node.hidden = false;
         node.style.transform =
@@ -334,16 +357,27 @@ export class FlightView {
     }
     for (const { i, r, pos } of disks) annotate(i, pos, r);
     if (tab === 'sky') {
-      const { star, sky } = this.options;
-      const points = star ? [star.direction] : Object.values(directions);
-      for (const [i, dir] of points.entries()) {
-        const point = dir.clone().multiplyScalar(100).add(camera.position);
+      const { star, sky, reference } = this.options;
+      const rays = star ? [star.direction] : Object.values(directions);
+      if (star && reference) rays.push(reference.direction);
+      const points = rays.map((dir) => dir.clone().multiplyScalar(100).add(camera.position));
+      if (reference) {
+        // Reserve both markers before placing either label, even for
+        // companions that are only a few pixels apart on the sky.
+        for (const [i, pos] of points.entries()) {
+          const p = pos.clone().project(camera);
+          if (Math.abs(p.z) <= 1)
+            disks.push({ i, pos, x: ((p.x + 1) * width) / 2, y: ((1 - p.y) * height) / 2, r: 11 });
+        }
+      }
+      for (const [i, point] of points.entries()) {
         annotate(i, point, 7);
-        if (star || dir === directions[sky]) {
+        if (star || rays[i] === directions[sky]) {
           const p = point.project(camera);
-          this.aim.hidden = Math.abs(p.z) > 1;
-          this.aim.style.left = (p.x + 1) * 50 + '%';
-          this.aim.style.top = (1 - p.y) * 50 + '%';
+          const mark = star && i === 1 ? this.referenceMark : this.aim;
+          mark.hidden = Math.abs(p.z) > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1;
+          mark.style.left = (p.x + 1) * 50 + '%';
+          mark.style.top = (1 - p.y) * 50 + '%';
         }
       }
     }

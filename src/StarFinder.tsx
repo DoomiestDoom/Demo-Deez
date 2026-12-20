@@ -1,8 +1,19 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Box, Search, Telescope, X } from 'lucide-react';
+import { ArrowLeftRight, Box, Search, Telescope, X } from 'lucide-react';
 import { hostForStar } from './engine/exoplanets';
 import { multipleFor } from './engine/multipleSystems';
-import { browseStars, starOrders, starTint, STARS, type Star, type StarOrder } from './engine/stars';
+import {
+  browseStars,
+  compareStars,
+  pairOrders,
+  skyAngleLabel,
+  starGapLabel,
+  starOrders,
+  starSeparation,
+  starTint,
+  STARS,
+  type Star,
+} from './engine/stars';
 
 const distance = (s: Star) =>
   s.distanceLy === null ? 'Unknown' : Number(s.distanceLy.toPrecision(3)).toLocaleString('en-US') + ' ly';
@@ -26,15 +37,24 @@ export function StarFinder({
   select,
   close,
   systems,
+  reference,
 }: {
+  reference?: Star;
   select: (s: Star) => void;
   close: () => void;
   systems: (q: string) => void;
 }) {
   const [value, setValue] = useState('');
-  const [order, setOrder] = useState<StarOrder>('Highlights');
+  const [sort, setSort] = useState(0);
+  const choices = reference ? pairOrders : starOrders;
+  const order = choices[sort];
+  const title = reference ? 'Compare with ' + reference.name : 'Find a star';
   const [limit, setLimit] = useState(firstPage);
-  const stars = useMemo(() => browseStars(value, order), [value, order]);
+  const stars = useMemo(
+    () =>
+      reference ? compareStars(reference, value, pairOrders[sort]) : browseStars(value, starOrders[sort]),
+    [reference, value, sort],
+  );
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
@@ -56,7 +76,7 @@ export function StarFinder({
     <dialog
       ref={dialog}
       className="star-overlay"
-      aria-label="Find a star"
+      aria-label={title}
       onCancel={close}
       onKeyDown={(e) => {
         e.stopPropagation();
@@ -71,10 +91,12 @@ export function StarFinder({
     >
       <div className="star-finder star-browser surface">
         <div className="mw-row">
-          <h2>Find a star</h2>
-          <button className="exo-more" aria-label="Search exoplanets" onClick={() => systems(value)}>
-            <Telescope aria-hidden="true" /> Exoplanets
-          </button>
+          <h2>{title}</h2>
+          {!reference && (
+            <button className="exo-more" aria-label="Search exoplanets" onClick={() => systems(value)}>
+              <Telescope aria-hidden="true" /> Exoplanets
+            </button>
+          )}
           <button aria-label="Close search" onClick={close}>
             <X />
           </button>
@@ -101,13 +123,14 @@ export function StarFinder({
           />
         </label>
         <div className="mw-choices star-order" role="group" aria-label="Browse stars">
-          {starOrders.map((choice) => (
+          {choices.map((choice, i) => (
             <button
               key={choice}
               aria-pressed={order === choice}
+              disabled={choice === '3D gap' && reference?.distanceLy === null}
               onClick={() => {
                 if (order === choice) return;
-                setOrder(choice);
+                setSort(i);
                 setLimit(firstPage);
               }}
             >
@@ -117,33 +140,63 @@ export function StarFinder({
         </div>
         <div className="star-caption" role="status">
           <span>
-            {value.trim()
+            {reference || value.trim()
               ? stars.length.toLocaleString('en-US') + (stars.length === 1 ? ' match' : ' matches')
               : count + ' stars'}
           </span>
-          <span>{order === 'Nearest' ? 'Distance from the Sun' : 'Lower mag = brighter from Earth'}</span>
+          {reference ? (
+            <span>
+              {reference.distanceLy === null
+                ? 'No distance for this star'
+                : order === '3D gap'
+                  ? 'Estimated 3D gap · Sky angle'
+                  : 'Sky angle · Estimated 3D gap'}
+            </span>
+          ) : (
+            <span>{order === 'Nearest' ? 'Distance from the Sun' : 'Lower mag = brighter from Earth'}</span>
+          )}
         </div>
         <div className="star-results" key={order + value} data-order={order}>
-          {stars.slice(0, limit).map((s, i) => (
-            <button
-              className="star-result"
-              key={s.id}
-              autoFocus={limit > firstPage && i === limit - nextPage}
-              onClick={() => select(s)}
-            >
-              <span className="star-name">
-                <i aria-hidden="true" style={{ color: starTint(s.bv) }} />
-                <b>{s.name}</b>
-                <small>{[s.constellation, systemLabel(s)].filter(Boolean).join(' · ')}</small>
-              </span>
-              <span className="star-measures">
-                {s.distanceLy === null ? 'Dist. unknown' : distance(s)}
-                <small>{s.magnitude === null ? 'Mag unknown' : s.magnitude.toFixed(2) + ' mag'}</small>
-              </span>
-            </button>
-          ))}
-          {stars.length > limit && <button onClick={() => setLimit((l) => l + nextPage)}>More results</button>}
-          {!stars.length && <p>No matches in this catalog. Try Sirius, HIP 91262 or Orion.</p>}
+          {stars.slice(0, limit).map((s, i) => {
+            const pair = reference && starSeparation(reference, s);
+            return (
+              <button
+                className="star-result"
+                key={s.id}
+                autoFocus={limit > firstPage && i === limit - nextPage}
+                onClick={() => select(s)}
+              >
+                <span className="star-name">
+                  <i aria-hidden="true" style={{ color: starTint(s.bv) }} />
+                  <b>{s.name}</b>
+                  <small>
+                    {[s.constellation, reference ? distance(s) : systemLabel(s)].filter(Boolean).join(' · ')}
+                  </small>
+                </span>
+                {pair ? (
+                  <span className="star-measures">
+                    {skyAngleLabel(pair.angle)}
+                    <small>{starGapLabel(pair.gap)}</small>
+                  </span>
+                ) : (
+                  <span className="star-measures">
+                    {s.distanceLy === null ? 'Dist. unknown' : distance(s)}
+                    <small>{s.magnitude === null ? 'Mag unknown' : s.magnitude.toFixed(2) + ' mag'}</small>
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          {stars.length > limit && (
+            <button onClick={() => setLimit((l) => l + nextPage)}>More results</button>
+          )}
+          {!stars.length && (
+            <p>
+              {reference
+                ? 'Choose a different catalog star.'
+                : 'No matches in this catalog. Try Sirius, HIP 91262 or Orion.'}
+            </p>
+          )}
         </div>
       </div>
     </dialog>
@@ -152,12 +205,18 @@ export function StarFinder({
 
 export function StarInfo({
   star: s,
+  reference,
+  compare,
+  swap,
   travel,
   sky,
   switchView,
   close,
 }: {
   star: Star;
+  reference?: Star;
+  compare: () => void;
+  swap: () => void;
   travel: () => void;
   sky: boolean;
   switchView: () => void;
@@ -165,34 +224,76 @@ export function StarInfo({
 }) {
   const summary = systemLabel(s);
   const id = s.hip ? 'HIP ' + s.hip : s.aliases.find((a) => a.startsWith('Gl ') || a.startsWith('2MASS '));
+  const pair = reference && starSeparation(reference, s);
+  const canMap = s.distanceLy !== null && reference?.distanceLy !== null;
   return (
-    <aside className="star-info surface" aria-label="Selected star">
+    <aside className="star-info surface" aria-label={reference ? 'Star comparison' : 'Selected star'}>
       <div className="mw-row">
-        <h2>{s.name}</h2>
-        <button aria-label="Clear star" onClick={close}>
+        <h2>{reference ? 'Star pair' : s.name}</h2>
+        <button
+          className="star-compare"
+          onClick={compare}
+          aria-haspopup="dialog"
+          aria-label={reference ? 'Change comparison star' : 'Compare'}
+        >
+          {reference ? 'Change' : 'Compare'}
+        </button>
+        <button aria-label={reference ? 'End comparison' : 'Clear star'} onClick={close}>
           <X />
         </button>
       </div>
-      <p>{[s.constellation, id !== s.name ? id : undefined].filter(Boolean).join(' · ')}</p>
-      <dl>
-        <div>
-          <dt>Distance</dt>
-          <dd>{distance(s)}</dd>
+      {reference && pair ? (
+        <div className="star-pair" role="status" aria-atomic="true">
+          <p>Distance from the Sun</p>
+          <dl>
+            {[reference, s].map((star) => (
+              <div key={star.id}>
+                <dt>{star.name}</dt>
+                <dd>{distance(star)}</dd>
+              </div>
+            ))}
+          </dl>
+          <dl>
+            <div>
+              <dt>Sky angle</dt>
+              <dd>{skyAngleLabel(pair.angle)}</dd>
+            </div>
+            <div>
+              <dt>3D gap</dt>
+              <dd>{starGapLabel(pair.gap)}</dd>
+            </div>
+          </dl>
         </div>
-        <div>
-          <dt>Spectrum</dt>
-          <dd>{s.spectral || 'Unknown'}</dd>
-        </div>
-        <div>
-          <dt>Apparent mag.</dt>
-          <dd>{s.magnitude?.toFixed(2) ?? 'Unknown'}</dd>
-        </div>
-      </dl>
+      ) : (
+        <>
+          <p>{[s.constellation, id !== s.name ? id : undefined].filter(Boolean).join(' · ')}</p>
+          <dl>
+            <div>
+              <dt>Distance</dt>
+              <dd>{distance(s)}</dd>
+            </div>
+            <div>
+              <dt>Spectrum</dt>
+              <dd>{s.spectral || 'Unknown'}</dd>
+            </div>
+            <div>
+              <dt>Apparent mag.</dt>
+              <dd>{s.magnitude?.toFixed(2) ?? 'Unknown'}</dd>
+            </div>
+          </dl>
+        </>
+      )}
       <div className="star-trips">
-        <button className="star-travel" onClick={travel} aria-label={'Travel to ' + s.name}>
-          Travel{summary ? ' · ' + summary.split(' · ')[0] : ''}
-        </button>
-        {(!sky || s.distanceLy !== null) && (
+        {reference ? (
+          <button className="star-travel" onClick={swap}>
+            <ArrowLeftRight /> Swap
+          </button>
+        ) : (
+          <button className="star-travel" onClick={travel} aria-label={'Travel to ' + s.name}>
+            Travel{summary ? ' · ' + summary.split(' · ')[0] : ''}
+          </button>
+        )}
+        {canMap && (
           <button className="star-switch" onClick={switchView}>
             {sky ? (
               <>

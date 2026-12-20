@@ -18,6 +18,20 @@ For nearby objects the generator applies the catalog's proper motions back to J2
 
 Distances are estimates. Inverse parallaxes can give large errors for distant stars and unresolved binaries. Some companions share a position or have inconsistent individual parallaxes. The catalog omits unknown distances for 209 entries and missing visual magnitudes for 34. Color indices are B−V in magnitudes. The sample is incomplete, especially for dim stars outside 10 parsecs. A shared designation may lead to several components with distinct catalog IDs.
 
+## Comparing positions
+
+The [star finder](../src/engine/stars.ts) measures the angle at the Sun
+between two J2000 unit directions with `atan2(|u × v|, u · v)`. It measures
+the 3D gap in light-years as `|r₁u − r₂v|`, using each star’s catalog
+distance from the Sun. Rotating the map can shorten the line on screen
+without changing the reading.
+
+These are estimates for the catalog snapshot. For companions assigned
+the same distance, the gap reflects only their angular separation at
+that distance. Their depth difference is unknown. Identical positions
+appear as unresolved. Missing distances sort last by 3D gap and still
+allow a sky angle comparison. Rankings cover only the stars in this sample.
+
 ## Rebuild
 
 Use Python with Astropy (tested with Astropy 8.0.3) and Node.js 24. Download the [HYG v4.1 CSV](https://raw.githubusercontent.com/astronexus/HYG-Database/main/hyg/CURRENT/hygdata_v41.csv) and the [10 pc sample v2 FITS file](https://dc.g-vo.org/10pcsample/q/cone/static/The10pcSample_v2.fits). The generator checks both source hashes. With project dependencies installed, run the following commands from the repository root.

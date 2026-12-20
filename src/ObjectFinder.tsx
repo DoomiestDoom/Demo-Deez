@@ -11,7 +11,7 @@ import {
   Waypoints,
   X,
 } from 'lucide-react';
-import { categories, searchObjects, objectTarget, type Category } from './engine/objectSearch';
+import { categories, catalogTypes, searchObjects, objectTarget, type ObjectFilter } from './engine/objectSearch';
 import type { SceneBody, TourTarget } from './engine/tourTarget';
 import './objectFinder.css';
 
@@ -37,7 +37,7 @@ export function ObjectFinder({
   scene?: readonly SceneBody[];
 }) {
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<Category>('All');
+  const [category, setCategory] = useState<ObjectFilter>('All');
   // The engine mutates the live array in place as objects merge or split.
   const liveIds = scene?.map((body) => body.id).join(',');
   const results = useMemo(() => searchObjects(query, category, scene), [query, category, scene, liveIds]);
@@ -46,6 +46,7 @@ export function ObjectFinder({
     <SearchDialog
       label="Search objects"
       inputLabel="Object name or catalog ID"
+      placeholder="Name, catalog ID or type"
       closeLabel="Close object search"
       close={close}
       query={query}
@@ -67,7 +68,7 @@ export function ObjectFinder({
           No matching objects.{' '}
           {category !== 'All' ? (
             <button onClick={() => setCategory('All')}>Search all objects</button>
-          ) : 'Try another name or designation.'}
+          ) : 'Try a name, an ID or a type like “ice giants”.'}
         </p>
       }
     >
@@ -83,9 +84,7 @@ export function ObjectFinder({
           <select
             aria-label="Object type"
             value={category}
-            onChange={(e) => {
-              setCategory(e.target.value as Category);
-            }}
+            onChange={(e) => setCategory(e.target.value as ObjectFilter)}
           >
             {categories
               .filter((c) => c !== 'Current scene' || scene)
@@ -94,6 +93,11 @@ export function ObjectFinder({
                   {c === 'All' ? 'All objects' : c === 'TNOs' ? 'Kuiper belt & TNOs' : c}
                 </option>
               ))}
+            {Object.entries(catalogTypes).map(([group, types]) => (
+              <optgroup key={group} label={group}>
+                {types.map((type) => <option key={type}>{type}</option>)}
+              </optgroup>
+            ))}
           </select>
           <ChevronDown aria-hidden="true" />
         </label>
@@ -105,10 +109,12 @@ export function ObjectFinder({
 // Both finders share focus, mobile keyboard sizing and paged list navigation.
 // Only one of these modal dialogs can be open at a time.
 export function SearchDialog<T>({
-  label, inputLabel, closeLabel, close, query, change, category, results, select, render, empty, children,
+  label, inputLabel, placeholder = 'Name or catalog ID', closeLabel, close, query, change,
+  category, results, select, render, empty, children,
 }: {
   label: string;
   inputLabel: string;
+  placeholder?: string;
   closeLabel: string;
   close: () => void;
   query: string;
@@ -183,7 +189,7 @@ export function SearchDialog<T>({
             aria-expanded="true"
             aria-autocomplete="list"
             aria-activedescendant={results.length ? 'object-option-' + active : undefined}
-            placeholder="Name or catalog ID"
+            placeholder={placeholder}
             enterKeyHint="go"
             autoComplete="off"
             spellCheck={false}

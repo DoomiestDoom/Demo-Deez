@@ -18,6 +18,26 @@ export const categories = [
 ] as const;
 export type Category = (typeof categories)[number];
 
+// The type menu and typed searches use the same catalog classifications.
+// Keep them separate from the disjoint categories above. For example,
+// dwarf planets span both belts and circumbinary planets are exoplanets.
+export const catalogTypes = {
+  'Solar System': ['Rocky planets', 'Gas giants', 'Ice giants', 'Dwarf planets', 'Probable moons'],
+  'Beyond the Sun': ['Exoplanets', 'Circumbinary planets', 'Binary stars', 'Triple stars'],
+} as const;
+type CatalogType = (typeof catalogTypes)[keyof typeof catalogTypes][number];
+export type ObjectFilter = Category | CatalogType;
+
+const typeNames = new Map<string, CatalogType>();
+for (const type of Object.values(catalogTypes).flat()) {
+  typeNames.set(catalogKey(type), type);
+  typeNames.set(catalogKey(type.slice(0, -1)), type);
+}
+
+function matchesType(d: TourDestination | undefined, type: CatalogType) {
+  return !!d && (type === 'Exoplanets' ? !!d.planet : d.category + 's' === type);
+}
+
 export type ObjectResult = {
   id: string;
   title: string;
@@ -74,6 +94,7 @@ function componentNames() {
 
 function buildIndex() {
   const entries: { row: ObjectResult; title: string; aliases: string[]; context: string }[] = [];
+  const solar = new Map<number, TourDestination>();
   const add = (row: ObjectResult, aliases: string[] = [], context = '') => {
     entries.push({
       row,
@@ -113,7 +134,9 @@ function buildIndex() {
       context = d.parentName!;
     } else if (d.kind === 'planet') {
       category = 'Planets';
-      detail += ' · ' + d.system;
+      if (planet?.circumbinary) detail += d.multiple ? ' · Both stars modeled' : ' · Unresolved pair';
+      else detail += ' · ' + d.system;
+      if (planet?.controversial) detail += ' · Controversial';
       if (host && planet) names.push(...planetLabels(host, planet));
       context = d.system;
     } else {
@@ -129,7 +152,10 @@ function buildIndex() {
       } else detail += ' · ' + (star?.constellation ?? d.system);
       if (star) context = star.constellation;
     }
-    if (d.solarIndex !== undefined) names.push(...(localNames.get(title) ?? []));
+    if (d.solarIndex !== undefined) {
+      solar.set(d.solarIndex, d);
+      names.push(...(localNames.get(title) ?? []));
+    }
     add({ id, title, category, detail, subject: d }, names, context);
 
     if (d.kind === 'star' && host && !d.multiple) {
@@ -193,7 +219,7 @@ function buildIndex() {
     detail: 'Solar System · Kuiper belt & TNOs',
     subject: { kind: 'catalog', focus: { group: 'kuiper' } },
   });
-  return entries;
+  return { entries, solar };
 }
 
 function planetCount(n: number) {
@@ -228,10 +254,12 @@ const groups: Record<string, Category> = {
 // then alternate identifiers, prefixes, substrings, and finally parent names.
 export function searchObjects(
   query: string,
-  category: Category = 'All',
+  filter: ObjectFilter = 'All',
   scene?: readonly SceneBody[],
 ): ObjectResult[] {
   index ??= buildIndex();
+  const selectedType = typeNames.get(catalogKey(filter));
+  let category = selectedType ? 'All' : filter;
   const raw = query.trim();
   const prefix = raw.match(/^((?:abo|kbo|tno)s?|asteroid(?!\s+belt))(?:\s+|$)/i);
   const label = (prefix?.[1] ?? raw).toLowerCase();
@@ -239,7 +267,10 @@ export function searchObjects(
   const useGroup = group && (category === 'All' || category === group);
   if (useGroup) category = group;
   const text = (useGroup ? raw.slice(prefix?.[0].length ?? raw.length) : raw).toLowerCase();
-  const term = catalogKey(text);
+  const key = catalogKey(text);
+  const queryType = category === 'Current scene' ? undefined : typeNames.get(key);
+  const term = queryType ? '' : key;
+  const browsingPairs = !term && (selectedType === 'Circumbinary planets' || queryType === 'Circumbinary planets');
   const buckets = Array.from({ length: 6 }, () => [] as ObjectResult[]);
   // Live objects never enter the persistent lookup table. When editing the
   // Solar System, prefer its existing bodies over their catalog equivalents.
@@ -247,32 +278,47 @@ export function searchObjects(
   for (const body of scene ?? []) {
     const [label, type] = sceneTypes[body.bodyClass];
     if (category !== 'All' && category !== 'Current scene' && category !== type) continue;
+    const solar = body.solarIndex === undefined ? undefined : index.solar.get(body.solarIndex);
+    const original = solar?.title === body.name ? solar : undefined;
+    if (selectedType && !matchesType(original, selectedType)) continue;
     const name = body.name.toLowerCase();
-    const key = catalogKey(name);
+    const nameKey = catalogKey(name);
     const alias =
       body.solarIndex !== undefined && localNames.get(body.name)?.some((n) => catalogKey(n) === term);
-    const exact = name === text || (!!term && key === term) || alias;
-    if (!exact && !name.includes(text) && !(term && key.includes(term))) continue;
+    const exact = name === text || (!!key && nameKey === key) || alias;
+    const match = queryType ? matchesType(original, queryType) : name.includes(text) || (term && nameKey.includes(term));
+    if (!exact && !match) continue;
     if (body.solarIndex !== undefined) replaced.add('solar/' + body.name);
-    buckets[exact || !term ? 0 : key.startsWith(term) ? 3 : 4].push({
+    buckets[exact || !term ? 0 : nameKey.startsWith(term) ? 3 : 4].push({
       id: 'scene/' + body.id,
       title: body.name,
       category: type,
-      detail: label + ' · Current scene #' + body.id,
+      detail: (original?.category ?? label) + ' · Current scene #' + body.id,
       subject: { kind: 'scene', body },
     });
   }
   if (category === 'Current scene') return buckets.flat();
-  if (!term && category === 'All') {
+  if (!term && category === 'All' && !selectedType && !queryType) {
     if (raw || scene?.length) return buckets.flat();
     const rows = new Map(
-      index.filter(({ row }) => featured.includes(row.id)).map(({ row }) => [row.id, row]),
+      index.entries.filter(({ row }) => featured.includes(row.id)).map(({ row }) => [row.id, row]),
     );
     return featured.flatMap((id) => rows.get(id) ?? []);
   }
-  for (const { row, title, aliases, context } of index) {
+  for (const { row, title, aliases, context } of index.entries) {
     if (replaced.size && replaced.has(row.id)) continue;
     if (category !== 'All' && row.category !== category) continue;
+    if (selectedType || queryType) {
+      if (!('id' in row.subject)) continue;
+      if (selectedType && !matchesType(row.subject, selectedType)) continue;
+      if (queryType && !matchesType(row.subject, queryType)) continue;
+      // Lead with visits that animate both stars. A name or ID still
+      // takes precedence over the availability of a binary orbit.
+      if (browsingPairs && !row.subject.multiple) {
+        buckets[1].push(row);
+        continue;
+      }
+    }
     if (!term || raw === row.title) buckets[0].push(row);
     else if (title === term) buckets[1].push(row);
     else if (aliases.includes(term)) buckets[2].push(row);

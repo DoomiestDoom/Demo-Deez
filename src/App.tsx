@@ -688,7 +688,7 @@ export default function App() {
             <IconButton
               label="Search objects"
               step={2}
-              guide="Search for a planet, moon, asteroid or star. Try Europa to find both Jupiter’s icy moon and an asteroid with the same name."
+              guide="Search by name, ID or type. Try “dwarf planets” to find Ceres and Pluto, or choose Circumbinary planets under All objects to visit worlds that orbit two stars."
               click={openFinder}
             >
               <Search />

@@ -138,6 +138,18 @@ name, catalog ID or alias across the Solar System, Milky Way and other
 systems. Choose a result to go there, or use the arrow keys and Enter.
 Escape closes the search. The screensaver keeps its own controls.
 
+Open **All objects** to browse rocky planets, gas giants, ice giants,
+dwarf planets or probable moons in the Solar System. Beyond the Sun,
+choose exoplanets, circumbinary planets or individual stars in modeled
+binary and triple systems. **Circumbinary planets** lists the 18 entries
+with both stars modeled first. Try **Kepler-16 b**. The other 36 entries
+use one marker for the unresolved pair. **Exoplanets** includes all 54.
+Results flag discoveries marked controversial in the catalog.
+
+You can also type a group name in the singular or plural. Try **dwarf
+planets** to see all five together. Choose **Asteroids** to narrow the
+list to Ceres or **Kuiper belt & TNOs** to see the four beyond Neptune.
+
 Try **Europa** for the moon and asteroid, **KBO 136199** for Eris,
 **ABO Ceres**, **Charon**, **α Centauri B** or **TRAPPIST-1 e**.
 Use the type filter for planets, moons, asteroids, Kuiper belt objects

@@ -627,6 +627,7 @@ async function checkGuide(page, button, activate) {
   await activate('Resume');
   await activate('Next');
   assert.equal(await title.textContent(), 'Search objects');
+  assert.match(await guide.locator('#guide-description').textContent(), /dwarf planets/i);
   await activate('Back');
   for (const [index, step] of steps.entries()) {
     assert.equal(await title.textContent(), step.name);
@@ -822,6 +823,18 @@ offlineTest(
     await queryBox.fill('Europa');
     await page.getByRole('option').filter({ hasText: 'Jupiter' }).waitFor();
     assert.equal(await page.getByRole('option').filter({ hasText: 'Europa' }).count(), 2);
+    const objectType = page.getByRole('combobox', { name: 'Object type' });
+    const objects = page.getByRole('listbox', { name: 'Objects' }).getByRole('option');
+    await queryBox.fill('dwarf planets');
+    assert.equal(await objects.count(), 5);
+    await objectType.selectOption('Asteroids');
+    assert.match(await objects.textContent(), /^Ceres/);
+    await queryBox.fill('');
+    await objectType.selectOption('Circumbinary planets');
+    assert.match(await objects.first().textContent(), /Both stars modeled/);
+    assert.equal(await objects.first().getAttribute('aria-setsize'), '54');
+    await queryBox.fill('Kepler-16 b');
+    assert.match(await objects.textContent(), /^Kepler-16 b/);
     await queryBox.press('Escape');
     await button('Milky Way').tap();
     await page.locator('.flight-labels span', { hasText: 'Earth' }).waitFor();

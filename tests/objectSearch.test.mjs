@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { categories, searchObjects, objectTarget } from '../src/engine/objectSearch.ts';
+import { categories, catalogTypes, searchObjects, objectTarget } from '../src/engine/objectSearch.ts';
 import { getTourCatalog } from '../src/engine/tourCatalog.ts';
 import { MULTIPLES } from '../src/engine/multipleSystems.ts';
 import { MAIN_BELT, KUIPER_BELT, SATELLITE_HOSTS, DISTANT_TNOS } from '../src/engine/beltData.ts';
@@ -85,4 +85,54 @@ test('live scene selection keeps object identity, avoids catalog duplicates and 
   scene.shift();
   assert.deepEqual(searchObjects('Gemma', 'Current scene', scene), []);
   assert.equal(objectTarget(searchObjects('Earth')[0]).kind, 'body');
+});
+
+test('typed catalog types and the menu cover the same objects once, with the original destinations', () => {
+  const catalog = getTourCatalog();
+  for (const type of Object.values(catalogTypes).flat()) {
+    const expected = catalog.filter((d) => type === 'Exoplanets' ? d.planet : d.category === type.slice(0, -1));
+    const rows = searchObjects('', type);
+    assert.ok(rows.length > 0, type);
+    assert.equal(rows.length, expected.length, type);
+    assert.deepEqual(new Set(rows.map((r) => r.subject)), new Set(expected), type);
+    assert.deepEqual(searchObjects(type.toLowerCase()), rows);
+    assert.deepEqual(searchObjects(type.slice(0, -1).toUpperCase()), rows);
+  }
+  const names = (query, category) => searchObjects(query, category).map((row) => row.title);
+  assert.deepEqual(names('dwarf planets'), ['Ceres', 'Pluto', 'Haumea', 'Makemake', 'Eris']);
+  assert.deepEqual(names('dwarf planet', 'Asteroids'), ['Ceres']);
+  assert.deepEqual(names('dwarf planets', 'TNOs'), ['Pluto', 'Haumea', 'Makemake', 'Eris']);
+  assert.deepEqual(names('KBO 136199', 'Dwarf planets'), ['Eris']);
+  assert.deepEqual(names('ice-giants', 'Planets'), ['Uranus', 'Neptune']);
+  assert.deepEqual(names('ice giants', 'Gas giants'), []);
+  assert.deepEqual(names('Terra', 'Rocky planets'), ['Earth']);
+  assert.equal(objectTarget(searchObjects('α Centauri B', 'Triple stars')[0]).focus, 'Alpha Centauri B');
+  assert.equal(objectTarget(searchObjects('Quaoar', 'Probable moons')[0]).detail.host, 'Quaoar');
+});
+
+test('browsing circumbinary planets leads with modeled pairs and keeps flagged and unresolved entries', () => {
+  const pairs = searchObjects('circumbinary planets', 'Exoplanets');
+  assert.equal(pairs.length, 54);
+  assert.deepEqual(pairs, searchObjects('exoplanet', 'Circumbinary planets'));
+  for (const [i, row] of pairs.entries()) {
+    assert.equal(!!row.subject.multiple, i < 18);
+    assert.match(row.detail, i < 18 ? /Both stars modeled/ : /Unresolved pair/);
+    assert.equal(row.detail.includes('Controversial'), row.subject.planet.controversial);
+    assert.equal(objectTarget(row).focus, row.subject.planet);
+  }
+  assert.equal(searchObjects('HU Aqr AB b', 'Circumbinary planets')[0].title, 'HU Aqr AB b');
+  assert.equal(searchObjects('Kepler-16 b', 'Circumbinary planets')[0].title, 'Kepler-16 b');
+});
+
+test('type filters keep edited planets in the scene and never classify sandbox bodies by appearance', () => {
+  const neptune = { id: 8, name: 'Neptune', bodyClass: 'giant', solarIndex: 8 };
+  const custom = { id: 12, name: 'Ice giant', bodyClass: 'giant' };
+  const scene = [neptune, custom];
+  const results = searchObjects('', 'Ice giants', scene);
+  assert.deepEqual(results.map((r) => r.title), ['Neptune', 'Uranus']);
+  assert.equal(objectTarget(results[0]).body, neptune);
+  assert.equal(objectTarget(searchObjects('Ice giant', 'Current scene', scene)[0]).body, custom);
+  assert.deepEqual(searchObjects('gas giants', 'All', scene).map((r) => r.title), ['Jupiter', 'Saturn']);
+  scene.shift();
+  assert.equal(objectTarget(searchObjects('Neptune', 'Ice giants', scene)[0]).kind, 'body');
 });

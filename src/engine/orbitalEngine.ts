@@ -14,7 +14,8 @@ import { defaults } from '../types';
 import { populate, framing, pace, resizeOverview } from './presets';
 import { captureSnapshot, RewindBuffer, type Checkpoint, type Snapshot } from './snapshots';
 import { Sky, OrbitOverlay, type SkyMode } from './sky';
-import { DRAG_SPEED, LaunchGuide, TAP_RADIUS } from './launchGuide';
+import { BeltGuide, DRAG_SPEED, LaunchGuide, TAP_RADIUS } from './launchGuide';
+import { beltCapacity, beltSeeds, planBelt } from './asteroidBelt';
 import { inspectorPrimary, nudgeVelocity, speedPreview } from './inspector';
 import { ExoScene, type VisitOptions } from './exoScene';
 import { DiscoveryScene, TourScene, type TourOverlay } from './tourScene';
@@ -222,7 +223,8 @@ export class OrbitalEngine {
   private predictLine: THREE.Line;
   private predictPosArray = new Float32Array(PREDICT_STEPS * 3);
   private orbitPreviewRing: THREE.Line;
-  private beltPreviewRing: THREE.Line;
+  private beltGuide: BeltGuide;
+  private beltPattern: ReturnType<typeof beltSeeds> = [];
   private wellRing: THREE.Group;
   private wellActive = false;
   private wellPos = new THREE.Vector3();
@@ -429,9 +431,7 @@ export class OrbitalEngine {
     this.orbitPreviewRing.visible = false;
     this.scene.add(this.orbitPreviewRing);
 
-    this.beltPreviewRing = this.createCircleLine('#A855F7', 0.72);
-    this.beltPreviewRing.visible = false;
-    this.scene.add(this.beltPreviewRing);
+    this.beltGuide = new BeltGuide(container);
 
     // Gravity Well visual indicator
     this.wellRing = new THREE.Group();
@@ -860,7 +860,8 @@ export class OrbitalEngine {
       this.launchGuide.hide();
       this.predictLine.visible = false;
       this.orbitPreviewRing.visible = false;
-      this.beltPreviewRing.visible = false;
+      this.beltGuide.hide();
+      this.beltPattern = [];
       this.wellRing.visible = false;
       this.aim = null;
     }
@@ -1511,37 +1512,42 @@ export class OrbitalEngine {
     this.sound.playSupernova();
   }
 
-  private spawnAsteroidBelt(center: THREE.Vector3, outerRadius: number) {
-    const dominant = this.findDominantAttractor(center);
-    const anchor = dominant && dominant.pos.distanceTo(center) < outerRadius * 0.75 ? dominant : null;
-    const beltCenter = anchor ? anchor.pos : center;
-    const G = BASE_G * Math.max(0.2, this.settings.gravityG);
-    const M = anchor ? anchor.mass : 400;
-    const baseVel = anchor ? anchor.vel : new THREE.Vector3();
+  private currentBelt() {
+    return planBelt(
+      this.aimStart,
+      this.aimCurrent,
+      this.findDominantAttractor(this.aimStart),
+      this.beltPattern,
+      this.settings.gravityG,
+      this.currentPreset === 'solar',
+      this.pointerShift,
+    );
+  }
 
-    const rMin = Math.max(anchor ? anchor.radius + 2.2 : 3.5, outerRadius * 0.84);
-    const rMax = Math.max(rMin + 1.6, outerRadius * 1.14);
-    const count = 26;
+  private updateBeltPreview() {
+    const belt = this.currentBelt();
+    const capacity = beltCapacity(this.bodies, MAX_BODIES);
+    this.beltGuide.update(this.camera, belt, capacity.count);
+    this.aim = {
+      state: 'belt',
+      anchor: belt.anchor,
+      inner: belt.inner,
+      outer: belt.outer,
+      reverse: this.pointerShift,
+      ...capacity,
+    };
+  }
 
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + Math.random() * 0.22;
-      const r = rMin + Math.random() * (rMax - rMin);
-      const y = (Math.random() - 0.5) * 0.9;
-      const pos = beltCenter.clone().add(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
-      const spd = Math.sqrt((G * M) / r);
-      const dir = this.pointerShift !== (this.currentPreset === 'solar') ? -1 : 1;
-      const vel = baseVel
-        .clone()
-        .add(new THREE.Vector3(-Math.sin(a) * spd * dir, 0, Math.cos(a) * spd * dir));
-
-      this.spawnBody('asteroid', pos, vel, {
-        color: i % 3 === 0 ? '#A855F7' : i % 3 === 1 ? '#38BDF8' : '#CBD5E1',
+  private spawnAsteroidBelt() {
+    const { center, radius, rocks } = this.currentBelt();
+    for (const rock of rocks) {
+      this.spawnBody('asteroid', rock.pos, rock.vel, {
+        color: rock.color,
         mass: 0.08,
-        radius: 0.2 + Math.random() * 0.14,
+        radius: rock.radius,
       });
     }
-
-    this.spawnShockwave(beltCenter, '#A855F7', outerRadius * 1.25);
+    this.spawnShockwave(center, '#A855F7', radius * 1.25);
     this.pushEvent('Asteroid belt formed');
     this.sound.playPresetChime();
   }
@@ -2122,9 +2128,7 @@ export class OrbitalEngine {
       const anchor = dominant && dominant.pos.distanceTo(pt) < 8 ? dominant.pos : pt;
       this.aimStart.copy(anchor);
       this.aimCurrent.copy(pt);
-      this.beltPreviewRing.position.copy(this.aimStart);
-      this.beltPreviewRing.scale.setScalar(Math.max(4, this.aimStart.distanceTo(this.aimCurrent)));
-      this.beltPreviewRing.visible = true;
+      this.beltPattern = beltSeeds();
     }
   };
 
@@ -2167,10 +2171,12 @@ export class OrbitalEngine {
       this.wellRing.position.copy(pt);
     } else if (tool === 'belt' && this.pointerDown) {
       this.aimCurrent.copy(pt);
-      const r = Math.max(4, this.aimStart.distanceTo(this.aimCurrent));
-      this.beltPreviewRing.position.copy(this.aimStart);
-      this.beltPreviewRing.scale.setScalar(r);
-      this.beltPreviewRing.visible = true;
+    }
+  };
+
+  private onBeltShift = (e: KeyboardEvent) => {
+    if (this.pointerDown && this.settings.tool === 'belt' && e.key === 'Shift') {
+      this.pointerShift = e.shiftKey !== this.settings.reverse;
     }
   };
 
@@ -2224,7 +2230,7 @@ export class OrbitalEngine {
       }
     } else if (tool === 'belt') {
       this.checkpoint('asteroid belt');
-      this.spawnAsteroidBelt(this.aimStart, Math.max(6, this.aimStart.distanceTo(this.aimCurrent)));
+      this.spawnAsteroidBelt();
     }
     this.updateSettings({ tool });
   };
@@ -2278,6 +2284,8 @@ export class OrbitalEngine {
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointercancel', this.onPointerCancel);
     window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('keydown', this.onBeltShift);
+    window.addEventListener('keyup', this.onBeltShift);
     el.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('blur', this.onBlur);
     window.addEventListener('resize', this.onResize);
@@ -2609,6 +2617,7 @@ export class OrbitalEngine {
     );
     // Use the updated camera matrices and the current moving attractor.
     if (this.pointerDown && this.settings.tool === 'launch') this.updateSlingshotPrediction();
+    if (this.pointerDown && this.settings.tool === 'belt') this.updateBeltPreview();
     this.renderer.render(this.scene, camera);
     this.hdr.present();
 
@@ -2661,12 +2670,15 @@ export class OrbitalEngine {
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointercancel', this.onPointerCancel);
     window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('keydown', this.onBeltShift);
+    window.removeEventListener('keyup', this.onBeltShift);
     el.removeEventListener('contextmenu', this.onContextMenu);
     window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('resize', this.onResize);
     this.resetScene();
     this.overlay.dispose();
     this.launchGuide.dispose();
+    this.beltGuide.dispose();
     this.catalog.dispose();
     this.sky.dispose();
     this.sound.dispose();

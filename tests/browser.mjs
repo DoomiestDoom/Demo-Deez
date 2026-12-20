@@ -595,6 +595,7 @@ async function checkGuide(page, button, activate) {
     })),
   );
   const choices = await picker.locator('option').allTextContents();
+  assert.match(controls.find((c) => c.name === 'Asteroid belt').hint, /Dots.*Arrows.*Shift/);
   for (const { name, visible, hint, step } of controls) {
     assert.ok(hint, `Missing guide text for ${name}`);
     if (visible) assert.ok(choices.includes(name), `Missing tour stop for ${name}`);
@@ -1312,6 +1313,40 @@ async function checkRewindHistory(page, button, activate, count) {
   assert.ok(await button('Rewind one checkpoint').isDisabled());
 }
 
+async function checkBeltPreview(page, activate, count) {
+  await page.keyboard.press('5');
+  await page.mouse.move(195, 422);
+  await page.mouse.down();
+  const belt = page.getByRole('group', { name: 'Asteroid belt preview' });
+  await belt.getByText('Center · Sun').waitFor();
+  assert.match(await belt.textContent(), /26 asteroids.*Prograde.*6\.2–7\.8 units/);
+  const band = page.locator('.belt-band');
+  const initial = await band.boundingBox();
+  await page.mouse.move(265, 422);
+  await page.waitForFunction((width) =>
+    document.querySelector('.belt-band').getBoundingClientRect().width > width * 2, initial.width);
+  const arrows = page.locator('.belt-arrows');
+  const forward = await arrows.getAttribute('d');
+  assert.ok(forward.startsWith('M'));
+  const positions = () => page.locator('.belt-dot:visible').evaluateAll((dots) =>
+    dots.map((dot) => dot.getAttribute('transform')));
+  const before = await positions();
+  assert.equal(before.length, 26);
+  await page.keyboard.down('Shift');
+  await belt.getByText('Retrograde').waitFor();
+  assert.notEqual(await arrows.getAttribute('d'), forward);
+  assert.deepEqual(await positions(), before);
+  await count(1);
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await count(27);
+  await belt.waitFor({ state: 'hidden' });
+  assert.ok(await page.locator('.belt-guide').isHidden());
+  await activate('Rewind one checkpoint');
+  await count(1);
+  await page.keyboard.press('1');
+}
+
 offlineTest(
   'offline planet approaches, solar and lunar calendars, rewind, orbit challenge, screensaver and persistence',
   async ({ page, button, activate, count }) => {
@@ -1453,6 +1488,7 @@ offlineTest(
     await activate('Galaxy Collision');
     await page.locator('.scenes .choice').filter({ hasText: 'Orbit Challenge' }).press('Enter');
     await count(1);
+    await checkBeltPreview(page, activate, count);
     // Chrome can synthesize a click over a button revealed by the wake tap.
     const wake = page.locator('.wake-controls');
     const play = await button('Play').boundingBox();

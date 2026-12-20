@@ -903,6 +903,7 @@ dd {
 .impact {
   color: #ff898e;
 }
+.belt-guide,
 .launch-guide {
   position: absolute;
   inset: 0;
@@ -913,6 +914,46 @@ dd {
   stroke: white;
   stroke-width: 1.5px;
   filter: drop-shadow(0 1px 1px #000);
+}
+.belt-band {
+  color: #c099ff;
+  stroke: currentColor;
+  stroke-width: 1px;
+  fill-rule: evenodd;
+  fill-opacity: 0.16;
+}
+.belt-arrows {
+  stroke-width: 2.4px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.belt-dot {
+  stroke: #120f24;
+  stroke-width: 1px;
+  fill: #e8edf6;
+}
+.belt-dot:nth-of-type(3n + 1) {
+  fill: #d6acff;
+}
+.belt-dot:nth-of-type(3n + 2) {
+  fill: #80daff;
+}
+.belt-readout strong {
+  color: #d6acff;
+}
+@media (forced-colors: active) {
+  /* The sky stays dark even with a light system palette. */
+  .belt-guide {
+    forced-color-adjust: none;
+  }
+  .belt-band,
+  .belt-arrows {
+    stroke: white;
+  }
+  .belt-guide .belt-dot {
+    stroke: black;
+    fill: white;
+  }
 }
 .escape-ring {
   stroke: #80caff;
@@ -1002,10 +1043,14 @@ dd {
   .hint:has(.launch-readout) + .mission {
     display: none;
   }
+  /* Keep the previous action's announcement off the belt measurements. */
+  .hint:has(.belt-readout) ~ .toast {
+    clip-path: inset(50%);
+  }
 }
 @media (max-width: 565px) and (orientation: landscape) {
   /* Keep the middle of the launch plane clear on short, narrow screens. */
-  [data-tool='launch'] ~ .hud {
+  :is([data-tool='launch'], [data-tool='belt']) ~ .hud {
     --top: max(5px, env(safe-area-inset-top, 0px));
     --bottom: max(5px, env(safe-area-inset-bottom, 0px));
     .tools,
@@ -1048,6 +1093,18 @@ dd {
     }
     &:has(.launch-readout) :is(.readings, .shortcuts) {
       visibility: hidden;
+    }
+  }
+}
+@media (max-height: 300px) and (orientation: landscape) {
+  [data-tool='belt'] ~ .hud {
+    .mission {
+      display: none;
+    }
+    .tools,
+    .zoom {
+      max-height: calc(100% - var(--top) - var(--bottom) - 138px);
+      overflow-y: auto;
     }
   }
 }

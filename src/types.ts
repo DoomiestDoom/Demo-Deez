@@ -74,6 +74,16 @@ export interface LaunchPreview {
   reference?: { circularSpeed: number; escapeSpeed: number };
 }
 
+export interface BeltPreview {
+  state: 'belt';
+  anchor?: string;
+  inner: number;
+  outer: number;
+  reverse: boolean;
+  count: number;
+  replaced: number;
+}
+
 export interface EngineStats {
   bodies: number;
   historyLength: number;
@@ -95,7 +105,7 @@ export interface EngineStats {
   lastNote: string | null;
   eventBanner: string | null;
   eventSeq: number;
-  aim: LaunchPreview | null;
+  aim: LaunchPreview | BeltPreview | null;
   selected: SelectedBodyInfo | null;
 }
 

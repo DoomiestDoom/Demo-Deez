@@ -101,7 +101,7 @@ export const tools: { id: ToolId; title: string; shortcut: string; hint: string;
     id: 'belt',
     title: 'Asteroid belt',
     shortcut: '5',
-    hint: 'Drag outward from a star or planet to form a belt.',
+    hint: 'Drag outward from the Sun. Dots mark where the asteroids will start. Arrows show their direction. Tap Prograde before dragging or hold Shift to reverse. Release to form the belt.',
     icon: Disc3,
   },
   { id: 'nova', title: 'Supernova', shortcut: '6', hint: 'Select a body to detonate it.', icon: Flame },

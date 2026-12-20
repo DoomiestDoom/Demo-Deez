@@ -42,7 +42,7 @@ import { OrbitalEngine, BODY_SPECS, calendar } from './engine/orbitalEngine';
 import { appLink, readPostcard, type SharedPostcard } from './engine/postcardShare';
 import { pace } from './engine/presets';
 import { elapsedClock } from './engine/checkpointView';
-import { DAYS_PER_SECOND, DAYS_PER_UNIT, solarDate, SPEED_KMS } from './engine/solar';
+import { DAYS_PER_SECOND, DAYS_PER_UNIT, solarDate, SPEED_KMS, UNITS_PER_AU } from './engine/solar';
 import { readSharedSnapshot, shareUrl, viewUrl } from './engine/snapshots';
 import { defaults, type EngineSettings, type EngineStats, type ScenePresetId, type ToolId } from './types';
 import { scenes, tools, Panel, Library, Settings, ViewOptions, Help, Inspector, Builder } from './controls';
@@ -105,6 +105,27 @@ const predictions = {
 };
 
 function LaunchReadout({ aim, solar }: { aim: NonNullable<EngineStats['aim']>; solar: boolean }) {
+  if (aim.state === 'belt') {
+    const { count, replaced, reverse, anchor, inner, outer } = aim;
+    const format = (r: number) => Number((solar ? r / UNITS_PER_AU : r).toPrecision(4));
+    return (
+      <div className="launch-readout belt-readout" role="group" aria-label="Asteroid belt preview">
+        <div role="status">
+          <strong>{count} {count === 1 ? 'asteroid' : 'asteroids'}</strong>
+          <span>{reverse ? 'Retrograde' : 'Prograde'}</span>
+        </div>
+        <div className="launch-frame">
+          <span>{anchor ? <>Center · <bdi>{anchor}</bdi></> : 'Free space'}</span>
+          <span><b>{format(inner)}–{format(outer)}</b> {solar ? 'AU' : 'units'}</span>
+        </div>
+        {replaced > 0 && (
+          <div className="impact" role="status">
+            Body limit · replaces {replaced} {replaced === 1 ? 'body' : 'bodies'}
+          </div>
+        )}
+      </div>
+    );
+  }
   const { state, speed, relativeTo, reference } = aim;
   const format = (v: number) => Number((solar ? v * SPEED_KMS : v).toPrecision(4)).toString();
   return (
@@ -1093,7 +1114,7 @@ export default function App() {
                           : 'Prograde'}
                     </button>
                     <span>
-                      {tool.id === 'well' ? 'Hold in space to apply force.' : 'Drag outward to form a belt.'}
+                      {tool.id === 'well' ? 'Hold in space to apply force.' : 'Drag to preview the belt.'}
                     </span>
                   </>
                 ) : (

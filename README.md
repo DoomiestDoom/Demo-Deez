@@ -760,6 +760,22 @@ The other scenes include Solar System, Binary Stars, Black Hole, Figure Eight,
 Trojans and Galaxy Collision. Try Figure Eight with trails enabled to see three
 stars trace the same path.
 
+To build a ring, pause **Orbit Challenge**, select **Asteroid belt** or
+press **5**, then drag outward from the Sun. The violet band marks the
+inner and outer launch radii. Dots show where the 26 asteroids will start.
+Hold **Shift** to flip the arrows without moving the dots, or tap
+**Prograde** before dragging on a touch screen. Release to place the
+belt and press **Play** to see how it evolves. **Rewind** undoes the
+whole placement.
+
+The [preview](src/engine/asteroidBelt.ts) names the body at the center
+or shows **Free space** when the belt is unanchored. Radii are measured
+in the launch plane, in AU for the Solar System and model units elsewhere.
+The asteroids start at slightly different heights. Gravity and collisions
+can move them outside the band. Near the 185-body limit, the preview
+shows which new asteroids will remain and how many existing bodies the
+belt will replace.
+
 | Control | Action |
 | --- | --- |
 | Explore · 3 | Select a body or its name, follow it, inspect its orbit or change its velocity. |

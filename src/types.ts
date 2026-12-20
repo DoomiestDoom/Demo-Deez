@@ -75,6 +75,12 @@ export interface LaunchPreview {
   reference?: { circularSpeed: number; escapeSpeed: number };
 }
 
+export type DropPreview = { state: 'drop' } & (
+  | { kind: 'orbit'; anchor: string; reverse: boolean; distance: number; speed: number; period: number }
+  | { kind: 'contact' | 'drift' | 'recycled'; anchor: string }
+  | { kind: 'empty' }
+);
+
 export interface BeltPreview {
   state: 'belt';
   anchor?: string;
@@ -107,7 +113,7 @@ export interface EngineStats {
   lastNote: string | null;
   eventBanner: string | null;
   eventSeq: number;
-  aim: LaunchPreview | BeltPreview | null;
+  aim: LaunchPreview | DropPreview | BeltPreview | null;
   selected: SelectedBodyInfo | null;
 }
 

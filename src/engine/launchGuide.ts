@@ -1,5 +1,6 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import { launchTangent } from './physics';
+import type { previewDrop } from './orbitDrop';
 import type { planBelt } from './asteroidBelt';
 import type { LaunchPreview } from '../types';
 
@@ -106,6 +107,75 @@ export class LaunchGuide {
   }
 }
 
+type ProjectedRing = ({ x: number; y: number } | undefined)[];
+
+function ringPath(points: ProjectedRing) {
+  let path = '';
+  for (const [i, p] of points.entries()) {
+    if (p) path += (points[i - 1] ? 'L' : 'M') + p.x.toFixed(2) + ',' + p.y.toFixed(2);
+  }
+  return path;
+}
+
+function ringArrows(points: ProjectedRing, direction: number, stride = 1) {
+  let arrows = '';
+  // Follow the projected tangent, keeping the arrowheads legible at any zoom.
+  const quarter = (points.length - 1) / 4;
+  for (let i = quarter / 2; i < points.length; i += quarter) {
+    const p = points[i], a = points[i - stride], b = points[i + stride];
+    if (!p || !a || !b) continue;
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (length < 5) continue;
+    const x = ((b.x - a.x) * direction) / length;
+    const y = ((b.y - a.y) * direction) / length;
+    arrows += 'M' + (p.x - x * 5 - y * 4) + ',' + (p.y - y * 5 + x * 4)
+      + 'L' + (p.x + x * 2) + ',' + (p.y + y * 2)
+      + 'L' + (p.x - x * 5 + y * 4) + ',' + (p.y - y * 5 - x * 4);
+  }
+  return arrows;
+}
+
+export class DropGuide {
+  private root = svg('svg', 'drop-guide');
+  private ring = svg('path', 'drop-ring');
+  private arrows = svg('path', 'drop-arrows');
+  private marker = svg('path', 'drop-marker');
+
+  constructor(container: HTMLElement) {
+    this.root.setAttribute('aria-hidden', 'true');
+    this.root.append(this.ring, this.arrows, this.marker);
+    this.hide();
+    container.append(this.root);
+  }
+
+  hide() {
+    this.root.style.display = 'none';
+  }
+
+  update(camera: PerspectiveCamera, start: Vector3, { ring, readout }: ReturnType<typeof previewDrop>) {
+    const project = projector(this.root, camera);
+    const point = project(start);
+    if (!point) return this.hide();
+    this.root.style.display = '';
+    this.root.dataset.kind = readout.kind;
+    this.root.classList.toggle('retrograde', readout.kind === 'orbit' && readout.reverse);
+    this.marker.setAttribute('transform', `translate(${point.x} ${point.y})`);
+    this.marker.setAttribute('d', readout.kind === 'contact' || readout.kind === 'recycled'
+      ? 'M-5,-5L5,5M5,-5L-5,5'
+      : 'M-6,0a6,6 0 1,0 12,0a6,6 0 1,0 -12,0');
+    const v = new Vector3();
+    const points = ring ? circle.map(({ x, z }) => project(
+      v.copy(ring.center).addScaledVector(ring.radial, x).addScaledVector(ring.tangent, z),
+    )) : [];
+    this.ring.setAttribute('d', ringPath(points));
+    this.arrows.setAttribute('d', ring ? ringArrows(points, 1, 3) : '');
+  }
+
+  dispose() {
+    this.root.remove();
+  }
+}
+
 // Draw both radial limits in the launch plane. Project each asteroid at
 // its own height, including when the camera looks across the belt.
 export class BeltGuide {
@@ -132,33 +202,11 @@ export class BeltGuide {
     const edge = (radius: number) =>
       circle.map((unit) => project(v.copy(belt.center).addScaledVector(unit, radius)));
     const outer = edge(belt.outer);
-    let path = '';
-    let arrows = '';
-    let clipped = false;
-    for (const ring of [edge(belt.inner), outer]) {
-      // Break the outline and suppress the fill if it crosses the near plane.
-      for (const [i, point] of ring.entries()) {
-        if (!point) clipped = true;
-        else path += (ring[i - 1] ? 'L' : 'M') + point.x.toFixed(2) + ',' + point.y.toFixed(2);
-      }
-    }
-    this.band.setAttribute('d', path);
-    this.band.setAttribute('fill', clipped ? 'none' : 'currentColor');
-
-    // Follow the projected tangent, keeping the arrowheads legible at any zoom.
-    const quarter = (outer.length - 1) / 4;
-    for (let i = quarter / 2; i < outer.length; i += quarter) {
-      const p = outer[i], a = outer[i - 1], b = outer[i + 1];
-      if (!p || !a || !b) continue;
-      const length = Math.hypot(b.x - a.x, b.y - a.y);
-      if (length < 5) continue;
-      const x = ((b.x - a.x) * belt.direction) / length;
-      const y = ((b.y - a.y) * belt.direction) / length;
-      arrows += 'M' + (p.x - x * 5 - y * 4) + ',' + (p.y - y * 5 + x * 4)
-        + 'L' + (p.x + x * 2) + ',' + (p.y + y * 2)
-        + 'L' + (p.x - x * 5 + y * 4) + ',' + (p.y - y * 5 - x * 4);
-    }
-    this.arrows.setAttribute('d', arrows);
+    const inner = edge(belt.inner);
+    // Break the outline and suppress the fill if it crosses the near plane.
+    this.band.setAttribute('d', ringPath(inner) + ringPath(outer));
+    this.band.setAttribute('fill', inner.includes(undefined) || outer.includes(undefined) ? 'none' : 'currentColor');
+    this.arrows.setAttribute('d', ringArrows(outer, belt.direction));
     belt.rocks.forEach((rock, i) => {
       if (!this.dots[i]) {
         const dot = svg('circle', 'belt-dot');

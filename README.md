@@ -777,6 +777,22 @@ Zoom in if the targets are too close together to see. The speeds assume
 only the attractor and the launched body. Other bodies can deflect the
 flight, and even a fast launch can end in a collision.
 
+For an automatic launch, try **Orbit drop** or press **2**. Hold beside
+the Sun in **Orbit Challenge** and drag outward. Watch the speed fall
+and the time for one orbit increase. Hold **Shift** to reverse the arrows,
+or tap **Prograde** before you drag. Release to place the body. A tap
+still places it immediately.
+
+The [ring](src/engine/orbitDrop.ts) passes through the drop point and
+shows a circular orbit relative to the named attractor. Its radius is the
+distance between centers. Speed is relative to the attractor. Both use
+model units in sandbox scenes and AU and km/s in the Solar System.
+The period estimate uses the simulation clock and assumes just these
+two bodies. Others can change the path. A cross warns of immediate
+contact or replacement of the attractor at the body limit. With gravity
+off the new body matches the attractor’s velocity. In an empty scene it
+starts at rest.
+
 The other scenes include Solar System, Binary Stars, Black Hole, Figure Eight,
 Trojans and Galaxy Collision. Try Figure Eight with trails enabled to see three
 stars trace the same path.
@@ -801,7 +817,7 @@ belt will replace.
 | --- | --- |
 | Explore · 3 | Select a body or its name, follow it, inspect its orbit or change its velocity. |
 | Slingshot · 1 | Choose a body, mass, radius and name. Drag to set the launch velocity. |
-| Orbit drop · 2 | Place a body in orbit around the strongest nearby attractor. |
+| Orbit drop · 2 | Hold to check the direction, radius, speed and orbit time. Release to place a body. |
 | Gravity well · 4 | Hold to attract bodies or switch to repel. |
 | Asteroid belt · 5 | Drag outward to set the size of a ring. |
 | Supernova · 6 | Select a body to detonate it. |

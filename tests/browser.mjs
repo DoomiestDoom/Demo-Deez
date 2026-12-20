@@ -723,6 +723,8 @@ async function checkGuide(page, button, activate) {
   assert.equal(await title.textContent(), extra.name);
   await picker.selectOption({ label: 'Galaxy Collision scene' });
   assert.match(await guide.locator('#guide-description').textContent(), /Origins.*tidal tails/);
+  await picker.selectOption({ label: 'Orbit drop' });
+  assert.match(await guide.locator('#guide-description').textContent(), /Drag outward.*Prograde.*Shift/);
   await button('Skip tour').tap();
   await guide.waitFor({ state: 'hidden' });
 
@@ -1378,6 +1380,48 @@ async function checkRewindHistory(page, button, activate, count) {
   assert.ok(await button('Rewind one checkpoint').isDisabled());
 }
 
+async function checkOrbitDrop(page, activate, count) {
+  await page.keyboard.press('2');
+  const drop = page.getByRole('group', { name: 'Orbit drop preview' });
+  const ring = page.locator('.drop-ring');
+  const arrows = page.locator('.drop-arrows');
+  await page.mouse.move(207, 422);
+  await page.mouse.down();
+  await drop.getByText('Contact · Sun').waitFor();
+  assert.equal(await ring.getAttribute('d'), '');
+  // Clear of the Sun, but inside the previous minimum ring radius.
+  await page.mouse.move(219, 422);
+  await drop.getByText('Radius 4.993').waitFor();
+  assert.ok((await ring.getAttribute('d')).startsWith('M219.00,422.00'));
+  await page.mouse.move(265, 422);
+  await drop.getByText('Orbit ≈ 8.07 s').waitFor();
+  assert.match(await drop.textContent(), /Prograde · Sun.*Speed 29\.84/);
+  const forward = await arrows.getAttribute('d');
+  assert.ok(forward.startsWith('M'));
+  await page.keyboard.down('Shift');
+  await drop.getByText('Retrograde · Sun').waitFor();
+  assert.notEqual(await arrows.getAttribute('d'), forward);
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await count(2);
+  await drop.waitFor({ state: 'hidden' });
+  assert.ok(await page.locator('.drop-guide').isHidden());
+  await activate('Rewind one checkpoint');
+  await count(1);
+  await activate('Settings');
+  await page.getByRole('slider', { name: 'Gravity' }).press('Home');
+  await activate('Close panel');
+  await page.mouse.move(265, 422);
+  await page.mouse.down();
+  await drop.getByText('Gravity off · Sun').waitFor();
+  assert.equal(await ring.getAttribute('d'), '');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await drop.waitFor({ state: 'hidden' });
+  await count(1);
+  await activate('Reset system');
+}
+
 async function checkBeltPreview(page, activate, count) {
   await page.keyboard.press('5');
   await page.mouse.move(195, 422);
@@ -1576,6 +1620,7 @@ offlineTest(
     await activate('Galaxy Collision');
     await page.locator('.scenes .choice').filter({ hasText: 'Orbit Challenge' }).press('Enter');
     await count(1);
+    await checkOrbitDrop(page, activate, count);
     await checkBeltPreview(page, activate, count);
     // Chrome can synthesize a click over a button revealed by the wake tap.
     const wake = page.locator('.wake-controls');

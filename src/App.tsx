@@ -44,7 +44,7 @@ import { pace } from './engine/presets';
 import { elapsedClock } from './engine/checkpointView';
 import { DAYS_PER_SECOND, DAYS_PER_UNIT, solarDate, SPEED_KMS, UNITS_PER_AU } from './engine/solar';
 import { readSharedSnapshot, shareUrl, viewUrl } from './engine/snapshots';
-import { defaults, type EngineSettings, type EngineStats, type ScenePresetId, type ToolId } from './types';
+import { defaults, type DropPreview, type EngineSettings, type EngineStats, type ScenePresetId, type ToolId } from './types';
 import { scenes, tools, Panel, Library, Settings, ViewOptions, Help, Inspector, Builder } from './controls';
 
 import { CatalogPanel } from './CatalogPanel';
@@ -105,7 +105,52 @@ const predictions = {
   free: 'Free flight',
 };
 
-function LaunchReadout({ aim, solar }: { aim: NonNullable<EngineStats['aim']>; solar: boolean }) {
+function DropReadout({ aim, preset }: { aim: DropPreview; preset: ScenePresetId }) {
+  if (aim.kind !== 'orbit') {
+    const [title, detail] = {
+      contact: ['Contact', 'Drag clear to avoid a collision.'],
+      drift: ['Gravity off', 'Matches the body’s velocity.'],
+      empty: ['No attractor', 'Starts at rest.'],
+      recycled: ['Body limit', 'Release replaces this attractor.'],
+    }[aim.kind];
+    return (
+      <div role="status" className={aim.kind === 'contact' || aim.kind === 'recycled' ? 'impact' : ''}>
+        <strong>{title}{aim.kind !== 'empty' && <> · <bdi>{aim.anchor}</bdi></>}</strong>
+        <span>{detail}</span>
+      </div>
+    );
+  }
+  const solar = preset === 'solar';
+  const format = (n: number) => Number(n.toPrecision(4));
+  const days = aim.period * DAYS_PER_UNIT;
+  const period = solar
+    ? days < 1000 ? format(days) + ' d' : format(days / 365.25) + ' yr'
+    : format(aim.period / pace(preset)) + ' s';
+  return (
+    <>
+      <div>
+        <strong role="status" className={aim.reverse ? 'retrograde' : ''}>
+          {aim.reverse ? 'Retrograde' : 'Prograde'} · <bdi>{aim.anchor}</bdi>
+        </strong>
+        <span>Orbit ≈ <b>{period}</b></span>
+      </div>
+      <div className="launch-frame">
+        <span>Radius <b>{format(solar ? aim.distance / UNITS_PER_AU : aim.distance)}</b>{solar && ' AU'}</span>
+        <span>Speed <b>{format(solar ? aim.speed * SPEED_KMS : aim.speed)}</b>{solar && ' km/s'}</span>
+      </div>
+    </>
+  );
+}
+
+function LaunchReadout({ aim, preset }: { aim: NonNullable<EngineStats['aim']>; preset: ScenePresetId }) {
+  const solar = preset === 'solar';
+  if (aim.state === 'drop') {
+    return (
+      <div className="launch-readout drop-readout" role="group" aria-label="Orbit drop preview">
+        <DropReadout aim={aim} preset={preset} />
+      </div>
+    );
+  }
   if (aim.state === 'belt') {
     const { count, replaced, reverse, anchor, inner, outer } = aim;
     const format = (r: number) => Number((solar ? r / UNITS_PER_AU : r).toPrecision(4));
@@ -1097,7 +1142,7 @@ export default function App() {
         {!menu && !stats?.selected && tool.id !== 'focus' && (
           <div className="hint surface">
             {stats?.aim ? (
-              <LaunchReadout aim={stats.aim} solar={preset === 'solar'} />
+              <LaunchReadout aim={stats.aim} preset={preset} />
             ) : (
               <>
                 {placing && (
@@ -1107,7 +1152,7 @@ export default function App() {
                     <ChevronDown />
                   </button>
                 )}
-                {tool.id === 'well' || tool.id === 'belt' ? (
+                {tool.id === 'well' || tool.id === 'belt' || tool.id === 'orbit' ? (
                   <>
                     <button
                       className="reverse"
@@ -1123,17 +1168,12 @@ export default function App() {
                           : 'Prograde'}
                     </button>
                     <span>
-                      {tool.id === 'well' ? 'Hold in space to apply force.' : 'Drag to preview the belt.'}
+                      {tool.id === 'well' ? 'Hold in space to apply force.'
+                        : tool.id === 'orbit' ? 'Hold to preview.' : 'Drag to preview the belt.'}
                     </span>
                   </>
                 ) : (
-                  <span>
-                    {tool.id === 'orbit'
-                      ? settings.reverse
-                        ? 'Tap to place in retrograde orbit.'
-                        : 'Tap to place in orbit.'
-                      : tool.hint}
-                  </span>
+                  <span>{tool.hint}</span>
                 )}
                 <button aria-label="Exit tool" onClick={() => chooseTool('focus')}>
                   <X />

@@ -87,7 +87,7 @@ export const tools: { id: ToolId; title: string; shortcut: string; hint: string;
     id: 'orbit',
     title: 'Orbit drop',
     shortcut: '2',
-    hint: 'Tap to place a body in orbit. Hold Shift to reverse direction.',
+    hint: 'Hold beside the Sun in Orbit Challenge. Drag outward to see a slower, longer orbit. Arrows show the direction. Tap Prograde before dragging or hold Shift to reverse. Release to place the body.',
     icon: Orbit,
   },
   {
@@ -542,7 +542,7 @@ export function Builder({ settings: s, change, close }: Options & { close: () =>
       <p className="note">
         {s.tool === 'launch'
           ? 'Drag toward a target for a circular orbit. The dashed ring marks escape speed relative to the attractor. Other bodies can change the path. A tap uses the selected orbit direction.'
-          : 'Tap to place a body around the strongest nearby attractor.'}
+          : 'Hold and drag to preview a circular orbit. The ring, speed and orbit time assume only this body and the named attractor. Other bodies can change the path. Release to place it.'}
       </p>
       <button className="primary" onClick={close}>
         <Check />

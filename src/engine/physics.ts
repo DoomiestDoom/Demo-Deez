@@ -175,11 +175,13 @@ export function describeOrbit(pos: Vector3, vel: Vector3, mass: number, primary:
   return { eccentricity, eccentricityVector, axis, state, inclination, period, circularSpeed, escapeSpeed } as const;
 }
 
-function contactDistance(a: Particle, b: Particle) {
+type Sphere = Pick<Particle, 'pos' | 'radius' | 'solarIndex'>;
+
+function contactDistance(a: Sphere, b: Sphere) {
   return (a.radius + b.radius) * (a.solarIndex === undefined && b.solarIndex === undefined ? 0.92 : 1);
 }
 
-export function touching(a: Particle, b: Particle) {
+export function touching(a: Sphere, b: Sphere) {
   const distance = contactDistance(a, b);
   return a.pos.distanceToSquared(b.pos) < distance * distance;
 }

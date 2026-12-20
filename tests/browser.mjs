@@ -1097,6 +1097,46 @@ offlineTest(
   },
 );
 
+async function checkSunPassages(page, button, activate) {
+  const date = page.locator('.date-button span');
+  const offset = page.locator('.catalog [data-offset="sun"]');
+  const passages = page.getByRole('combobox', { name: 'Passage inside the Sun' });
+  const header = await page.locator('header').boundingBox();
+  await button('Passages').tap();
+  assert.deepEqual(await page.locator('header').boundingBox(), header);
+  assert.ok(await passages.evaluate((el) => el === document.activeElement));
+  assert.equal(await passages.locator('option').count(), 18);
+  assert.equal(await passages.inputValue(), '6'); // July 1969 falls inside the 1964–69 passage.
+  await passages.selectOption('1');
+  await activate('Previous passage');
+  assert.ok(await button('Previous passage').isDisabled());
+  assert.ok(await button('Previous passage').evaluate((el) => el === document.activeElement));
+  await page.keyboard.press('Enter');
+  assert.equal(await passages.inputValue(), '0');
+  assert.equal(await button('Data start 01 Jan 1850').count(), 1);
+  await passages.selectOption('10');
+  await activate('Next passage');
+  assert.match(await page.locator('.passage-summary').textContent(), /2,165 days.*93,279 km/);
+  assert.equal(await date.textContent(), '20 Jul 1969');
+  assert.equal(await offset.textContent(), '686,449 km');
+  await button('Entry 08 Mar 2027').tap();
+  await date.filter({ hasText: '08 Mar 2027' }).waitFor();
+  assert.equal(await offset.textContent(), '695,700 km');
+  await activate('Closest 25 Jan 2030');
+  await date.filter({ hasText: '25 Jan 2030' }).waitFor();
+  assert.equal(await page.locator('.date-button time').textContent(), '17:44:31');
+  assert.equal(await offset.textContent(), '93,279 km');
+  await page.locator('.passage-now').waitFor();
+  await page.locator('.crossing').press('Enter');
+  await date.filter({ hasText: '09 Feb 2033' }).waitFor();
+  assert.equal(await button('Exit 09 Feb 2033').getAttribute('aria-current'), 'date');
+  await activate('Exit 09 Feb 2033'); // Already paused here. Don't add a duplicate checkpoint.
+  await activate('Rewind one checkpoint');
+  await date.filter({ hasText: '25 Jan 2030' }).waitFor();
+  await activate('Solar barycenter');
+  await offset.filter({ hasText: '93,279 km' }).waitFor();
+}
+
 offlineTest(
   'offline planet approaches, solar and lunar calendars, orbit challenge, screensaver and persistence',
   async ({ page, button, activate, count }) => {
@@ -1160,6 +1200,7 @@ offlineTest(
     await page.locator('.center-markers .sun-center').waitFor();
     // Horizons geometric Sun (10) relative to 500@0 at 1969-07-20 00:00 TDB.
     assert.equal(await page.locator('.catalog [data-offset="sun"]').textContent(), '686,449 km');
+    await checkSunPassages(page, button, activate);
     await page.locator('.catalog-back').press('Enter');
     await page.locator('.catalog .choice').filter({ hasText: 'Jupiter' }).press('Enter');
     await activate('Shared center of mass');

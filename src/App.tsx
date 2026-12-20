@@ -815,7 +815,7 @@ export default function App() {
             {stats.solarView.bodies.some((body) => body.index === 0) && (
               <button
                 className="solar-center"
-                data-guide="Follow the Sun’s motion around the center of mass it shares with the planets."
+                data-guide="Follow the Sun around the Solar System’s center of mass. Choose the 2027–2033 passage and tap Closest to see how near the two centers get."
                 aria-label="Solar barycenter"
                 title="Solar barycenter"
                 aria-pressed={stats.solarView.focus?.group === 0}

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Crosshair, Focus, Orbit, Pause, Play, Ruler, Search } from 'lucide-react';
+import { ArrowLeft, ChartSpline, ChevronRight, Crosshair, Focus, Orbit, Pause, Play, Ruler, Search } from 'lucide-react';
 import { CenterPanel } from './CenterPanel';
+import { SunPassages } from './SunPassages';
 import { hasMajorOrbit } from './engine/majorMoons';
 import { Panel } from './controls';
 import {
@@ -14,9 +15,8 @@ import {
 } from './TnoPanel';
 import { systemFor, beltMotion, catalogOrbit, catalogPosition } from './engine/tnoSystems';
 import { catalogEntries, catalogTitle, type CatalogEntry } from './engine/catalog';
-import { DAYS_PER_UNIT, KM_PER_UNIT, solarDate } from './engine/solar';
-import { MAX_DAY, ONE_YEAR } from './engine/calendar';
-import { nextCrossing } from './engine/solarCenter';
+import { KM_PER_UNIT } from './engine/solar';
+import { MAX_DAY, MIN_DAY, ONE_YEAR } from './engine/calendar';
 import { comparisonSubject } from './engine/sizeComparison';
 import { AU_KM, SOLAR_DATA } from './engine/solarData';
 import type { CatalogFocus, CatalogGroup, CenterStats, SunStats } from './types';
@@ -326,12 +326,31 @@ function SunPanel({
   const { offsetKm, radiusKm, speedMps, reference } = sun;
   const gap = offsetKm - radiusKm;
   const rate = reference ? ONE_YEAR : 5;
-  const crossing = reference ? nextCrossing(days) : undefined;
+  const passages = useRef<HTMLElement>(null);
+  const canBrowse = reference && days >= MIN_DAY && days <= MAX_DAY;
   return (
     <div className="sun-panel">
-      <button className="catalog-back" onClick={() => select(null)}>
-        <ArrowLeft /> Moons &amp; belts
-      </button>
+      <div className="row">
+        <button className="catalog-back" onClick={() => select(null)}>
+          <ArrowLeft /> Moons &amp; belts
+        </button>
+        {canBrowse && (
+          <button
+            className="catalog-compare passage-link"
+            onClick={() => {
+              const graph = passages.current;
+              const panel = graph?.closest('.panel-content');
+              if (!graph || !panel) return;
+              // Scroll only the panel, keeping playback visible where it fits.
+              const space = Math.max(0, panel.clientHeight - graph.offsetHeight - 4);
+              panel.scrollTop += graph.getBoundingClientRect().top - panel.getBoundingClientRect().top - space;
+              graph.querySelector('select')?.focus({ preventScroll: true });
+            }}
+          >
+            <ChartSpline aria-hidden="true" /> Passages
+          </button>
+        )}
+      </div>
       <div className="center-legend">
         <span className="center-key">
           <i />
@@ -367,11 +386,8 @@ function SunPanel({
           </>
         )}
       </button>
-      {crossing !== undefined && (
-        <button className="choice crossing" onClick={() => jump(crossing)}>
-          Next crossing <span className="catalog-stat">{solarDate(crossing / DAYS_PER_UNIT)}</span>
-          <ChevronRight />
-        </button>
+      {canBrowse && (
+        <SunPassages ref={passages} day={days} offsetKm={offsetKm} paused={!speed} jump={jump} />
       )}
       {!showOrbits ? (
         <button className="secondary" onClick={enableOrbits}>
@@ -402,7 +418,7 @@ function SunPanel({
         {reference && days > MAX_DAY
           ? 'Projected path. Surface crossing dates are available through 2149. The center of mass stays fixed in this view.'
           : reference
-            ? 'JPL DE440s · True scale. The Solar System’s center of mass is fixed in this view. A crossing marks when it passes through the Sun’s surface.'
+            ? 'JPL DE440s · True scale. The Solar System’s center of mass stays fixed as the Sun moves. Pick a date to pause. The ring on the graph tracks the current distance during that passage.'
             : 'Edited system · The center and speed use the masses and velocities of all simulated bodies. The path traces motion since you opened this view.'}
       </p>
     </div>

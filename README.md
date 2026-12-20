@@ -279,6 +279,15 @@ stay visible while you browse, search or edit settings.
   The solid gold line shows the past and the dashed blue line shows the
   future. **Next crossing** pauses when the barycenter crosses the Sun's
   surface. Drag to rotate the view or use the calendar to explore another date.
+- Under **Inside the Sun**, use the arrows or year menu to compare the
+  18 times the barycenter lies inside the Sun in the 1850–2149 record.
+  On a phone, tap **Passages** to reach the graph. Browsing leaves the
+  clock alone. Each curve spans one passage, from left to right. The
+  vertical scale always runs from the Sun's surface down to its center.
+  A white ring follows the simulation while it is in the displayed passage.
+  Tap **Entry**, **Closest** or **Exit** to pause there. Try **2027–2033**
+  and **2003–2006** to compare a deep passage with a shallow one.
+  **Rewind** restores the previous instant.
 - **Enlarged** makes distant bodies visible without changing their positions,
   gravitational pull or collision radii. Click it for **True sizes**. At this
   scale, even Earth can be smaller than a pixel.
@@ -815,6 +824,11 @@ calendar the displayed interval shifts to stay within the available data.
 For surface crossings the app solves for the instant when the distance
 equals the nominal solar radius of 695,700 km. For example, the barycenter
 enters the Sun on March 8, 2027 and exits on February 9, 2033 in this model.
+The distance reaches its minimum when the Sun's position and velocity
+relative to the barycenter are perpendicular. In that passage the two
+centers come within 93,279 km on January 25, 2030. Durations are rounded
+to the nearest day. The record starts inside the Sun, so the first graph
+begins at **Data start** and shows only the available part of that passage.
 
 After an edit, Orbitona uses the live mass-weighted position and velocity
 of the simulated bodies. The path records recent motion relative to that

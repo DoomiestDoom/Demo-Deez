@@ -2,8 +2,24 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
-import { alignSolarFrame, massCenter, nextCrossing, solarCenter, sunArc } from '../src/engine/solarCenter.ts';
-import { dayOf, isoDay, LAST_DAY, MAX_DAY, MIN_DAY, PlanetCalendar } from '../src/engine/calendar.ts';
+import {
+  alignSolarFrame,
+  massCenter,
+  nextCrossing,
+  passageIndex,
+  solarCenter,
+  sunArc,
+  sunPassages,
+} from '../src/engine/solarCenter.ts';
+import {
+  dayOf,
+  isoDay,
+  LAST_DAY,
+  MAX_DAY,
+  MIN_DAY,
+  PlanetCalendar,
+  solarClock,
+} from '../src/engine/calendar.ts';
 import { futureState } from '../src/engine/solarFuture.ts';
 import { KM_PER_UNIT, solarBodies, SPEED_KMS } from '../src/engine/solar.ts';
 import { SOLAR_DATA } from '../src/engine/solarData.ts';
@@ -97,4 +113,55 @@ test('every surface crossing is a change in three-dimensional distance, includin
   const next = nextCrossing(dayOf('2026-12-18'));
   assert.equal(isoDay(next), '2027-03-08');
   assert.equal(isoDay(nextCrossing(next)), '2033-02-09');
+});
+
+test('each passage covers one interior interval and one minimum in 3D distance', () => {
+  const passages = sunPassages();
+  const radius = SOLAR_DATA[0].radiusKm;
+  const distance = (day) => sunState(day).pos.length() * KM_PER_UNIT;
+  // The sign of d(|r|²)/dt is the sign of r · v.
+  const direction = (day) => {
+    const { pos, vel } = sunState(day);
+    return Math.sign(pos.dot(vel));
+  };
+  const second = 1 / 86400;
+  assert.equal(passages.length, 18);
+  assert.equal(passages[0].start, MIN_DAY);
+  assert.ok(distance(MIN_DAY) < radius);
+  for (const [i, { start, closest, end }] of passages.entries()) {
+    assert.ok(start < closest && closest < end);
+    if (i > 0) {
+      assert.ok(passages[i - 1].end < start);
+      assert.ok(Math.abs(distance(start) - radius) < 1e-5);
+      assert.ok(distance(start - second) > radius);
+    }
+    assert.ok(Math.abs(distance(end) - radius) < 1e-5);
+    assert.ok(distance(end + second) > radius);
+    assert.equal(direction(closest - second), -1);
+    assert.equal(direction(closest + second), 1);
+    const minimum = distance(closest);
+    for (let day = start + 0.25; day < end; day += 0.25) {
+      const offset = distance(day);
+      assert.ok(minimum <= offset && offset < radius);
+      assert.equal(direction(day), Math.sign(day - closest));
+    }
+  }
+});
+
+test('passage selection includes the exit instant, then advances until the final passage', () => {
+  const passages = sunPassages();
+  assert.equal(passageIndex(MIN_DAY - 1), -1);
+  assert.equal(passageIndex(MAX_DAY + 1), -1);
+  assert.equal(passageIndex(MAX_DAY), passages.length - 1);
+  for (const [i, { start, closest, end }] of passages.entries()) {
+    for (const day of [start, closest, end, end + 1e-9]) assert.equal(passageIndex(day), i);
+    assert.equal(passageIndex(end + 2e-9), Math.min(i + 1, passages.length - 1));
+  }
+  const { start, closest, end } = passages[passageIndex(dayOf('2026-01-01'))];
+  const time = (day) => isoDay(day) + ' ' + solarClock(day);
+  assert.equal(time(start), '2027-03-08 01:46:08');
+  assert.equal(time(closest), '2030-01-25 17:44:31');
+  assert.equal(time(end), '2033-02-09 01:34:23');
+  assert.equal(Math.round(end - start), 2165);
+  assert.equal(Math.round(sunState(closest).pos.length() * KM_PER_UNIT), 93279);
 });

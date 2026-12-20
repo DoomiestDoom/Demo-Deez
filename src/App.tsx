@@ -766,7 +766,7 @@ export default function App() {
                 {' '}
                 <button
                   className="galaxy-link"
-                  data-guide="Watch the planets trace paths through the Milky Way as the Sun moves. In Our sky or Nearby, open Find a star. Search for Orion and switch between Nearest and Brightest."
+                  data-guide="Follow planet paths through the Milky Way. In Galactic orbit, drag the height curve or tap a ring to pause at a disk crossing. In Our sky or Nearby, use Find a star to compare the nearest and brightest stars."
                   aria-label="Milky Way"
                   title="Milky Way"
                   onClick={openGalaxy}

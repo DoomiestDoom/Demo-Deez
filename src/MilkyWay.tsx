@@ -14,7 +14,6 @@ import {
   Minimize,
   Pause,
   Play,
-  RotateCcw,
   X,
 } from 'lucide-react';
 import { DAYS_PER_UNIT, solarDate } from './engine/solar';
@@ -147,7 +146,12 @@ function Details({ tab, close }: { tab: FlightOptions['tab']; close: () => void 
             Time here is independent of the planetary calendar. The disk, bulge and halo are held fixed. The
             spiral arms are an illustration of the present Galaxy. The exact future orbit is unknown.
           </p>
-          <p>One kiloparsec (kpc) is 1,000 parsecs (pc), or about 3,262 light-years.</p>
+          <p>
+            Drag the curve to see how far the Solar System rises above or falls below the disk plane.
+            Tap a ring on the map or use the crossing arrows to pause where the curve crosses zero.
+            North and south show the speed perpendicular to the plane.
+          </p>
+          <p>One Myr is a million years. One kiloparsec (kpc) is 1,000 parsecs (pc), or about 3,262 light-years.</p>
           <p>
             <a
               href="https://www.esa.int/media/the-best-milky-way-map-by-gaia"
@@ -375,7 +379,6 @@ export function MilkyWay({
   const activeRate = animating ? settings.timeScale : speed;
   return (
     <>
-      {tab === 'orbit' && <GalaxyMap time={time} />}
       {tab === 'nearby' && (
         <StarNeighborhood
           key={nearbyReset}
@@ -548,45 +551,15 @@ export function MilkyWay({
           </>
         )}
         {tab === 'orbit' && (
-          <div className="mw-bottom">
-            <div className="mw-scrub surface">
-              <button
-                aria-label="Return to present"
-                onClick={() => {
-                  setPlaying(false);
-                  setTime(0);
-                }}
-              >
-                <RotateCcw />
-              </button>
-              <button
-                className="mw-play"
-                aria-label={playing ? 'Pause Galactic orbit' : 'Play Galactic orbit'}
-                onClick={toggle}
-              >
-                {playing ? <Pause /> : <Play />}
-              </button>
-              <div>
-                <div className="mw-time">
-                  <output>{time ? '+' + time.toFixed(1) + ' million years' : 'Present day'}</output>
-                  <span>One turn ≈ {Math.round(GALACTIC_PERIOD_MYR)} Myr</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={GALACTIC_PERIOD_MYR}
-                  step="any"
-                  aria-label="Million years from now"
-                  value={time}
-                  onChange={(e) => {
-                    setPlaying(false);
-                    setTime(Number(e.target.value));
-                  }}
-                />
-              </div>
-            </div>
-            <small>Projected orbit · 10 million years per second</small>
-          </div>
+          <GalaxyMap
+            time={time}
+            playing={playing}
+            toggle={toggle}
+            seek={(value) => {
+              setPlaying(false);
+              setTime(value);
+            }}
+          />
         )}
         {(tab === 'sky' || tab === 'nearby') && (
           <>

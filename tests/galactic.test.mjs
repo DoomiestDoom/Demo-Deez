@@ -9,6 +9,7 @@ import {
   GALACTIC_SPEED_KMS,
   SOLAR_HEIGHT_PC,
   galacticOrbit,
+  galacticTurn,
   galacticToScene,
   galacticVelocity,
   translation,
@@ -100,6 +101,46 @@ test('one azimuthal turn conserves axial angular momentum and ends at another ra
   }
   assert.ok(Math.abs(angle + 2 * Math.PI) < 1e-8);
   near(previous, [-9.45716143276, 0, -0.12455542613], 1e-8);
+});
+
+test('the height profile spans one turn and brackets every disk crossing', () => {
+  const { samples, crossings } = galacticTurn();
+  assert.equal(samples[0].time, 0);
+  assert.equal(samples.at(-1).time, GALACTIC_PERIOD_MYR);
+  const changes = [];
+  for (const [i, { time, pos }] of samples.entries()) {
+    assert.deepEqual(pos, galacticOrbit(time).pos);
+    assert.ok(Math.abs(pos.z) * 1000 < 150, 'Profile stays within its parsec scale');
+    if (i === 0) continue;
+    const start = samples[i - 1];
+    assert.ok(time > start.time && time - start.time < 0.35);
+    if (pos.z * start.pos.z < 0) changes.push([start.time, time]);
+  }
+  assert.equal(changes.length, crossings.length);
+  crossings.forEach((t, i) => assert.ok(changes[i][0] < t && t < changes[i][1]));
+});
+
+test('disk jumps land on the plane with the expected direction and vertical speed', () => {
+  // Independent integration in cylindrical coordinates with conserved axial
+  // angular momentum and sixth-order Yoshida steps of 0.0625 Myr. North is +z.
+  const expected = [
+    [37.206014996, -8.787805755],
+    [85.821049747, 7.784214315],
+    [139.165424723, -8.215505745],
+    [181.978109319, 9.177163817],
+    [221.592332523, -8.737572708],
+  ];
+  const { crossings } = galacticTurn();
+  assert.equal(crossings.length, expected.length);
+  for (const [i, time] of crossings.entries()) {
+    const { pos, vel } = galacticOrbit(time);
+    const [reference, vertical] = expected[i];
+    assert.ok(Math.abs(time - reference) < 1e-7);
+    assert.ok(Math.abs(pos.z) < 1e-12);
+    assert.ok(Math.abs(vel.z - vertical) < 1e-7);
+    assert.ok(galacticOrbit(time - 0.01).pos.z * vertical < 0);
+    assert.ok(galacticOrbit(time + 0.01).pos.z * vertical > 0);
+  }
 });
 
 test('distant local trails follow the integrated velocity up to a bounded illustrative horizon', () => {

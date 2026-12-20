@@ -842,9 +842,38 @@ offlineTest(
     await activate('Galactic orbit');
     await page.locator('.galaxy-disk img').evaluate((img) => img.decode());
     await page.getByText('Present day', { exact: true }).waitFor();
+    const galacticTime = page.getByRole('slider', { name: 'Million years from now' });
+    const crossings = page.getByRole('button', { name: /^Disk crossing / });
+    assert.equal(await crossings.count(), 5);
+    assert.ok(await button('Previous disk crossing').isDisabled());
+    assert.match(await galacticTime.getAttribute('aria-valuetext'), /21 pc above the disk plane/);
     await activate('Play Galactic orbit');
-    await page.locator('.mw-time output', { hasText: 'million years' }).waitFor();
+    await page.waitForFunction(() => Number(document.querySelector('.galaxy-profile input').value) > 0);
+    await crossings.first().tap();
+    await button('Play Galactic orbit').waitFor();
+    assert.match(
+      await galacticTime.getAttribute('aria-valuetext'),
+      /37\.2 million years, 0 pc on the disk plane, South/,
+    );
+    await activate('Next disk crossing');
+    assert.equal(await crossings.nth(1).getAttribute('aria-current'), 'step');
+    assert.match(
+      await galacticTime.getAttribute('aria-valuetext'),
+      /85\.8 million years, 0 pc on the disk plane, North/,
+    );
+    await crossings.last().press('Enter');
+    assert.ok(await button('Next disk crossing').isDisabled());
+    await activate('Previous disk crossing');
+    assert.equal(await crossings.nth(3).getAttribute('aria-current'), 'step');
+    const curve = await page.locator('.galaxy-profile svg').boundingBox();
+    assert.deepEqual(await galacticTime.boundingBox(), curve);
+    await page.touchscreen.tap(curve.x + curve.width / 4, curve.y + curve.height - 3);
+    assert.ok(Math.abs(Number(await galacticTime.inputValue()) - 60.3) < 1);
+    assert.match(await galacticTime.getAttribute('aria-valuetext'), /128 pc below the disk plane/);
+    await galacticTime.press('End');
+    assert.equal(await galacticTime.inputValue(), await galacticTime.getAttribute('max'));
     await activate('Return to present');
+    assert.equal(await galacticTime.inputValue(), '0');
     await activate('Our sky');
     await checkStarFinder(page, button, activate);
     await activate('Show in 3D');

@@ -39,8 +39,7 @@
     top: calc(var(--top) + 40px);
   }
 }
-.flight-labels,
-.galaxy-map {
+.flight-labels {
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -90,8 +89,8 @@
 .mw-facts,
 .mw-facts span,
 .mw-select,
-.mw-scrub,
-.mw-time,
+.mw-player,
+.galaxy-crossings,
 .mw-row {
   display: flex;
   align-items: center;
@@ -253,8 +252,7 @@
 .mw-notes p {
   color: #c3cdda;
 }
-.mw-row,
-.mw-time {
+.mw-row {
   justify-content: space-between;
 }
 .mw-notes a {
@@ -288,16 +286,40 @@
     0 0 4px #000,
     inset 0 0 4px #000;
 }
+/* Give the projected orbit the space between the readings and the curve.
+   The orbit itself spans just under half the width of the illustration. */
+.mw-ui.mw-orbit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--top) var(--edge) max(10px, env(safe-area-inset-bottom));
+  background: black;
+  isolation: isolate;
+}
+.mw-orbit .mw-top,
+.mw-orbit .mw-bottom {
+  position: relative;
+  inset: auto;
+  transform: none;
+  width: 100%;
+  max-width: none;
+  flex: none;
+}
+.mw-orbit .mw-bottom {
+  gap: 8px;
+}
 .galaxy-map {
-  background: #000;
-  display: grid;
-  place-items: center;
+  flex: 1;
+  width: 100%;
+  position: relative;
+  container-type: size;
+  z-index: -1;
 }
 .galaxy-disk {
-  width: min(121vh, 124vw);
+  width: min(184cqh, max(155cqh, 212cqh - 76px), 141vw);
   aspect-ratio: 1;
   position: absolute;
-  top: 50%;
+  top: 48%;
   left: 50%;
   transform: translate(-50%, -50%);
 }
@@ -365,12 +387,20 @@
     0 0 11px 4px #ffb049ad;
   transform: translate(-50%, -50%);
 }
+/* The right-hand crossings pass close to both captions on smaller maps. */
+@container (max-height: 370px) or (max-width: 480px) {
+  .galaxy-disk :is(.galaxy-core, .galaxy-today) {
+    transform: translate(-50%, calc(7px - 100%));
+    flex-direction: column-reverse;
+    gap: 3px;
+    font-size: 11px;
+  }
+}
 .galaxy-today i {
   border-color: #a5f0ef;
 }
 .galaxy-readings {
-  position: absolute;
-  top: calc(max(22px, env(safe-area-inset-top)) + 75px);
+  margin-top: clamp(12px, 2.6vh, 28px);
   display: flex;
   gap: 32px;
   align-items: center;
@@ -378,6 +408,9 @@
   color: white;
   font: 500 15px var(--mono);
   text-shadow: 0 0 6px black;
+}
+.galaxy-readings > div:last-child {
+  width: 122px;
 }
 .galaxy-readings small {
   display: block;
@@ -388,51 +421,194 @@
     sans-serif;
 }
 .map-credit {
-  position: absolute;
-  left: var(--edge);
-  bottom: max(12px, env(safe-area-inset-bottom));
+  margin-top: 6px;
   font-size: 10px;
   color: #a4aec0;
 }
-.mw-scrub {
-  width: min(530px, calc(100vw - 2 * var(--edge)));
+.galaxy-disk .galaxy-stop {
+  position: absolute;
+  translate: -50% -50%;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  pointer-events: auto;
+}
+.galaxy-stop::before,
+.galaxy-profile i {
+  content: '';
+  width: 12px;
+  height: 12px;
+  background: #0c1925;
+  border-radius: 50%;
+  border: 2px solid #b2e5fc;
+  box-shadow: 0 0 0 1.5px #041523aa;
+  box-sizing: border-box;
+}
+.galaxy-stop:is(:hover, :focus-visible, [aria-current])::before {
+  width: 20px;
+  height: 20px;
+  border-color: white;
+}
+.mw-orbit .mw-scrub {
+  width: min(570px, 100%);
+  padding: 14px 9px 7px;
+}
+.galaxy-height {
+  display: flex;
+  gap: 10px;
+  padding: 0 7px 12px 4px;
+}
+.galaxy-height > div:first-child {
+  font: 10px var(--mono);
+  color: #b9c7db;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: end;
+  margin-block: -6px;
+}
+.galaxy-profile {
+  position: relative;
+  flex: 1;
+  height: clamp(54px, 9vh, 94px);
+  background: linear-gradient(transparent, #85cfff12 50%, transparent);
+}
+.galaxy-profile::before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px dashed #a6b7ce99;
+}
+.galaxy-profile svg,
+.galaxy-profile input[type='range'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.galaxy-profile polyline {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 2;
+}
+.galaxy-profile polyline:first-child {
+  stroke: #92d7fa;
+}
+.galaxy-profile i {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 8px;
+  height: 8px;
+}
+.galaxy-cursor {
+  position: absolute;
+  height: 100%;
+  width: 1px;
+  background: white;
+  transform: translateX(-50%);
+}
+.galaxy-cursor i {
+  width: 12px;
+  height: 12px;
+  left: 50%;
+  border-color: #fff4d2;
+  background: var(--amber);
+}
+/* Use the native range for keyboard and touch, with a full-width track
+   matching the plotted time axis and the dot as its visible thumb. */
+.galaxy-profile input[type='range'] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  appearance: none;
+  touch-action: none;
+  cursor: ew-resize;
+}
+.galaxy-profile input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+}
+.galaxy-profile input::-moz-range-thumb {
+  width: 1px;
+  border: none;
+}
+.galaxy-profile:has(input:focus-visible) {
+  outline: 2px solid var(--amber);
+  outline-offset: 4px;
+}
+.mw-player {
   gap: 5px;
 }
-.mw-scrub > div {
-  flex: 1;
-  margin: 0 12px;
-}
-.mw-scrub > button {
+.mw-player button {
+  min-width: 36px;
   padding: 0;
-  width: 34px;
 }
-.mw-scrub .mw-play {
-  min-width: 38px;
-  width: 38px;
-}
-.mw-scrub input {
-  width: 100%;
-  accent-color: var(--amber);
-  margin: 0;
-  display: block;
+.mw-player .mw-play {
+  min-width: 39px;
 }
 .mw-time {
+  flex: 1;
   font-size: 11px;
-  color: var(--dim);
-  padding: 3px 0 6px;
+  color: #acbfd6;
+  margin-left: 8px;
+  white-space: nowrap;
 }
 .mw-time output {
+  display: block;
   color: var(--ink);
-  font-family: var(--mono);
+  font: 500 13px var(--mono);
 }
-@media (max-width: 1100px) {
-  .mw-orbit .mw-bottom {
-    bottom: calc(var(--bottom) + 18px);
+.mw-time abbr {
+  display: none;
+}
+.galaxy-crossings {
+  background: #172738;
+  color: #b2e5fc;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+.galaxy-crossings span {
+  min-width: 82px;
+  text-align: center;
+}
+.galaxy-crossings button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+/* The chart and the moving point stay visible during hands-free playback. */
+.idle .hud.mw-orbit {
+  opacity: 1;
+  visibility: visible;
+}
+.mw-orbit .mw-top,
+.mw-player button {
+  transition: opacity 180ms ease;
+}
+.idle .mw-orbit .mw-top,
+.idle .mw-player button {
+  opacity: 0;
+}
+.idle .galaxy-crossings {
+  background: transparent;
+}
+@media (forced-colors: active) {
+  .galaxy-profile polyline:first-child {
+    stroke: CanvasText;
   }
-  .map-credit {
-    left: 0;
-    right: 0;
-    text-align: center;
+  .galaxy-profile .map-progress {
+    stroke: Highlight;
+  }
+  .galaxy-cursor {
+    background: CanvasText;
+  }
+  .galaxy-cursor i,
+  .galaxy-disk .galaxy-location {
+    background: Highlight;
   }
 }
 @media (max-width: 870px) {
@@ -447,9 +623,6 @@
   }
   .mw-facts {
     top: calc(var(--top) + 96px);
-  }
-  .galaxy-readings {
-    top: calc(max(16px, env(safe-area-inset-top)) + 112px);
   }
 }
 @media (max-width: 565px) {
@@ -484,11 +657,27 @@
   .mw-ui .mw-play {
     min-width: 96px;
   }
-  .mw-scrub .mw-play {
-    min-width: 35px;
+  .mw-orbit .mw-player .mw-play {
+    min-width: 36px;
+    min-height: 36px;
   }
-  .mw-time span {
+  .mw-time {
+    margin-left: 3px;
+  }
+  .mw-time output {
+    font-size: 12px;
+  }
+  .mw-time output span {
     display: none;
+  }
+  .mw-time abbr {
+    display: inline;
+  }
+  .galaxy-crossings {
+    font-size: 11px;
+  }
+  .galaxy-crossings span {
+    min-width: 70px;
   }
   .mw-bottom small {
     font-size: 10px;
@@ -500,12 +689,12 @@
   .mw-sky .mw-camera .mw-choices button {
     width: 50%;
   }
-  .galaxy-disk {
-    width: 141vw;
-  }
   .galaxy-readings {
     gap: 14px;
     font-size: 13px;
+  }
+  .galaxy-readings > div:last-child {
+    width: 102px;
   }
   .galaxy-readings small {
     font-size: 10px;
@@ -534,8 +723,21 @@
   .mw-ui .mw-play {
     min-width: 84px;
   }
-  .mw-scrub .mw-play {
-    min-width: 35px;
+  .mw-orbit .mw-scrub {
+    width: calc(100vw - 12px);
+    padding-inline: 5px;
+  }
+  .mw-player {
+    gap: 2px;
+  }
+  .mw-player button {
+    min-width: 30px;
+  }
+  .mw-time {
+    font-size: 10px;
+  }
+  .mw-time output {
+    font-size: 11px;
   }
 }
 @media (max-height: 520px) {
@@ -572,8 +774,34 @@
     font-size: 10px;
     min-height: 26px;
   }
+  .mw-ui.mw-orbit {
+    padding-bottom: max(5px, env(safe-area-inset-bottom));
+  }
+  .mw-orbit .mw-top .mw-tabs button {
+    padding-inline: 4px;
+  }
+  .mw-orbit .mw-scrub {
+    padding-block: 9px 4px;
+  }
+  .galaxy-profile {
+    height: 38px;
+  }
+  .galaxy-height {
+    padding-bottom: 7px;
+  }
+  .galaxy-height > div:first-child {
+    font-size: 9px;
+  }
+  .mw-player .mw-play {
+    min-height: 31px;
+  }
+  .mw-player button {
+    height: 31px;
+  }
   .galaxy-readings {
+    position: absolute;
     top: 58px;
+    margin-top: 0;
     left: var(--edge);
     flex-direction: column;
     align-items: start;
@@ -581,12 +809,37 @@
     font-size: 12px;
     text-align: left;
   }
-  .mw-orbit .mw-bottom {
-    bottom: 5px;
-  }
   .mw-orbit .mw-bottom small,
   .map-credit {
     display: none;
+  }
+}
+@media (max-height: 520px) and (max-width: 479px) {
+  .mw-orbit .mw-top {
+    grid-template-columns: auto 1fr auto;
+  }
+  .mw-orbit .mw-back {
+    font-size: 0;
+    gap: 0;
+  }
+  .galaxy-readings {
+    position: static;
+    margin-top: 5px;
+    flex-direction: row;
+    text-align: center;
+    gap: 14px;
+  }
+}
+@media (max-height: 520px) and (max-width: 384px) {
+  .mw-orbit .mw-top {
+    grid-template-columns: 1fr 1fr;
+  }
+  .mw-orbit .mw-back {
+    font-size: 10px;
+  }
+  .mw-orbit .mw-tabs {
+    grid-row: 2;
+    grid-column: 1/-1;
   }
 }
 .idle .flight-labels {

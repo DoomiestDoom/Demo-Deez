@@ -41,6 +41,7 @@ import {
 import { OrbitalEngine, BODY_SPECS, calendar } from './engine/orbitalEngine';
 import { appLink, readPostcard, type SharedPostcard } from './engine/postcardShare';
 import { pace } from './engine/presets';
+import { elapsedClock } from './engine/checkpointView';
 import { DAYS_PER_SECOND, DAYS_PER_UNIT, solarDate, SPEED_KMS } from './engine/solar';
 import { readSharedSnapshot, shareUrl, viewUrl } from './engine/snapshots';
 import { defaults, type EngineSettings, type EngineStats, type ScenePresetId, type ToolId } from './types';
@@ -183,10 +184,6 @@ function IconButton({
       {children}
     </button>
   );
-}
-
-function clock(t: number) {
-  return [t / 3600, (t / 60) % 60, t % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':');
 }
 
 export default function App() {
@@ -467,6 +464,8 @@ export default function App() {
   }
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
+      // Focus can briefly leave a modal when a control becomes disabled.
+      if (simulation?.sceneSuspended) return;
       if (guiding || discovering || comparison || tour.active || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
       const key = e.key.toLowerCase();
       if (
@@ -734,9 +733,8 @@ export default function App() {
               label="Save and load"
               step={8}
               guide={
-                offline
-                  ? 'Save a snapshot on this device. Use Share to copy a code you can paste into another copy of Orbitona.'
-                  : 'Save a snapshot in this browser. Use Share to copy a link that opens the same moment and camera view.'
+                'Save a snapshot here or open Rewind history to preview up to 60 checkpoints. Try Jump to action to find the moment before a launch. ' +
+                (offline ? 'Share copies a code for another copy of Orbitona.' : 'Share copies a link to this view.')
               }
               active={menu === 'save'}
               click={() => toggle('save')}
@@ -968,7 +966,7 @@ export default function App() {
             ) : (
               <span title="Elapsed simulation time">
                 <Clock3 />
-                {clock(elapsed)}
+                {elapsedClock(elapsed)}
               </span>
             )}
           </div>
@@ -1264,7 +1262,7 @@ export default function App() {
         )}
         {menu === 'save' && controls && (
           <Panel title="Save and load" close={close}>
-            <Library {...controls} title={scene.title} />
+            <Library {...controls} title={scene.title} historyLength={stats?.historyLength ?? 0} />
           </Panel>
         )}
         {menu === 'share' && (

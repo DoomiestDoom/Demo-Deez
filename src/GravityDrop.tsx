@@ -169,9 +169,9 @@ export function GravityDrop({
   useLayoutEffect(() => {
     const el = dialog.current!;
     el.showModal();
-    engine.setGravityDrop(true);
+    engine.setSceneSuspended(true);
     return () => {
-      engine.setGravityDrop(false);
+      engine.setSceneSuspended(false);
       el.close();
     };
   }, [engine]);

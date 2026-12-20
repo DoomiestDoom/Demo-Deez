@@ -12,7 +12,7 @@ import type {
 import { createBodyArt, updateBodyArt, updateSunArt, disposeBodyArt, solarSpin } from './bodyArt';
 import { defaults } from '../types';
 import { populate, framing, pace, resizeOverview } from './presets';
-import { captureSnapshot, RewindBuffer, type Snapshot } from './snapshots';
+import { captureSnapshot, RewindBuffer, type Checkpoint, type Snapshot } from './snapshots';
 import { Sky, OrbitOverlay, type SkyMode } from './sky';
 import { DRAG_SPEED, LaunchGuide, TAP_RADIUS } from './launchGuide';
 import { inspectorPrimary, nudgeVelocity, speedPreview } from './inspector';
@@ -245,7 +245,7 @@ export class OrbitalEngine {
   // Loop & stats
   private rafId = 0;
   private lastFrameTime = performance.now();
-  private dropping = false;
+  private suspendedAt?: number;
   private fpsAccum = 0;
   private fpsFrames = 0;
   private currentFps = 60;
@@ -544,18 +544,24 @@ export class OrbitalEngine {
     });
   }
 
-  private checkpoint() {
-    this.history.record(this.snapshot());
+  private checkpoint(action?: string) {
+    this.history.record(this.snapshot(), action);
     this.checkpointTime = performance.now();
   }
 
-  public rewind() {
-    const previous = this.history.rewind();
-    if (previous) this.restore(previous, true);
+  public get checkpoints() {
+    return this.history.checkpoints;
+  }
+
+  public rewind(checkpoint?: Checkpoint) {
+    const previous = checkpoint ? this.history.rewindTo(checkpoint) : this.history.rewind();
+    if (!previous) return false;
+    this.restore(previous, true);
+    return true;
   }
 
   public restore(state: Snapshot & { centered?: true }, rewinding = false) {
-    if (!rewinding) this.checkpoint();
+    if (!rewinding) this.checkpoint('loading a simulation');
     this.resetScene();
     this.currentPreset = state.preset;
     this.updateSettings({ ...state.settings, paused: true });
@@ -702,7 +708,7 @@ export class OrbitalEngine {
     reframe?: boolean;
   } = {}) {
     if (!this.reference) return;
-    if (checkpoint) this.checkpoint();
+    if (checkpoint) this.checkpoint('Watch Sun');
     const current = this.simTime * DAYS_PER_UNIT;
     const start = day ?? (current >= solarEnd - 1 || current < 0 ? todayTDB() : current);
     const changes = { watchSun: true, paused: !playing, tool: 'focus' } as const;
@@ -750,7 +756,7 @@ export class OrbitalEngine {
 
   public goToDay(day: number, live = false) {
     if (!validDay(day)) return;
-    this.checkpoint();
+    this.checkpoint('date change');
     if (!this.reference) this.loadPreset('solar', false);
     this.applySolarDay(day, live);
   }
@@ -913,11 +919,21 @@ export class OrbitalEngine {
     return scene;
   }
 
-  // The drop experiment has its own clock and covers the orbital scene.
-  // Preserve the simulation's play state, date and rewind history.
-  public setGravityDrop(active: boolean) {
-    this.dropping = active;
-    this.lastFrameTime = performance.now();
+  public get sceneSuspended() {
+    return this.suspendedAt !== undefined;
+  }
+
+  // Gravity drop and the rewind picker cover the orbital scene. Freeze it
+  // without changing play state or counting time spent in either dialog.
+  public setSceneSuspended(active: boolean) {
+    const now = performance.now();
+    if (active) this.suspendedAt = now;
+    else if (this.suspendedAt !== undefined) {
+      // A restore resets the timer while the picker is still open.
+      this.checkpointTime = Math.min(now, this.checkpointTime + (now - this.suspendedAt));
+      this.suspendedAt = undefined;
+    }
+    this.lastFrameTime = now;
   }
 
   private showPreview(scene: TourScene | DiscoveryScene | SizeScene) {
@@ -1109,7 +1125,7 @@ export class OrbitalEngine {
   }
 
   public clearAll() {
-    this.checkpoint();
+    this.checkpoint('clearing the scene');
     this.editSolar();
     this.resetScene();
   }
@@ -1155,7 +1171,7 @@ export class OrbitalEngine {
     if (this.selectedBodyId === null) return;
     const b = this.bodies.find((x) => x.id === this.selectedBodyId);
     if (!b) return;
-    this.checkpoint();
+    this.checkpoint('body removal');
     this.spawnShockwave(b.pos, b.color, b.radius * 3.5);
     this.removeBody(b);
     this.sound.playUiClick(0.75);
@@ -1172,7 +1188,7 @@ export class OrbitalEngine {
     if (this.currentPreset !== 'solar' && primary && primary.mass <= b.mass) primary = null;
     const velocity = nudgeVelocity(b, primary, factor);
     if (velocity.equals(b.vel)) return;
-    this.checkpoint();
+    this.checkpoint(factor > 1 ? 'speed increase' : 'braking');
     this.editSolar();
     b.vel.copy(velocity);
     this.lastStatsPush = 0;
@@ -1343,7 +1359,7 @@ export class OrbitalEngine {
   // ==================== PRESET SCENARIOS ====================
 
   public loadPreset(preset: ScenePresetId, playSound = true) {
-    if (playSound) this.checkpoint();
+    if (playSound) this.checkpoint(preset === this.currentPreset ? 'reset' : 'scene change');
     this.currentPreset = preset;
     this.resetScene();
 
@@ -1390,7 +1406,7 @@ export class OrbitalEngine {
   // ==================== COSMIC TRIGGERS ====================
 
   public triggerCometShower(count = 10) {
-    this.checkpoint();
+    this.checkpoint('comet shower');
     const center = this.computeBarycenter();
     const dominant = this.findDominantAttractor(center);
     const G = BASE_G * Math.max(0.2, this.settings.gravityG);
@@ -1421,7 +1437,7 @@ export class OrbitalEngine {
   }
 
   public triggerRogueStar() {
-    this.checkpoint();
+    this.checkpoint('rogue star');
     const center = this.computeBarycenter();
     const a = Math.random() * Math.PI * 2;
     const r = 56;
@@ -2095,7 +2111,7 @@ export class OrbitalEngine {
     } else if (tool === 'orbit') {
       this.aimStart.copy(pt);
     } else if (tool === 'well') {
-      this.checkpoint();
+      this.checkpoint('gravity well');
       this.editSolar();
       this.wellActive = true;
       this.wellPos.copy(pt);
@@ -2182,13 +2198,13 @@ export class OrbitalEngine {
         if (hit) this.select(hit.id);
         else this.clearSelection();
       } else if (hit) {
-        this.checkpoint();
+        this.checkpoint('supernova');
         this.detonateSupernova(hit);
       }
       return;
     }
     if (tool === 'launch' || tool === 'orbit') {
-      this.checkpoint();
+      this.checkpoint(tool === 'launch' ? 'launch' : 'orbit drop');
       const primary = this.findDominantAttractor(this.aimStart);
       const vel =
         tool === 'launch'
@@ -2207,7 +2223,7 @@ export class OrbitalEngine {
         this.lastNote = this.sound.playCosmicNote(Math.min(1, Math.log10(Math.max(1, created.mass)) / 3));
       }
     } else if (tool === 'belt') {
-      this.checkpoint();
+      this.checkpoint('asteroid belt');
       this.spawnAsteroidBelt(this.aimStart, Math.max(6, this.aimStart.distanceTo(this.aimCurrent)));
     }
     this.updateSettings({ tool });
@@ -2330,7 +2346,7 @@ export class OrbitalEngine {
     const elapsed = (now - this.lastFrameTime) / 1000;
     const rawDt = Math.min(0.05, Math.max(0.001, elapsed));
     this.lastFrameTime = now;
-    if (this.dropping) return;
+    if (this.sceneSuspended) return;
     // The Galactic map has its own million-year clock. Leave the calendar
     // and the WebGL scene untouched until the user returns to them.
     const map = this.flight?.options.tab === 'orbit' || this.flight?.options.tab === 'nearby';

@@ -105,22 +105,40 @@ export function captureSnapshot(state: LiveState): Snapshot {
   };
 }
 
+// Action labels belong to this session only. Saves and shared snapshots
+// never carry the history of the scene that produced them.
+export interface Checkpoint {
+  readonly state: Snapshot;
+  readonly action?: string;
+}
+
 export class RewindBuffer {
-  private readonly states: Snapshot[] = [];
+  private readonly states: Checkpoint[] = [];
 
   get length() {
     return this.states.length;
   }
 
-  record(state: Snapshot) {
-    this.states.push(state);
+  get checkpoints(): readonly Checkpoint[] {
+    return this.states.slice();
+  }
+
+  record(state: Snapshot, action?: string) {
+    this.states.push({ state, action });
     if (this.length > 60) this.states.shift();
+  }
+
+  rewindTo(checkpoint: Checkpoint) {
+    // An expired selection must never restore a different checkpoint
+    // that has since taken its place in the buffer.
+    const index = this.states.indexOf(checkpoint);
+    return index < 0 ? null : this.rewind(this.length - index);
   }
 
   rewind(steps = 1): Snapshot | null {
     if (!this.length || !Number.isInteger(steps) || steps < 1) return null;
     const index = Math.max(0, this.length - steps);
-    const state = this.states[index];
+    const { state } = this.states[index];
     this.states.length = index;
     return state;
   }

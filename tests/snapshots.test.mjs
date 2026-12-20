@@ -98,6 +98,43 @@ test('rewind has a fixed bound, truncates the abandoned future and can be cleare
   assert.equal(buffer.length, 0);
 });
 
+test('browsing checkpoints leaves the scene history intact and restores the selected occurrence', () => {
+  const buffer = new RewindBuffer();
+  const state = captureSnapshot(scene());
+  buffer.record(state);
+  buffer.record(state, 'launch');
+  buffer.record(state, 'comet shower');
+  const choices = buffer.checkpoints;
+  assert.deepEqual(choices.map((c) => c.action), [undefined, 'launch', 'comet shower']);
+  assert.equal(buffer.length, 3);
+  buffer.record(captureSnapshot({ ...scene(), simTime: 9 }));
+  assert.equal(choices.length, 3);
+  assert.equal(buffer.rewindTo(choices[1]), state);
+  assert.deepEqual(buffer.checkpoints, [choices[0]]);
+  assert.equal(buffer.rewindTo(choices[2]), null);
+  assert.equal(buffer.rewindTo(choices[1]), null);
+  assert.equal(buffer.rewind(), state);
+  assert.deepEqual(state, captureSnapshot(scene()));
+});
+
+test('expired or cleared checkpoints cannot overwrite a different scene', () => {
+  const buffer = new RewindBuffer();
+  const original = captureSnapshot(scene());
+  buffer.record(original, 'reset');
+  const [first] = buffer.checkpoints;
+  for (let simTime = 0; simTime < 60; simTime++) buffer.record(captureSnapshot({ ...scene(), simTime }));
+  const saved = buffer.checkpoints;
+  assert.equal(buffer.rewindTo(first), null);
+  assert.equal(buffer.length, 60);
+  assert.equal(buffer.rewindTo(saved[20]).simTime, 20);
+  assert.equal(buffer.length, 20);
+  buffer.clear();
+  buffer.record(original, 'reset');
+  assert.equal(buffer.rewindTo(first), null);
+  assert.equal(buffer.rewindTo(saved[0]), null);
+  assert.equal(buffer.rewind(), original);
+});
+
 function memoryStore() {
   const storage = {
     'orbita:save:bad': '{',

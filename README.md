@@ -770,9 +770,18 @@ well direction. On touch screens use the direction controls instead.
 - **Save and load** stores named snapshots in the current browser. A snapshot
   includes the camera, settings, body positions, velocities and challenge progress.
   Loading pauses the scene. Motion trails and short-lived visual effects start fresh.
-- **Rewind** keeps up to 60 checkpoints in memory. It records about once per
-  second during playback and before actions such as launching or clearing bodies.
-  Continuing from a checkpoint starts a new timeline.
+- **Rewind** or **Z** goes back one checkpoint. **Save and load → Rewind
+  history** lets you preview up to 60 checkpoints from this session. Orbitona
+  records about once per second during playback and just before an action.
+  Try sending a comet shower with **E**, then a rogue star with **Q**.
+  Choose **Jump to action → Before comet shower** to see the original scene.
+  Drag the slider or use the arrow keys to step through time. **Home** and
+  **End** select the oldest and newest checkpoints.
+- Each top view fits the simulated bodies to the frame. Dot sizes indicate
+  body types. Catalog objects and galaxy tracers are omitted from the diagram.
+  **Cancel** returns to your previous play state. **Rewind and pause** restores
+  the selected moment and discards later changes and checkpoints. Named saves
+  remain available.
 - **Share** copies a **Short view** for the unedited Solar System from
   1850 through 2149, including during playback. It opens paused at the same
   simulation time with the camera angle, zoom, focus, layers and speed.

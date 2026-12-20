@@ -35,6 +35,7 @@ import type {
 } from './types';
 import { KM_PER_UNIT, MASS_KG, UNITS_PER_AU } from './engine/solar';
 import { SpeedControls, solarPeriod, solarSpeed } from './SpeedControls';
+import { RewindHistory } from './RewindHistory';
 import { formatSpinTime, solarRotationInfo } from './engine/solarRotation';
 import { BODY_SPECS, calendar, type OrbitalEngine } from './engine/orbitalEngine';
 import {
@@ -43,6 +44,7 @@ import {
   listSaves,
   loadSnapshot,
   saveSnapshot,
+  type Checkpoint,
 } from './engine/snapshots';
 
 export const scenes: { id: ScenePresetId; title: string; description: string; icon: LucideIcon }[] = [
@@ -550,8 +552,12 @@ export function Builder({ settings: s, change, close }: Options & { close: () =>
   );
 }
 
-export function Library({ engine, close, notify, title }: ActionProps & { title: string }) {
+export function Library({ engine, close, notify, title, historyLength }: ActionProps & {
+  title: string;
+  historyLength: number;
+}) {
   const [saves, setSaves] = useState(listSaves);
+  const [history, browse] = useState<readonly Checkpoint[]>();
   const [name, setName] = useState(title);
   const [remove, setRemove] = useState('');
   const [code, setCode] = useState('');
@@ -582,6 +588,37 @@ export function Library({ engine, close, notify, title }: ActionProps & { title:
           Save snapshot
         </button>
       </form>
+      <button
+        className="secondary rewind-open"
+        aria-label="Rewind history"
+        aria-haspopup="dialog"
+        aria-describedby="rewind-count"
+        disabled={!historyLength}
+        onClick={() => browse(engine.checkpoints)}
+      >
+        <History /> Rewind history
+        <small id="rewind-count">
+          {historyLength ? historyLength + (historyLength === 1 ? ' checkpoint' : ' checkpoints') : 'Play or edit to start'}
+        </small>
+      </button>
+      {!!history?.length && (
+        <RewindHistory
+          engine={engine}
+          checkpoints={history}
+          sceneName={(id) => scenes.find((scene) => scene.id === id)!.title}
+          cancel={() => browse(undefined)}
+          restore={(checkpoint) => {
+            if (!engine.rewind(checkpoint)) {
+              browse(undefined);
+              notify('This checkpoint is no longer available.');
+              return;
+            }
+            close();
+            notify('Rewound and paused');
+            requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[aria-label="Save and load"]')?.focus());
+          }}
+        />
+      )}
       <details>
         <summary>Open a link or snapshot code</summary>
         <form

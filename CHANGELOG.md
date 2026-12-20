@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+- **Offline browser tests** now run the calendar and sandbox checks in
+  separate sessions so slow rendering in one leaves time for the other.
 - **Gravity well** now previews the direction, strongest added acceleration
   and distance while you hold. Shift reverses the arrows without a drag.
   Releasing while still paused keeps the reference Solar System and rewind

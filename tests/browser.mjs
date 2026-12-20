@@ -1540,7 +1540,7 @@ async function checkBeltPreview(page, activate, count) {
 }
 
 offlineTest(
-  'offline planet approaches, solar and lunar calendars, rewind, orbit challenge, screensaver and persistence',
+  'offline gravity well, rewind, planet approaches and solar and lunar calendars',
   async ({ page, button, activate, count }) => {
     await button('Skip tour').tap();
     await checkGravityWell(page, button);
@@ -1685,6 +1685,18 @@ offlineTest(
     await activate('Now');
     await count(10);
     await activate('Pause');
+    await button('Play').waitFor();
+  },
+);
+
+// Start from a fresh paused Solar System. Software WebGL can exhaust the
+// calendar test's time budget before reaching the sandbox on slower runners.
+offlineTest(
+  'offline galaxy collision, orbit challenge, screensaver and persistence',
+  async ({ page, button, activate, count }) => {
+    await button('Skip tour').tap();
+    await count(10);
+    await button('Play').waitFor();
     await activate('Solar System');
     await page.locator('.scenes .choice').filter({ hasText: 'Galaxy Collision' }).press('Enter');
     await count(2);

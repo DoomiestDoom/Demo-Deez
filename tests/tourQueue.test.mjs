@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getTourCatalog } from '../src/engine/tourCatalog.ts';
+import { discoveryIds, getTourCatalog } from '../src/engine/tourCatalog.ts';
+import { tourCollection, tourCollections, tourLabels, TourQueues } from '../src/engine/tourCollections.ts';
 import { TourQueue } from '../src/engine/tourQueue.ts';
 
 const catalog = getTourCatalog();
@@ -12,6 +13,65 @@ function memoryStore() {
   storage.getItem = storage.get;
   return storage;
 }
+
+test('each screensaver option shuffles exactly its own destinations', () => {
+  const favorites = new Set(['solar/Earth', 'moon/Titan', 'planet/Kepler-16 b']);
+  const groups = tourCollections(favorites);
+  assert.equal(groups.all, catalog);
+  assert.deepEqual(new Set(groups.discoveries.map((d) => d.id)), new Set(discoveryIds));
+  assert.deepEqual(new Set(groups.favorites.map((d) => d.id)), favorites);
+  assert.deepEqual(groups.solar, catalog.filter((d) => d.system === 'Solar System'));
+  assert.deepEqual(groups.major.map((d) => d.solarIndex), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(groups.moons, catalog.filter((d) => d.kind === 'moon'));
+  assert.deepEqual(groups.belts, catalog.filter((d) => d.belt));
+  assert.deepEqual(groups.stars, catalog.filter((d) => d.kind === 'star'));
+  assert.deepEqual(groups.exoplanets, catalog.filter((d) => d.kind === 'planet' && d.host));
+  const queues = new TourQueues(null);
+  for (const id of Object.keys(tourLabels)) {
+    const queue = queues.get(id, favorites);
+    const stops = take(queue, groups[id].length);
+    assert.deepEqual(new Set(stops.map(({ index }) => queue.subjects[index])), new Set(groups[id]), id);
+    assert.notEqual(stops.at(-1).index, queue.next().index);
+  }
+});
+
+test('switching collections preserves history and resumes the original full catalog checkpoint', () => {
+  const storage = memoryStore();
+  const original = new TourQueue(catalog, storage, fixed);
+  take(original, 5);
+  const checkpoint = storage.get('orbitona.tour.v1');
+  const queues = new TourQueues(storage);
+  const favorites = new Set();
+  const moons = queues.get('moons', favorites);
+  const [first, second] = take(moons, 2);
+  queues.get('stars', favorites).next();
+  assert.equal(storage.get('orbitona.tour.v1'), checkpoint);
+  assert.deepEqual(queues.get('moons', favorites).previous(), first);
+  assert.deepEqual(moons.next(), second);
+  const restored = new TourQueues(storage);
+  assert.deepEqual(restored.get('moons', favorites).next(), moons.next());
+  assert.deepEqual(restored.get('all', favorites).next(), original.next());
+});
+
+test('favorite shuffles survive reordering, update with the hearts and work with one or no favorites', () => {
+  const queues = new TourQueues(null);
+  const favorites = new Set(['moon/Titan', 'solar/Earth']);
+  const pair = queues.get('favorites', favorites);
+  const first = pair.next();
+  assert.equal(queues.get('favorites', new Set([...favorites].reverse())), pair);
+  assert.notEqual(pair.next().index, first.index);
+  favorites.delete('solar/Earth');
+  const single = queues.get('favorites', favorites);
+  assert.deepEqual(single.subjects.map((d) => d.title), ['Titan']);
+  const [a, b] = take(single, 2);
+  assert.equal(a.index, b.index);
+  assert.notEqual(a.path, b.path);
+  assert.deepEqual(single.previous(), a);
+  favorites.clear();
+  for (const id of ['favorites', 'removed', '__proto__', null, 42]) assert.equal(tourCollection(id, favorites), 'all');
+  assert.equal(tourCollection('favorites', new Set(['obsolete'])), 'all');
+  assert.equal(queues.get('favorites', favorites).subjects, catalog);
+});
 
 test('every stop appears once per shuffle, with varied shots and no back-to-back systems', () => {
   const queue = new TourQueue(catalog, null, fixed);

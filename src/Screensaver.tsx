@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronRight, Eclipse, Globe, Moon, Orbit, Sun, Waypoints } from 'lucide-react';
 import type { OrbitalEngine } from './engine/orbitalEngine';
+import type { TourQueue } from './engine/tourQueue';
 import { destinationLabel, type TourDestination } from './engine/tourCatalog';
 import './screensaver.css';
 
@@ -60,11 +61,13 @@ function Caption({ subject: d, explore }: { subject: TourDestination; explore: E
 
 export function Screensaver({
   engine,
+  queue,
   details,
   explore,
   pressed,
 }: {
   engine: OrbitalEngine;
+  queue: TourQueue;
   details: boolean;
   explore: Explore;
   pressed: () => boolean;
@@ -75,7 +78,7 @@ export function Screensaver({
   const marker = useRef<HTMLDivElement>(null);
   const hideCursor = useRef(0);
   useLayoutEffect(() => {
-    engine.startTour({
+    engine.startTour(queue, {
       caption,
       pressed,
       frame(fade, opacity, point) {
@@ -96,7 +99,7 @@ export function Screensaver({
       clearTimeout(hideCursor.current);
       engine.endTour();
     };
-  }, [engine, pressed]);
+  }, [engine, queue, pressed]);
   return (
     <div
       className="screensaver"

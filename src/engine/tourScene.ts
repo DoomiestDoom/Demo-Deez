@@ -8,24 +8,14 @@ import { DAYS_PER_UNIT, KM_PER_UNIT } from './solar';
 import { SOLAR_DATA } from './solarData';
 import { systemFor } from './tnoSystems';
 import { discoveryPhase, flyby } from './tourCamera';
-import { getTourCatalog, type TourDestination } from './tourCatalog';
+import type { TourDestination } from './tourCatalog';
 import { composeSystem } from './tourSystem';
-import { TourQueue } from './tourQueue';
+import type { TourQueue } from './tourQueue';
 
 export interface TourOverlay {
   caption: (d: TourDestination) => void;
   pressed: () => boolean;
   frame: (fade: number, opacity: number, tag?: Vector3) => void;
-}
-
-export function createTourQueue() {
-  let storage: Storage | null = null;
-  try {
-    storage = localStorage;
-  } catch {
-    /* Use in-memory progress for this page. */
-  }
-  return new TourQueue(getTourCatalog(), storage);
 }
 
 function solarModel(title: string, index: number | undefined, belt: boolean, km?: number) {
@@ -340,7 +330,7 @@ export class TourScene extends FlybyScene {
       this.manual = !!this.pending;
       const { index, seed, path } = this.pending ?? this.queue.next();
       this.pending = undefined;
-      const target = getTourCatalog()[index];
+      const target = this.queue.subjects[index];
       this.duration = this.load(target, seed, path);
       this.overlay.caption(target);
     }

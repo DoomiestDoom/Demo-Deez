@@ -1,4 +1,5 @@
 .screensaver-options {
+  container-type: inline-size;
   margin: 14px 0 6px;
   padding: 12px 0 4px;
   border-block: 1px solid var(--rule);
@@ -10,7 +11,83 @@
   margin: 0;
   padding: 9px 12px;
   width: auto;
+  scroll-margin-bottom: 72px;
 }
 .screensaver-options .segments button {
   text-transform: none;
+}
+.tour-picker {
+  --text-start: 84px;
+  display: block;
+  position: relative;
+  margin-top: 12px;
+}
+.tour-picker > span,
+.tour-picker svg {
+  position: absolute;
+  pointer-events: none;
+}
+.tour-picker .flyby-art {
+  top: 8px;
+  left: 8px;
+  width: 64px;
+  border-radius: 6px;
+}
+.tour-picker .tour-label {
+  top: 8px;
+  left: var(--text-start);
+  color: var(--dim);
+  font-size: 11.5px;
+}
+.tour-picker select {
+  appearance: none;
+  scroll-margin-block: 50px 4px;
+  width: 100%;
+  min-height: 56px;
+  padding: 19px 30px 0 var(--text-start);
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+  background: #090e18;
+  color: var(--ink);
+  font: 650 13px 'Plus Jakarta Sans Variable', sans-serif;
+  cursor: pointer;
+}
+.tour-picker svg {
+  top: calc(50% - 9px);
+  right: 10px;
+  color: var(--amber);
+  width: 18px;
+  height: 18px;
+}
+.tour-picker select:hover {
+  border-color: #96d5ffba;
+}
+.tour-picker select:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+@container (max-width: 280px) {
+  .tour-picker {
+    --text-start: 64px;
+  }
+  .tour-picker .flyby-art {
+    width: 48px;
+    top: 13px;
+  }
+  .tour-picker select {
+    font-size: 12px;
+  }
+}
+/* Let the tabs scroll away so Start now and Destinations fit together. */
+@media (max-height: 380px) and (max-width: 565px) {
+  .control-panel .panel-content:has(.screensaver-options) {
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .control-options:has(.screensaver-options) {
+    flex: none;
+    overflow: visible;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
 }

@@ -255,6 +255,7 @@ export default function App() {
   const tour = useScreensaver(
     !stats || error || hide || browsing || (settings.watchSun && !settings.paused && !galaxy),
     stepTour,
+    favoriteFlybys.ids,
   );
   const aiming = !!stats?.aim;
   const idle = useIdleControls(!stats || error || hide || browsing || aiming || tour.active);
@@ -911,7 +912,7 @@ export default function App() {
             position="before"
             label="Start screensaver"
             step={10}
-            guide="Watch flybys across star systems. Swipe left or right to change destinations, or tap an object’s name to explore it. Replay this tour from Controls."
+            guide="Choose destinations or your favorite flybys in Settings → Preferences. Swipe to skip or go back. Tap a name to explore. Replay this tour from Controls."
             click={() => {
               close();
               tour.start();
@@ -1393,9 +1394,10 @@ export default function App() {
           explore={(subject) => explore(tourTarget(subject))}
         />
       )}
-      {tour.active && simulation && (
+      {tour.queue && simulation && (
         <Screensaver
           engine={simulation}
+          queue={tour.queue}
           details={tour.details}
           explore={(subject) => explore(tourTarget(subject))}
           pressed={tour.pressed}

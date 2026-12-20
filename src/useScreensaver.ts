@@ -1,8 +1,10 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { readPreference, writePreference } from './engine/preferences';
+import { tourCollection, TourQueues, type TourCollection } from './engine/tourCollections';
+import type { TourQueue } from './engine/tourQueue';
 
 export const delays = [0, 1, 5, 15] as const;
-type Preferences = { delay: (typeof delays)[number]; details: boolean };
+type Preferences = { delay: (typeof delays)[number]; details: boolean; collection?: TourCollection };
 
 function readPreferences(): Preferences {
   const delay = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 5;
@@ -11,6 +13,7 @@ function readPreferences(): Preferences {
     return {
       delay: delays.includes(saved?.delay) ? saved.delay : delay,
       details: saved?.details !== false,
+      collection: saved?.collection,
     };
   } catch {
     return { delay, details: true };
@@ -18,9 +21,12 @@ function readPreferences(): Preferences {
 }
 
 /** Independent of the short timeout that hides the HUD. */
-export function useScreensaver(blocked: boolean, step: (direction: -1 | 1) => void) {
-  const [active, setActive] = useState(false);
+export function useScreensaver(blocked: boolean, step: (direction: -1 | 1) => void, favorites: ReadonlySet<string>) {
+  const [queues] = useState(() => new TourQueues());
+  const [queue, setQueue] = useState<TourQueue>();
+  const active = !!queue;
   const [settings, setSettings] = useState(readPreferences);
+  const collection = tourCollection(settings.collection, favorites);
   const update = (patch: Partial<Preferences>) => {
     const next = { ...settings, ...patch };
     setSettings(next);
@@ -39,9 +45,11 @@ export function useScreensaver(blocked: boolean, step: (direction: -1 | 1) => vo
     if (gesture.current.pointers.size) return;
     const el = document.activeElement;
     returnTo.current = el instanceof HTMLElement && el !== document.body ? el : null;
-    setActive(true);
-  }, []);
-  const stop = useCallback(() => setActive(false), []);
+    // Snapshot the destinations for this run. Edits in a second tab take
+    // effect on the next start without interrupting the current flyby.
+    setQueue(queues.get(collection, favorites));
+  }, [queues, collection, favorites]);
+  const stop = useCallback(() => setQueue(undefined), []);
   const pressed = useCallback(() => gesture.current.pointers.size > 0, []);
 
   useLayoutEffect(() => {
@@ -208,5 +216,5 @@ export function useScreensaver(blocked: boolean, step: (direction: -1 | 1) => vo
     };
   }, [active, blocked, settings.delay, settings.details, start, step, stop]);
 
-  return { ...settings, update, active, start, stop, pressed };
+  return { ...settings, collection, favorites, update, active, queue, start, stop, pressed };
 }

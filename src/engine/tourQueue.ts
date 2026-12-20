@@ -1,5 +1,5 @@
 import type { TourDestination } from './tourCatalog.ts';
-import { readPreference, writePreference, type PreferenceStore } from './preferences.ts';
+import { readPreference, writePreference, type PreferenceStore, type TourProgressKey } from './preferences.ts';
 
 type Subject = Pick<TourDestination, 'id' | 'system' | 'kind' | 'featured'>;
 type Progress = {
@@ -43,6 +43,7 @@ function shuffle(catalog: readonly Subject[], seed: number) {
       .sort((a, b) => a.t - b.t)
       .map(({ index }) => index);
   const order = interleave(groups.star, interleave(groups.planet, groups.moon, groups.belt));
+  if (catalog.every((d) => d.system === catalog[0].system)) return order;
   // The deck can start anywhere. Repair adjacent siblings, including the
   // join, with a nearby swap that doesn't introduce new conflicts.
   const n = order.length;
@@ -60,7 +61,7 @@ function shuffle(catalog: readonly Subject[], seed: number) {
 }
 
 function resume(
-  storage: PreferenceStore | null,
+  checkpoint: string | null,
   subjects: readonly Subject[],
   random: () => number,
 ): Progress {
@@ -71,7 +72,7 @@ function resume(
   }
   const valid = (n: number, end: number) => Number.isInteger(n) && n >= 0 && n < end;
   try {
-    const saved = JSON.parse(readPreference('tour.v1', storage) ?? 'null');
+    const saved = JSON.parse(checkpoint ?? 'null');
     if (
       saved?.catalog === catalog &&
       valid(saved.seed, range) &&
@@ -96,19 +97,26 @@ function draw(order: number[], state: Progress): Stop {
 }
 
 export class TourQueue {
-  private subjects: readonly Subject[];
-  private storage: PreferenceStore | null;
+  readonly subjects: readonly TourDestination[];
+  private storage?: PreferenceStore | null;
+  private key: TourProgressKey;
   private progress: Progress;
   private order: number[];
   // Browsing history never moves the saved cursor back or draws a new shot.
   private history: Stop[] = [];
   private current = -1;
 
-  constructor(subjects: readonly Subject[], storage: PreferenceStore | null, random = Math.random) {
+  constructor(
+    subjects: readonly TourDestination[],
+    storage?: PreferenceStore | null,
+    random = Math.random,
+    key: TourProgressKey = 'tour.v1',
+  ) {
     if (!subjects.length) throw new Error('No screensaver destinations');
     this.subjects = subjects;
     this.storage = storage;
-    this.progress = resume(storage, subjects, random);
+    this.key = key;
+    this.progress = resume(readPreference(key, storage), subjects, random);
     this.order = shuffle(subjects, this.progress.seed);
     const state = this.progress;
     if (state.cursor) {
@@ -170,7 +178,7 @@ export class TourQueue {
     if (state.cursor === this.order.length) this.reshuffle();
     const stop = draw(this.order, state);
     this.current = this.history.push(stop) - 1;
-    writePreference('tour.v1', JSON.stringify(state), this.storage);
+    writePreference(this.key, JSON.stringify(state), this.storage);
     return stop;
   }
 }

@@ -17,7 +17,8 @@ import { Sky, OrbitOverlay, type SkyMode } from './sky';
 import { DRAG_SPEED, LaunchGuide, TAP_RADIUS } from './launchGuide';
 import { inspectorPrimary, nudgeVelocity, speedPreview } from './inspector';
 import { ExoScene, type VisitOptions } from './exoScene';
-import { createTourQueue, DiscoveryScene, TourScene, type TourOverlay } from './tourScene';
+import { DiscoveryScene, TourScene, type TourOverlay } from './tourScene';
+import type { TourQueue } from './tourQueue';
 import { SizeScene } from './sizeScene';
 import type { SceneBody, TourTarget } from './tourTarget';
 import { FlightView } from './flightView';
@@ -190,7 +191,6 @@ export class OrbitalEngine {
   private tour?: TourScene | DiscoveryScene;
   private sizeComparison?: SizeScene;
   private evolution?: EvolutionScene;
-  private tourQueue?: ReturnType<typeof createTourQueue>;
   private overlay: OrbitOverlay;
   private approachInstant?: number;
   private catalog: SolarCatalog;
@@ -897,9 +897,8 @@ export class OrbitalEngine {
     this.sky.mode = mode;
   }
 
-  public startTour(overlay: TourOverlay) {
-    this.tourQueue ??= createTourQueue();
-    this.showPreview(new TourScene(this.tourQueue, overlay));
+  public startTour(queue: TourQueue, overlay: TourOverlay) {
+    this.showPreview(new TourScene(queue, overlay));
   }
 
   public startDiscovery() {

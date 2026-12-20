@@ -381,9 +381,25 @@ async function checkDiscoveries(page, button) {
   await viewer.locator('.discovery-scale:focus').waitFor();
   await button('Play flyby').waitFor();
   assert.equal(page.url(), flybyUrl);
+  await button('Favorite Saturn').tap();
   await page.keyboard.press('Escape');
   await viewer.waitFor({ state: 'detached' });
   assert.equal(new URL(page.url()).hash, '');
+  assert.equal(await progress(), before);
+  // The screensaver can loop just this favorite, including after an offline reload.
+  await button('Settings').press('Enter');
+  await button('Preferences').press('Enter');
+  const picker = page.getByRole('combobox', { name: 'Destinations' });
+  assert.equal(await picker.inputValue(), 'all');
+  await picker.selectOption({ label: 'Favorites · 1' });
+  await button('Start now').press('Enter');
+  const caption = page.locator('.tour-explore');
+  assert.equal(await caption.textContent(), 'Saturn');
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await button('Start screensaver').press('Enter');
+  assert.equal(await caption.textContent(), 'Saturn');
+  await page.keyboard.press('Escape');
   assert.equal(await progress(), before);
 }
 
@@ -631,6 +647,9 @@ async function checkGuide(page, button, activate) {
   await activate('Back');
   for (const [index, step] of steps.entries()) {
     assert.equal(await title.textContent(), step.name);
+    if (step.name === 'Start screensaver') {
+      assert.match(await guide.locator('#guide-description').textContent(), /favorite flybys/i);
+    }
     await checkSupportLink(guide);
     await activate(index === steps.length - 1 ? 'Finish' : 'Next');
   }
@@ -1380,6 +1399,8 @@ offlineTest(
     await page.getByRole('slider', { name: 'Gravity' }).waitFor();
     await activate('Preferences');
     await page.getByRole('switch', { name: 'Sound effects' }).waitFor();
+    const emptyFavorites = page.getByRole('option', { name: 'Favorites · 0' });
+    assert.ok(await emptyFavorites.evaluate((option) => option.disabled));
     assert.equal(await button('Screensaver off').getAttribute('aria-pressed'), 'true');
     await activate('Start now');
     await info.waitFor();

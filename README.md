@@ -105,7 +105,8 @@ flyby without changing its position or playback setting.
 Tap a heart in the gallery or beside a flyby title to add it to
 **Favorites**. Tap again to remove it. Favorites stay in this browser
 as the daily order changes. If storage is blocked they last until the
-page closes or reloads. The gallery works offline.
+page closes or reloads. The gallery works offline. To watch these flybys
+on repeat, choose **Favorites** in the [screensaver](#watch-the-screensaver).
 
 Tap the **camera** to turn the current view into a postcard. Keep
 **Original** or pick one of four other frames below the preview. Try
@@ -230,6 +231,17 @@ or off with reduced motion. The shorter delay that fades the controls
 is independent. The simulation, including a running star visit, pauses
 during the tour.
 
+Under **Destinations**, keep **Full catalog** or pick **Discoveries** for
+the 22 gallery objects. Try **Sun, planets & Moon** for ten familiar stops,
+or choose **Solar System**, **Moons**, **Belts & TNOs**, **Stars** or
+**Exoplanets**. The number beside each choice counts its destinations.
+The same selection applies to **Start now**, **F** and idle starts.
+
+For a personal shuffle, tap a heart in **Today’s discovery**, then select
+**Favorites**. Even a single favorite works. Each pass gets a different
+camera path. Changes to your hearts take effect on the next start. With
+no favorites, the screensaver falls back to **Full catalog**.
+
 **Swipe left** for the next object or **swipe right** to replay the previous
 flyby from the start. On a keyboard, use **→** for next and **←** for
 previous. These controls work with or without captions. Going back keeps
@@ -243,13 +255,14 @@ checkpoint first. Return to the Solar System and use **Rewind** to restore it.
 Tap anywhere else, scroll or press **Esc** to resume your previous view.
 Moving the mouse also exits when details are off.
 
-Each flyby follows a randomized camera path for 25–31 seconds. The current
-shuffle covers 27,857 subjects, about 217 hours of viewing. It mixes
+Each flyby follows a randomized camera path for 25–31 seconds. The full
+catalog covers 27,857 subjects, about 217 hours of viewing. It mixes
 7,493 Solar System objects with 13,876 stars beyond the Sun and all
 6,488 exoplanets. Each subject gets one turn before the next shuffle.
-Companions may appear in the background of other shots. Progress is saved
-locally in this browser. Clearing site data or changing the catalog resets
-the shuffle. If storage is unavailable it lasts until the page closes or reloads.
+Companions may appear in the background of other shots. The browser saves
+each shuffle separately, so switching destinations keeps your place.
+Changing a list restarts its shuffle. Clearing site data resets them all.
+If storage is unavailable, progress lasts until the page closes or reloads.
 
 The flybys are illustrations, independent of the simulation date. Paired
 views use catalog sizes and sampled orbital separations where available.

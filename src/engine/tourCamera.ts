@@ -7,6 +7,23 @@ const ease = (t: number) => MathUtils.smoothstep(t, 0, 1);
 const direction = (azimuth: number, latitude: number) =>
   new Vector3(sin(azimuth) * cos(latitude), sin(latitude), cos(azimuth) * cos(latitude));
 
+// Discoveries drift without cutting away. Stay farther back for Saturn
+// so the whole ring system fits.
+const driftSeconds = 11;
+const discoveryDrift = (seconds: number) => sin(seconds / driftSeconds);
+export function discoveryPhase(seconds: number, rings: boolean) {
+  const drift = discoveryDrift(seconds);
+  return rings ? 0.14 + 0.11 * drift : 0.56 + 0.15 * drift;
+}
+
+export function postcardTimes(original: number) {
+  // Sample five evenly spaced camera positions on a single sweep. Keep
+  // the exact original time in place of its nearest view, always first.
+  const nearest = Math.round((1 - discoveryDrift(original)) * 2);
+  const sweep = [1, 0.5, 0, -0.5, -1].map((drift) => driftSeconds * (PI - Math.asin(drift)));
+  return [original, ...sweep.filter((_, index) => index !== nearest)];
+}
+
 export interface Transit {
   // Distances in stellar radii, measured from the host's center.
   separation: number;

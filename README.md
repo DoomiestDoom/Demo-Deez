@@ -107,9 +107,15 @@ Tap a heart in the gallery or beside a flyby title to add it to
 as the daily order changes. If storage is blocked they last until the
 page closes or reloads. The gallery works offline.
 
-Tap the **camera** to turn the current view into a postcard. Choose
-portrait, square or landscape, then keep the fact, write a message
-or clear the caption. Tap **Share** to copy a link to the finished postcard.
+Tap the **camera** to turn the current view into a postcard. Keep
+**Original** or pick one of four other frames below the preview. Try
+Saturn to see how the tilt of its rings changes as the camera moves.
+The times are seconds into the flyby. Use the arrow keys to switch
+frames when the strip has focus. Your choice stays with the card as
+you change format or edit the caption.
+
+Choose portrait, square or landscape, then keep the fact, write a
+message or clear the caption. Tap **Share** to copy a link to the finished postcard.
 If the browser blocks clipboard access, copy the selected link manually.
 Anyone with the link can read your message and open that moment in the
 flyby. The link includes the message, format, destination, sky and timing.

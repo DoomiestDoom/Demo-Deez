@@ -41,7 +41,7 @@
   margin: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(320px, 32%, 370px);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 20px clamp(24px, 5vw, 80px);
 }
 .card-back,
@@ -78,7 +78,76 @@
   border-radius: 6px;
   box-shadow: 0 0 0 1px #ffffff26, 0 16px 54px #0007;
 }
+.card-frames {
+  grid-column: 1;
+  justify-self: center;
+  width: min(100%, 464px);
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(5px, 1vw, 10px);
+}
+.card-frames label {
+  flex: 1 0 46px;
+  position: relative;
+  overflow: hidden;
+  background: #080e17;
+  border: 1px solid #ffffff38;
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: center;
+  font: 550 12px/1 var(--display);
+}
+@container (width < 255px) {
+  .card-frames label {
+    flex: 0 0 max(46px, 30%);
+  }
+}
+.card-frames input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.card-frames canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.4;
+  object-fit: cover;
+  object-position: right 20%;
+  background: black;
+}
+.card-frames span {
+  display: block;
+  padding: 6px 0;
+}
+.card-frames label:hover {
+  border-color: var(--ink);
+}
+.card-frames label:has(:checked) {
+  border-color: var(--amber);
+  background: var(--amber);
+  color: #28190a;
+  font-weight: 700;
+}
+.card-frames label:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .card-frames label:has(:checked) span {
+    text-decoration: underline 2px;
+    text-underline-offset: 2px;
+  }
+}
 .card-tools {
+  grid-column: 2;
+  grid-row: 2 / -1;
   align-self: center;
   font-size: 14px;
   font-weight: 600;
@@ -227,16 +296,17 @@
 .received-card .card-actions > * {
   gap: 5px;
 }
-@media (max-width: 740px) and (orientation: portrait) {
+@media (max-width: 740px) and (orientation: portrait), (max-width: 460px) {
   .discoveries.editing {
     padding-block: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom));
   }
   .postcard {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(145px, 1fr) auto;
+    grid-template-rows: auto minmax(100px, 1fr) auto auto;
     gap: 12px;
   }
   .card-tools {
+    grid-area: auto;
     width: min(100%, 480px);
     justify-self: center;
     font-size: 13px;
@@ -259,7 +329,30 @@
     min-height: 43px;
   }
 }
-@media (orientation: landscape) and (max-height: 620px) {
+@media (max-width: 740px) and (orientation: portrait) and (max-height: 710px), (max-width: 460px) and (max-height: 710px) {
+  .postcard {
+    gap: 6px;
+  }
+  .card-back,
+  .card-tools .segments button,
+  .card-caption button,
+  .card-meta button,
+  .card-handoff {
+    min-height: 30px;
+    padding-block: 5px;
+  }
+  .card-format,
+  .card-caption,
+  .card-actions,
+  .card-handoff {
+    margin-block: 2px;
+  }
+  .card-tools textarea {
+    padding: 5px 9px;
+    line-height: 1.25;
+  }
+}
+@media (orientation: landscape) and (max-height: 620px) and (width > 460px) {
   .discoveries.editing {
     padding: max(6px, env(safe-area-inset-top)) var(--edge) max(10px, env(safe-area-inset-bottom));
   }
@@ -267,8 +360,8 @@
     grid-template-columns: minmax(0, 1fr) clamp(245px, 45%, 355px);
     gap: 4px 20px;
   }
-  .card-preview {
-    min-height: 180px;
+  .postcard .card-preview {
+    min-height: 125px;
   }
   .card-tools {
     grid-row: 1 / -1;
@@ -305,6 +398,19 @@
   }
   .card-handoff p {
     font-size: 11px;
+  }
+}
+@media (max-height: 710px), (max-width: 360px) {
+  .card-frames label {
+    font-size: 11px;
+    border-radius: 8px;
+  }
+  .card-frames canvas {
+    max-height: 44px;
+    object-position: right 30%;
+  }
+  .card-frames span {
+    padding-block: 5px;
   }
 }
 @media (orientation: landscape) and (max-height: 365px) {

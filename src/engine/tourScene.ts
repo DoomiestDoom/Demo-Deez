@@ -7,7 +7,7 @@ import { skyDirection } from './skyCoordinates';
 import { DAYS_PER_UNIT, KM_PER_UNIT } from './solar';
 import { SOLAR_DATA } from './solarData';
 import { systemFor } from './tnoSystems';
-import { flyby } from './tourCamera';
+import { discoveryPhase, flyby } from './tourCamera';
 import { getTourCatalog, type TourDestination } from './tourCatalog';
 import { composeSystem } from './tourSystem';
 import { TourQueue } from './tourQueue';
@@ -221,10 +221,10 @@ class FlybyScene {
     return this.sky.ready && this.shot?.ready;
   }
 
-  protected draw(renderer: WebGLRenderer, discoveryPhase?: number) {
+  protected draw(renderer: WebGLRenderer, seconds: number, phase?: number) {
     const { width, height } = renderer.getRenderTarget() ?? renderer.domElement;
     const aspect = Math.max(0.1, width / Math.max(1, height));
-    const tag = this.shot!.frame(this.camera, aspect, this.elapsed, discoveryPhase);
+    const tag = this.shot!.frame(this.camera, aspect, seconds, phase);
     this.sky.update(this.camera, false, this.shot!.backdrop);
     renderer.render(this.scene, this.camera);
     return tag;
@@ -270,27 +270,24 @@ export class DiscoveryScene extends FlybyScene {
     }
   }
 
-  private get phase() {
-    // Drift along a short portion of the flyby without ever cutting away.
-    // Stay farther back for Saturn so the whole ring system fits.
-    const drift = Math.sin(this.elapsed / 11);
-    return this.subject?.solarIndex === 6 ? 0.14 + 0.11 * drift : 0.56 + 0.15 * drift;
+  private drawAt(renderer: WebGLRenderer, seconds: number) {
+    this.draw(renderer, seconds, discoveryPhase(seconds, this.subject?.solarIndex === 6));
   }
 
   render(renderer: WebGLRenderer, now: number) {
     if (document.hidden || !this.subject) return;
     // Keep time current while the gallery or postcard covers the flyby.
     this.advance(now, this.paused || this.covered);
-    if (!this.covered) this.draw(renderer, this.phase);
+    if (!this.covered) this.drawAt(renderer, this.elapsed);
   }
 
-  // Reframe the paused 3D scene for the requested aspect without resizing
-  // the live canvas or including the viewer controls or HDR presentation.
-  capture(width: number, height: number, sky: SkyMode = this.skyMode) {
-    return this.sky.forPostcard(sky, () => this.captureFrame(width, height));
+  // Render the camera, spin and surface effects at the same instant
+  // without seeking the live flyby or resizing its canvas.
+  capture(width: number, height: number, seconds: number, sky: SkyMode = this.skyMode, scale = 1) {
+    return this.sky.forPostcard(sky, scale, () => this.captureFrame(width * scale, height * scale, seconds));
   }
 
-  private captureFrame(width: number, height: number) {
+  private captureFrame(width: number, height: number, seconds: number) {
     if (!this.ready) return;
     const renderer = this.renderer;
     const previous = renderer.getRenderTarget();
@@ -298,7 +295,7 @@ export class DiscoveryScene extends FlybyScene {
     const pixels = new Uint8Array(width * height * 4);
     try {
       renderer.setRenderTarget(target);
-      this.draw(renderer, this.phase);
+      this.drawAt(renderer, seconds);
       renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
       if (renderer.getContext().isContextLost()) throw new Error('WebGL unavailable');
     } finally {
@@ -347,7 +344,7 @@ export class TourScene extends FlybyScene {
       this.duration = this.load(target, seed, path);
       this.overlay.caption(target);
     }
-    const tag = this.draw(renderer);
+    const tag = this.draw(renderer, this.elapsed);
     const remaining = this.duration - this.elapsed;
     // Shorten only the entrance fade when browsing by hand.
     const intro = this.manual ? this.elapsed * 3 : this.elapsed;

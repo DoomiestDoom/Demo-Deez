@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { flyby } from '../src/engine/tourCamera.ts';
+import { discoveryPhase, flyby, postcardTimes } from '../src/engine/tourCamera.ts';
+import { postcardUrl, readPostcard } from '../src/engine/postcardShare.ts';
 import { discoveries, discoveryIds, getTourCatalog } from '../src/engine/tourCatalog.ts';
 import { favoriteIds, galleryStops, previewPosition } from '../src/engine/discoveryGallery.ts';
 import { tourTarget } from '../src/engine/tourTarget.ts';
@@ -71,6 +72,33 @@ test('favorites are distinct known IDs and appear in daily order after reload', 
   assert.deepEqual(trips(20), ids.toReversed());
 });
 
+test('postcard frames span the camera sweep even at a turning point or halfway between views', () => {
+  for (let i = -100; i <= 100; i++) {
+    const original = 11 * (Math.PI + Math.asin(i / 100));
+    const times = postcardTimes(original);
+    assert.equal(times.length, 5);
+    assert.equal(times[0], original);
+    const positions = times.map((t) => Math.sin(t / 11)).sort((a, b) => a - b);
+    // Replacing the closest view can halve one of the four equal gaps.
+    assert.ok(positions[4] - positions[0] >= 1.75 - 1e-12);
+    for (let j = 1; j < positions.length; j++) assert.ok(positions[j] - positions[j - 1] >= 0.25 - 1e-12);
+  }
+});
+
+test('postcard links reproduce the exact flyby time and original camera paths', () => {
+  for (const original of [0, 12.345678901234567, 365 * 86400]) {
+    const times = postcardTimes(original);
+    assert.equal(times[0], original);
+    for (const seconds of times) {
+      const card = { id: 'solar/Saturn', format: 'Square', message: '', seconds, sky: 'Steady' };
+      const { hash, pathname } = new URL(postcardUrl(card));
+      assert.deepEqual(readPostcard(hash, pathname), card);
+      assert.equal(discoveryPhase(seconds, true), 0.14 + 0.11 * Math.sin(seconds / 11));
+      assert.equal(discoveryPhase(seconds, false), 0.56 + 0.15 * Math.sin(seconds / 11));
+    }
+  }
+});
+
 test('discovery portraits frame complete disks and Saturn’s outer rings throughout the drift', () => {
   const camera = new PerspectiveCamera();
   const point = new Vector3();
@@ -78,8 +106,8 @@ test('discovery portraits frame complete disks and Saturn’s outer rings throug
     const rings = type === 'rings';
     const shot = flyby(101, 0, type);
     for (const aspect of [320 / 640, 390 / 844, 1, 1.1, 1366 / 768, 844 / 390]) {
-      for (const drift of [-1, 0, 1]) {
-        shot.sample(camera, aspect, rings ? 0.14 + 0.11 * drift : 0.56 + 0.15 * drift, true);
+      for (const seconds of postcardTimes(0)) {
+        shot.sample(camera, aspect, discoveryPhase(seconds, rings), true);
         for (let i = 0; i < 64; i++) {
           const angle = (Math.PI * i) / 32;
           if (rings) point.set(2.45 * Math.cos(angle), 0, 2.45 * Math.sin(angle));

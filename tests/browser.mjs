@@ -255,12 +255,27 @@ async function checkDiscoveries(page, button) {
   const editor = page.getByRole('dialog', { name: 'Make a postcard' });
   const message = editor.getByRole('textbox', { name: 'Message' });
   assert.match(await message.inputValue(), /Cassini Division/);
+  const frames = editor.getByRole('radiogroup', { name: 'Flyby frame' });
+  const original = frames.getByRole('radio', { name: 'Original frame' });
+  const later = frames.getByRole('radio', { name: '17.3 seconds into flyby' });
+  assert.equal(await frames.getByRole('radio').count(), 5);
+  assert.ok(await original.isChecked());
+  await original.press('ArrowRight');
+  assert.ok(await later.isChecked());
   const greeting = 'Sending a little starlight from Saturn ✨';
   await message.fill(greeting);
   await message.press('ArrowLeft');
   await button('Square').tap();
+  assert.ok(await later.isChecked());
   const link = editor.getByRole('link', { name: 'Download PNG' });
   await link.waitFor();
+  // Thumbnails are drawn one per animation frame after the full preview.
+  await page.waitForFunction(() => {
+    const tiles = [...document.querySelectorAll('.card-frames canvas')];
+    return tiles.length === 5 && tiles.every((tile) => tile.getContext('2d').getImageData(0, 0, 1, 1).data[3]);
+  });
+  assert.equal(await frames.locator('canvas').evaluateAll((tiles) =>
+    new Set(tiles.map((tile) => tile.toDataURL())).size), 5);
   const [download] = await Promise.all([page.waitForEvent('download'), link.tap()]);
   assert.equal(download.suggestedFilename(), 'orbitona-saturn-square.png');
   const png = readFileSync(await download.path());
@@ -290,12 +305,19 @@ async function checkDiscoveries(page, button) {
   assert.ok(await manual.evaluate((el) => el.selectionStart === 0 && el.selectionEnd === el.value.length));
   await page.evaluate(() => { delete navigator.clipboard; });
   // A successful encoding must include the rings and planet above the text.
-  assert.ok(await editor.locator('canvas').evaluate((canvas) => {
+  assert.ok(await editor.locator('.card-preview canvas').evaluate((canvas) => {
     const pixels = canvas.getContext('2d').getImageData(200, 210, 800, 490).data;
     let lit = 0;
     for (let i = 0; i < pixels.length; i += 4) if (pixels[i] > 90) lit++;
     return lit > 10000;
   }));
+  // A different frame must invalidate the old link and PNG, even with
+  // the same format and caption. The paused flyby is still at its start.
+  await original.tap();
+  assert.ok(await manual.isHidden());
+  assert.equal(await message.inputValue(), greeting);
+  const [initial] = await Promise.all([page.waitForEvent('download'), link.tap()]);
+  assert.ok(!png.equals(readFileSync(await initial.path())));
   await page.keyboard.press('Escape');
   await viewer.locator('.discovery-camera:focus').waitFor();
   assert.equal(await title.textContent(), first);
@@ -337,6 +359,7 @@ async function checkDiscoveries(page, button) {
   // fragment-only link on this same file:// page.
   const { hash, pathname } = new URL(shared);
   const card = readPostcard(hash, pathname);
+  assert.equal(card.seconds, 11 * Math.PI / 2);
   const fields = [card.id, card.format, card.message, card.seconds, card.sky];
   const legacy = '#postcard=1.' + Buffer.from(JSON.stringify(fields)).toString('base64url');
   await page.evaluate((fragment) => { location.hash = fragment; }, legacy);

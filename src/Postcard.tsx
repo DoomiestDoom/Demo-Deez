@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Download, Link2, RotateCcw, X } from 'lucide-react';
 import { destinationLabel, type TourDestination } from './engine/tourCatalog';
+import { postcardTimes } from './engine/tourCamera';
 import type { DiscoveryScene } from './engine/tourScene';
 import {
   drawPostcard, formats, messageLimit, postcardBlob, postcardName, type Format,
@@ -8,7 +9,59 @@ import {
 import { postcardUrl, type SharedPostcard } from './engine/postcardShare';
 import './postcard.css';
 
-type Plate = { frame: ImageData; logo: HTMLImageElement };
+type Plate = { frame: ImageData; logo: HTMLImageElement; seconds: number };
+
+function FramePicker({
+  scene, times, selected, choose, format, ready,
+}: {
+  scene: DiscoveryScene;
+  times: number[];
+  selected: number;
+  choose: (index: number) => void;
+  format: Format;
+  ready: boolean;
+}) {
+  const strip = useRef<HTMLDivElement>(null);
+  const [width, height] = formats[format];
+  const scale = 0.2;
+  // Give the full-size preview priority. Spread the small readbacks over
+  // separate frames and reuse them across selections and caption edits.
+  useEffect(() => {
+    if (!ready) return;
+    const tiles = strip.current!.querySelectorAll('canvas');
+    let index = 0;
+    const draw = () => {
+      try {
+        const image = scene.capture(width, height, times[index], scene.skyMode, scale);
+        if (image) tiles[index].getContext('2d')?.putImageData(image, 0, 0);
+      } catch {
+        // The time labels still work if a thumbnail cannot be drawn.
+      }
+      if (++index < times.length) raf = requestAnimationFrame(draw);
+    };
+    let raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [scene, width, height, times, ready]);
+
+  return (
+    <div className="card-frames" role="radiogroup" aria-label="Flyby frame" ref={strip}>
+      {times.map((time, index) => (
+        <label key={index}>
+          <input
+            type="radio"
+            name="flyby-frame"
+            aria-label={index === 0 ? 'Original frame' : time.toFixed(1) + ' seconds into flyby'}
+            checked={selected === index}
+            onChange={() => choose(index)}
+          />
+          <canvas width={width * scale} height={height * scale} aria-hidden="true" />
+          <span>{index === 0 ? 'Original' : time.toFixed(1) + ' s'}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 function PostcardActions({ download, card }: { download: React.ReactNode; card: SharedPostcard }) {
   const [state, setState] = useState<'idle' | 'copying' | 'copied' | 'manual'>('idle');
   const link = postcardUrl(card);
@@ -57,6 +110,9 @@ export function Postcard({
 }) {
   const [format, select] = useState<Format>(received?.format ?? 'Portrait');
   const [message, write] = useState(received?.message ?? subject.fact);
+  const [times] = useState(() => postcardTimes(scene.seconds));
+  const [selected, choose] = useState(0);
+  const seconds = received?.seconds ?? times[selected];
   const [width, height] = formats[format];
   const [plate, setPlate] = useState<Plate>();
   const [file, setFile] = useState<string>();
@@ -73,8 +129,8 @@ export function Postcard({
     const capture = () => {
       if (cancelled) return;
       try {
-        const frame = scene.capture(width, height, received?.sky);
-        if (frame) setPlate({ frame, logo });
+        const frame = scene.capture(width, height, seconds, received?.sky);
+        if (frame) setPlate({ frame, logo, seconds });
         else if (performance.now() - start < 10000) raf = requestAnimationFrame(capture);
         else fail(true);
       } catch {
@@ -96,13 +152,13 @@ export function Postcard({
       cancelled = true;
       cancelAnimationFrame(raf);
     };
-  }, [scene, width, height, attempt, received, subject]);
+  }, [scene, width, height, seconds, attempt, received, subject]);
 
   // Never leave the previous PNG available while a newer preview is being
   // encoded. Debounce rapid typing and release every superseded blob URL.
   useLayoutEffect(() => {
     setFile(undefined);
-    if (!plate || plate.frame.width !== width) return;
+    if (!plate || plate.frame.width !== width || plate.seconds !== seconds) return;
     const canvas = preview.current!;
     try {
       drawPostcard(canvas, plate.frame, plate.logo, subject, message);
@@ -128,7 +184,7 @@ export function Postcard({
       clearTimeout(timer);
       if (url) URL.revokeObjectURL(url);
     };
-  }, [subject, plate, width, format, message]);
+  }, [subject, plate, width, seconds, message]);
 
   const previewFrame = (
     <div className="card-preview">
@@ -173,6 +229,14 @@ export function Postcard({
     <section className="postcard">
       <button className="card-back" onClick={back} autoFocus><ArrowLeft />Back to flyby</button>
       {previewFrame}
+      <FramePicker
+        scene={scene}
+        times={times}
+        selected={selected}
+        choose={choose}
+        format={format}
+        ready={plate?.frame.width === width}
+      />
       <div className="card-tools">
         <h2>Make a postcard</h2>
         <div className="card-format">
@@ -205,9 +269,9 @@ export function Postcard({
         </div>
         {failed ? error : (
           <PostcardActions
-            key={format + message}
+            key={format + selected + message}
             download={download}
-            card={{ id: subject.id, format, message, seconds: scene.seconds, sky: scene.skyMode }}
+            card={{ id: subject.id, format, message, seconds, sky: scene.skyMode }}
           />
         )}
       </div>

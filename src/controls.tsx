@@ -1,19 +1,21 @@
 import { type ReactNode, useState } from 'react';
 import './controlPanels.css';
 import {
-  ArrowDownRight,
-  ArrowUpRight,
   Atom,
   Check,
   CircleDot,
   Disc3,
   Flame,
   Focus,
+  Gauge,
+  History,
   Infinity as InfinityIcon,
   Magnet,
   MousePointer2,
   Navigation,
   Orbit,
+  Pause,
+  Play,
   Rocket,
   Sparkles,
   Telescope,
@@ -31,7 +33,8 @@ import type {
   CatalogGroup,
   ToolId,
 } from './types';
-import { KM_PER_UNIT, MASS_KG, SPEED_KMS, UNITS_PER_AU } from './engine/solar';
+import { KM_PER_UNIT, MASS_KG, UNITS_PER_AU } from './engine/solar';
+import { SpeedControls, solarPeriod, solarSpeed } from './SpeedControls';
 import { formatSpinTime, solarRotationInfo } from './engine/solarRotation';
 import { BODY_SPECS, calendar, type OrbitalEngine } from './engine/orbitalEngine';
 import {
@@ -68,7 +71,7 @@ export const tools: { id: ToolId; title: string; shortcut: string; hint: string;
     id: 'focus',
     title: 'Explore',
     shortcut: '3',
-    hint: 'Drag to rotate the view. Pinch or scroll to zoom, then select a body or its name to follow it.',
+    hint: 'Drag to rotate. Pinch or scroll to zoom. Select a body to follow it. Try the Moon, pause and tap Speed. Compare Prograde and Brake with the dashed orbit. Tap one to change speed, then Rewind to undo.',
     icon: MousePointer2,
   },
   {
@@ -675,7 +678,7 @@ function readings(b: SelectedBodyInfo) {
             ['Axial tilt', spin.tiltDegrees.toFixed(2) + '°' + (spin.retrograde ? ' · retrograde' : '')],
           ]
         : []),
-      [b.primaryName ? 'Orbital speed' : 'Speed', (b.speed * SPEED_KMS).toFixed(3) + ' km/s'],
+      [b.primaryName ? 'Orbital speed' : 'Speed', solarSpeed(b.speed)],
       ...(b.primaryName && b.distFromPrimary !== null
         ? [
             [
@@ -688,14 +691,7 @@ function readings(b: SelectedBodyInfo) {
         : []),
       ...(b.eccentricity !== null ? [['Eccentricity', b.eccentricity.toFixed(5)]] : []),
       ...(inclination !== null ? [['Inclination', inclination.toFixed(3) + '°']] : []),
-      ...(periodDays !== null
-        ? [
-            [
-              'Est. period',
-              periodDays < 1000 ? periodDays.toFixed(2) + ' days' : (periodDays / 365.25).toFixed(2) + ' yr',
-            ],
-          ]
-        : []),
+      ...(periodDays !== null ? [['Est. period', solarPeriod(periodDays)]] : []),
     ];
   }
   return [
@@ -713,17 +709,45 @@ function readings(b: SelectedBodyInfo) {
 
 export function Inspector({
   body: b,
+  paused,
+  pause,
+  canRewind,
   worldTools,
   engine,
   close,
   catalog,
 }: Pick<ActionProps, 'close' | 'engine'> & {
   body: SelectedBodyInfo;
+  paused: boolean;
+  pause: () => void;
+  canRewind: boolean;
   worldTools: ReactNode;
   catalog: (group: CatalogGroup) => void;
 }) {
   return (
-    <Panel title={b.name} close={close} side="inspect">
+    <Panel
+      title={b.name} close={close} side="inspect"
+      action={b.solar && (
+        <div className="inspect-shortcuts">
+          <button
+            aria-controls="speed-controls"
+            onClick={() => {
+              const group = document.getElementById('speed-controls')!;
+              group.scrollIntoView({ block: 'center' });
+              group.focus({ preventScroll: true });
+            }}
+          >
+            <Gauge aria-hidden="true" /> Speed
+          </button>
+          <button aria-label="Rewind" disabled={!canRewind} onClick={() => engine.rewind()}>
+            <History />
+          </button>
+          <button aria-label={paused ? 'Play simulation' : 'Pause simulation'} onClick={pause}>
+            {paused ? <Play /> : <Pause />}
+          </button>
+        </div>
+      )}
+    >
       <div className="body-type">
         <i className={'mini ' + b.bodyClass} />
         {b.galactic !== undefined ? (
@@ -779,16 +803,7 @@ export function Inspector({
           </button>
         </>
       )}
-      <div className="row">
-        <button className="secondary" onClick={() => engine.nudgeSelectedVelocity(1.1)}>
-          <ArrowUpRight />
-          Prograde
-        </button>
-        <button className="secondary" onClick={() => engine.nudgeSelectedVelocity(0.9)}>
-          <ArrowDownRight />
-          Brake
-        </button>
-      </div>
+      <SpeedControls body={b} engine={engine} />
       <div className="row">
         <button className="primary" onClick={() => engine.focusSelected()}>
           <Focus />

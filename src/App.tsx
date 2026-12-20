@@ -1331,6 +1331,9 @@ export default function App() {
         {!menu && stats?.selected && simulation && (
           <Inspector
             body={stats.selected}
+            paused={settings.paused}
+            pause={pause}
+            canRewind={stats.historyLength > 0}
             worldTools={stats.selected.solar?.index !== undefined && worldTools}
             engine={simulation}
             close={() => simulation.clearSelection()}

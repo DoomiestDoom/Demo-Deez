@@ -15,6 +15,7 @@ import { populate, framing, pace, resizeOverview } from './presets';
 import { captureSnapshot, RewindBuffer, type Snapshot } from './snapshots';
 import { Sky, OrbitOverlay, type SkyMode } from './sky';
 import { DRAG_SPEED, LaunchGuide, TAP_RADIUS } from './launchGuide';
+import { inspectorPrimary, nudgeVelocity, speedPreview } from './inspector';
 import { ExoScene, type VisitOptions } from './exoScene';
 import { createTourQueue, DiscoveryScene, TourScene, type TourOverlay } from './tourScene';
 import { SizeScene } from './sizeScene';
@@ -1161,20 +1162,21 @@ export class OrbitalEngine {
     this.sound.playUiClick(0.75);
   }
 
-  public nudgeSelectedVelocity(factor: number) {
+  public nudgeSelectedVelocity(factor: 1.1 | 0.9) {
     if (this.selectedBodyId === null) return;
     const b = this.bodies.find((x) => x.id === this.selectedBodyId);
     if (!b) return;
+    // Recompute at the instant of the edit, even if the clock is running.
+    let primary = this.currentPreset === 'solar'
+      ? inspectorPrimary(b, this.bodies)
+      : this.findDominantAttractor(b.pos, b.id);
+    if (this.currentPreset !== 'solar' && primary && primary.mass <= b.mass) primary = null;
+    const velocity = nudgeVelocity(b, primary, factor);
+    if (velocity.equals(b.vel)) return;
     this.checkpoint();
     this.editSolar();
-    const primary = this.findDominantAttractor(b.pos, b.id);
-    if (primary && primary.mass > b.mass) {
-      b.vel.sub(primary.vel).multiplyScalar(factor).add(primary.vel);
-    } else if (b.vel.lengthSq() < 0.01 && factor > 1) {
-      b.vel.set(4, 0, 0);
-    } else {
-      b.vel.multiplyScalar(factor);
-    }
+    b.vel.copy(velocity);
+    this.lastStatsPush = 0;
     this.spawnShockwave(b.pos, factor > 1 ? '#10B981' : '#FF5E7E', b.radius * 2.5);
     this.sound.playUiClick(factor > 1 ? 1.25 : 0.85);
   }
@@ -2274,25 +2276,7 @@ export class OrbitalEngine {
     if (!b) return null;
 
     const G = BASE_G * this.settings.gravityG;
-    // A passing pebble must not hide a planet's orbit around its star. Include
-    // equal-mass companions so the figure-eight has useful relative telemetry.
-    let primary: CelestialBody | null = null;
-    let strongest = 0;
-    for (const candidate of this.bodies) {
-      if (candidate === b || candidate.mass < b.mass) continue;
-      const pull = candidate.mass / Math.max(1.5, candidate.pos.distanceToSquared(b.pos));
-      if (pull > strongest) {
-        strongest = pull;
-        primary = candidate;
-      }
-    }
-
-    // The Moon orbits inside Earth's Hill sphere even though its direct
-    // acceleration toward the Sun is larger than its acceleration toward Earth.
-    if (b.solarIndex === 9) {
-      const earth = this.bodies.find((other) => other.solarIndex === 3);
-      if (earth && b.pos.distanceTo(earth.pos) < 0.2) primary = earth;
-    }
+    const primary = inspectorPrimary(b, this.bodies);
     const orbit = primary && describeOrbit(b.pos, b.vel, b.mass, primary, G);
     let orbitState: SelectedBodyInfo['orbitState'] = G > 0 && !primary ? 'Primary' : 'Free';
     if (orbit) {
@@ -2328,6 +2312,7 @@ export class OrbitalEngine {
               index: b.solarIndex,
               periodDays: orbit?.period ? orbit.period * DAYS_PER_UNIT : null,
               inclination: orbit?.inclination ?? null,
+              preview: speedPreview(b, primary, G, orbit),
             }
           : undefined,
       distFromPrimary: primary ? b.pos.distanceTo(primary.pos) : null,

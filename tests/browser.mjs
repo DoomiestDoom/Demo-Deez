@@ -1037,6 +1037,28 @@ offlineTest(
     await activate('Inspect Moon');
     await page.getByText('361,026 km', { exact: true }).waitFor();
     assert.equal(await delay.locator('span').textContent(), '1.20 s');
+    // The Sun pulls harder on the Moon, but both the readout and these
+    // edits must use Earth's moving frame. Check the result and undo it.
+    await button('Speed').tap();
+    const change = page.getByRole('group', { name: 'Change speed' });
+    const frame = change.locator('#speed-frame');
+    assert.match(await frame.innerText(), /Relative to Earth\s+1\.089 km\/s/);
+    assert.equal(await change.locator('ellipse').count(), 4);
+    for (const [name, speed, period] of [
+      ['Brake', '0.980 km/s', '20.39 days'],
+      ['Prograde', '1.198 km/s', '40.97 days'],
+    ]) {
+      assert.ok((await button(name).innerText()).includes(speed));
+      assert.ok((await button(name).innerText()).includes(period));
+      if (name === 'Brake') await button(name).tap();
+      else await activate(name);
+      await frame.getByText(speed).waitFor();
+      const readings = page.locator('.inspect dl');
+      assert.ok((await readings.innerText()).includes(period));
+      assert.equal(await page.locator('.inspect .body-type span').textContent(), 'Elliptical');
+      await button('Rewind').tap();
+      await frame.getByText('1.089 km/s').waitFor();
+    }
     await activate('Focus camera');
     await activate('Close panel');
     await activate('Full system');

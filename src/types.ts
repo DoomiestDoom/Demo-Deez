@@ -44,7 +44,12 @@ export interface SelectedBodyInfo {
   name: string;
   bodyClass: BodyClass;
   color: string;
-  solar?: { index?: number; periodDays: number | null; inclination: number | null };
+  solar?: {
+    index?: number;
+    periodDays: number | null;
+    inclination: number | null;
+    preview: ReturnType<typeof import('./engine/inspector').speedPreview>;
+  };
   mass: number;
   radius: number;
   speed: number;

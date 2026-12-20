@@ -147,7 +147,7 @@ export function circularVelocity(
 }
 
 /** Instantaneous two-body estimate for the inspector and the launch readout. */
-export function describeOrbit(pos: Vector3, vel: Vector3, mass: number, primary: Particle, G: number) {
+export function describeOrbit(pos: Vector3, vel: Vector3, mass: number, primary: Omit<Particle, 'acc'>, G: number) {
   const r = pos.clone().sub(primary.pos);
   const v = vel.clone().sub(primary.vel);
   const d = r.length();
@@ -159,7 +159,8 @@ export function describeOrbit(pos: Vector3, vel: Vector3, mass: number, primary:
   // Match the effective central force at this radius for osculating elements.
   const effectiveMu = mu * (d / softened) ** 3;
   const h = new Vector3().crossVectors(r, v);
-  const eccentricity = v.cross(h).divideScalar(effectiveMu).sub(r.divideScalar(d)).length();
+  const eccentricityVector = v.cross(h).divideScalar(effectiveMu).sub(r.divideScalar(d));
+  const eccentricity = eccentricityVector.length();
   const circular = eccentricity < (solar ? 1e-6 : 0.15);
   const state = escape ? 'escape' : circular ? 'circular' : 'elliptical';
   const inclination = h.lengthSq()
@@ -171,7 +172,7 @@ export function describeOrbit(pos: Vector3, vel: Vector3, mass: number, primary:
   // potential, so their ratio need not be √2 in a softened gravity field.
   const circularSpeed = Math.sqrt(effectiveMu / d);
   const escapeSpeed = Math.sqrt((2 * mu) / softened);
-  return { eccentricity, state, inclination, period, circularSpeed, escapeSpeed } as const;
+  return { eccentricity, eccentricityVector, axis, state, inclination, period, circularSpeed, escapeSpeed } as const;
 }
 
 function contactDistance(a: Particle, b: Particle) {

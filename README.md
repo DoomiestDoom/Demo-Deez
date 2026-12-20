@@ -323,6 +323,28 @@ stay visible while you browse, search or edit settings.
 - **Orrery** keeps the original compressed layout and loads older Solar System
   saves. Use it to see the eight planets together at larger apparent sizes.
 
+### Change a body's speed
+
+Pause, choose **Reset**, search for **Moon** and tap **Speed** in its
+inspector. **Prograde** adds 10% to the Moon's speed relative to Earth.
+**Brake** takes off 10% in the same frame. Try **Brake** to go from
+1.089 to 0.980 km/s. The estimated orbital period drops from 27.29 to
+20.39 days. **Rewind** and try **Prograde** for a 40.97-day orbit.
+Phones have rewind and playback buttons beside **Speed**.
+
+Both diagrams look straight down on the orbital plane at the same scale.
+The white dot marks the selected body. An amber dot marks the body it
+orbits when the two markers fit. Compare the dashed current orbit with
+the solid preview. **Escape** or **Surface contact** replaces the period
+if the new path is unbound or reaches the other body.
+
+These are instantaneous two-body estimates. Other bodies can change
+the actual path. While the clock runs, each tap uses the velocities at
+that instant. Changing speed switches the Solar System to sandbox motion.
+With gravity off or a softened sandbox body as the reference, the buttons
+show speeds alone. Without a reference, the controls use scene speed and
+**Kick +X** sets a nearly stationary body's velocity along the positive X axis.
+
 ## Compare sizes
 
 Open **Experiments → Compare sizes & spin** or choose **Compare sizes & spin**

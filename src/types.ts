@@ -62,6 +62,13 @@ export interface SolarReading {
   earthKm?: number;
 }
 
+export interface LaunchPreview {
+  state: 'circular' | 'elliptical' | 'escape' | 'impact' | 'free';
+  speed: number;
+  relativeTo?: string;
+  reference?: { circularSpeed: number; escapeSpeed: number };
+}
+
 export interface EngineStats {
   bodies: number;
   historyLength: number;
@@ -83,9 +90,7 @@ export interface EngineStats {
   lastNote: string | null;
   eventBanner: string | null;
   eventSeq: number;
-  isAiming: boolean;
-  aimSpeed: number;
-  aimOrbitStatus: 'circular' | 'elliptical' | 'escape' | 'impact' | null;
+  aim: LaunchPreview | null;
   selected: SelectedBodyInfo | null;
 }
 

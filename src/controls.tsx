@@ -75,7 +75,7 @@ export const tools: { id: ToolId; title: string; shortcut: string; hint: string;
     id: 'launch',
     title: 'Slingshot',
     shortcut: '1',
-    hint: 'Drag to aim, then release to launch. Tap for a circular orbit.',
+    hint: 'Hold to see launch speeds. Drag to aim or tap for a circular orbit.',
     icon: Navigation,
   },
   {
@@ -536,7 +536,7 @@ export function Builder({ settings: s, change, close }: Options & { close: () =>
       <Toggle label="Retrograde orbit" value={s.reverse} toggle={() => change({ reverse: !s.reverse })} />
       <p className="note">
         {s.tool === 'launch'
-          ? 'Drag to aim a launch. A tap uses the selected orbit direction.'
+          ? 'Drag toward a target for a circular orbit. The dashed ring marks escape speed relative to the attractor. Other bodies can change the path. A tap uses the selected orbit direction.'
           : 'Tap to place a body around the strongest nearby attractor.'}
       </p>
       <button className="primary" onClick={close}>

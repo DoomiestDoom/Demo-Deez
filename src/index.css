@@ -903,6 +903,154 @@ dd {
 .impact {
   color: #ff898e;
 }
+.launch-guide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: white;
+  stroke-width: 1.5px;
+  filter: drop-shadow(0 1px 1px #000);
+}
+.escape-ring {
+  stroke: #80caff;
+  stroke-dasharray: 5 5;
+}
+.launch-target {
+  stroke: #78e2b6;
+  stroke-width: 2px;
+  fill: #061823aa;
+}
+.launch-tip {
+  fill: white;
+  stroke: none;
+}
+.launch-readout {
+  width: 282px;
+  min-width: 0;
+  text-align: left;
+}
+.launch-readout > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.launch-readout b {
+  color: var(--ink);
+  font: 600 1em var(--mono);
+}
+.launch-readout > div:first-child {
+  font-size: 1.12em;
+}
+.launch-frame {
+  font-size: max(11px, 0.94em);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.launch-frame span:first-child {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.launch-key {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--rule);
+  flex-wrap: wrap;
+}
+.launch-key span::before {
+  content: '';
+  display: inline-block;
+  width: 0.65em;
+  height: 0.65em;
+  margin-right: 5px;
+  border-radius: 50%;
+  border: 2px solid #78e2b6;
+  vertical-align: -0.07em;
+}
+.launch-key span + span::before {
+  border: 2px dashed #80caff;
+}
+.hint:has(.launch-readout) {
+  pointer-events: none;
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .hint:has(.launch-readout) {
+    top: calc(var(--top) + 43px);
+    bottom: auto;
+    line-height: 1.4;
+    padding-block: 4px;
+  }
+  .launch-readout:has(.launch-key) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 14px;
+    width: 320px;
+  }
+  .launch-readout .launch-key {
+    grid-area: 1 / 2 / 3;
+    flex-direction: column;
+    align-items: start;
+    gap: 0;
+    margin: 0;
+    padding: 0 0 0 12px;
+    border-top: 0;
+    border-left: 1px solid var(--rule);
+  }
+  .hint:has(.launch-readout) + .mission {
+    display: none;
+  }
+}
+@media (max-width: 565px) and (orientation: landscape) {
+  /* Keep the middle of the launch plane clear on short, narrow screens. */
+  [data-tool='launch'] ~ .hud {
+    --top: max(5px, env(safe-area-inset-top, 0px));
+    --bottom: max(5px, env(safe-area-inset-bottom, 0px));
+    .tools,
+    .zoom {
+      top: calc(var(--top) + 78px);
+      bottom: auto;
+      transform: none;
+      gap: 0;
+      padding: 3px;
+    }
+    .tools {
+      left: var(--edge);
+      flex-direction: column;
+    }
+    .tools .icon {
+      height: clamp(26px, calc((100dvh - 112px) / 7), 36px);
+    }
+    .tools .separator {
+      width: 20px;
+      height: 1px;
+      margin: 2px 0;
+    }
+    .hint,
+    .mission {
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: calc(100% - 2 * var(--edge) - 100px);
+      line-height: 1.35;
+      padding: 4px 8px;
+    }
+    .mission progress {
+      margin-top: 4px;
+    }
+    .hint {
+      bottom: calc(var(--bottom) + 58px);
+    }
+    .hint:has(.launch-readout) {
+      top: calc(var(--top) + 41px);
+      bottom: auto;
+    }
+    &:has(.launch-readout) :is(.readings, .shortcuts) {
+      visibility: hidden;
+    }
+  }
+}
 .mission,
 .toast {
   top: calc(var(--top) + 58px);

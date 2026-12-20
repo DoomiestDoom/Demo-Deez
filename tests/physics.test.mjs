@@ -94,6 +94,39 @@ test('two comparable masses stay on a circular orbit in either direction', () =>
   }
 });
 
+test('launch speeds match the relative circular velocity and the escape threshold in each force model', () => {
+  const mass = 12;
+  const pos = new Vector3(5, 0, -2);
+  for (const model of [{}, { solarIndex: 0 }, { galaxyIndex: 1 }]) {
+    const primary = { ...particle(120, 1, new Vector3(3, 2, 1), new Vector3(7, -4, 9)), ...model };
+    for (const g of [0.25 * G, G, 3 * G]) {
+      for (const reverse of [false, true]) {
+        const velocity = circularVelocity(pos, primary, mass, g, reverse);
+        const orbit = describeOrbit(pos, velocity, mass, primary, g);
+        assert.equal(orbit.state, 'circular');
+        assert.ok(Math.abs(orbit.circularSpeed - velocity.distanceTo(primary.vel)) < 1e-10);
+        const ratio = orbit.escapeSpeed / orbit.circularSpeed;
+        if (model.solarIndex === 0) assert.ok(Math.abs(ratio - Math.SQRT2) < 1e-12);
+        else assert.ok(ratio > Math.SQRT2);
+        for (const factor of [0.99999, 1.00001]) {
+          const v = velocity.clone().sub(primary.vel).setLength(orbit.escapeSpeed * factor).add(primary.vel);
+          assert.equal(describeOrbit(pos, v, mass, primary, g).state === 'escape', factor > 1);
+        }
+      }
+    }
+  }
+});
+
+test('matching circular speed alone does not make a radial launch circular', () => {
+  const star = particle(460, 4);
+  const pos = new Vector3(20, 0, 0);
+  const velocity = circularVelocity(pos, star, 3.2, G);
+  const radial = describeOrbit(pos, new Vector3(-velocity.length(), 0, 0), 3.2, star, G);
+  assert.ok(Math.abs(radial.circularSpeed - velocity.length()) < 1e-10);
+  assert.notEqual(radial.state, 'circular');
+  assert.equal(describeOrbit(star.pos, velocity, 3.2, star, G), null);
+});
+
 test('disabling gravity clears accelerations and prevents artificial orbital kicks', () => {
   const [star, planet] = preset('solar');
   const bodies = [star, planet];

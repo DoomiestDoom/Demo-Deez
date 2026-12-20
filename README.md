@@ -657,10 +657,18 @@ Turn off mutual gravity to return to this preview.
 
 ## Try a first orbit
 
-Choose **Orbit Challenge** from the Solar System menu. Tap a short distance
-from the Sun to start a near-circular orbit, or drag to aim a launch. Watch
-the forecast color and speed as you drag. Complete one revolution to win.
-Try changing gravity or sending a rogue star through the system.
+Choose **Orbit Challenge** from the Solar System menu. Press and hold a
+short distance from the Sun. Drag toward either green target to aim for
+a circular orbit in that direction. Drag beyond the dashed blue ring to
+exceed escape speed. Release to launch, or tap once to set the circular
+velocity automatically. Complete one revolution to win.
+
+**Slingshot** shows your speed relative to the named attractor. The Solar
+System uses km/s and other scenes use model units. The two targets and
+the ring mark where to drag, while the colored path forecasts the flight.
+Zoom in if the targets are too close together to see. The speeds assume
+only the attractor and the launched body. Other bodies can deflect the
+flight, and even a fast launch can end in a collision.
 
 The other scenes include Solar System, Binary Stars, Black Hole, Figure Eight,
 Trojans and Galaxy Collision. Try Figure Eight with trails enabled to see three
@@ -966,8 +974,9 @@ npm run test:browser
 The browser test runs the standalone file offline in an isolated Chrome or
 Chromium session. Set `CHROME_BIN` if the browser is outside your PATH.
 It checks true sizes, planetary readings, lunar distance, date jumps, real
-time, fast playback, Pluto and Sedna, catalog search, tap to wake, orbit completion,
-rewind, reload persistence and snapshot import. The unit tests cover
+time, fast playback, Pluto and Sedna, catalog search, tap to wake, Slingshot
+aiming, orbit completion, rewind, reload persistence and snapshot import.
+The unit tests cover
 gravity, collisions, the solar ephemeris, catalog orbits, the Figure Eight
 forecast and snapshot validation. Milky Way tests check the Galactic orbit,
 planetary tracks, star catalog, sky alignment and camera framing. The browser

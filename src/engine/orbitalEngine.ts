@@ -14,6 +14,7 @@ import { defaults } from '../types';
 import { populate, framing, pace, resizeOverview } from './presets';
 import { captureSnapshot, RewindBuffer, type Snapshot } from './snapshots';
 import { Sky, OrbitOverlay, type SkyMode } from './sky';
+import { DRAG_SPEED, LaunchGuide, TAP_RADIUS } from './launchGuide';
 import { ExoScene, type VisitOptions } from './exoScene';
 import { createTourQueue, DiscoveryScene, TourScene, type TourOverlay } from './tourScene';
 import { SizeScene } from './sizeScene';
@@ -213,11 +214,10 @@ export class OrbitalEngine {
   private pointerShift = false;
   private aimStart = new THREE.Vector3();
   private aimCurrent = new THREE.Vector3();
-  private aimOrbitStatus: 'circular' | 'elliptical' | 'escape' | 'impact' | null = null;
-  private aimSpeed = 0;
+  private aim: EngineStats['aim'] = null;
 
   private ghostSphere: THREE.Mesh;
-  private aimArrowLine: THREE.Line;
+  private launchGuide: LaunchGuide;
   private predictLine: THREE.Line;
   private predictPosArray = new Float32Array(PREDICT_STEPS * 3);
   private orbitPreviewRing: THREE.Line;
@@ -406,17 +406,7 @@ export class OrbitalEngine {
     this.ghostSphere.visible = false;
     this.scene.add(this.ghostSphere);
 
-    const arrowGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(),
-      new THREE.Vector3(1, 0, 0),
-    ]);
-    this.aimArrowLine = new THREE.Line(
-      arrowGeo,
-      new THREE.LineBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.9 }),
-    );
-    this.aimArrowLine.visible = false;
-    this.aimArrowLine.frustumCulled = false;
-    this.scene.add(this.aimArrowLine);
+    this.launchGuide = new LaunchGuide(container);
 
     const predGeo = new THREE.BufferGeometry();
     predGeo.setAttribute('position', new THREE.BufferAttribute(this.predictPosArray, 3));
@@ -860,12 +850,12 @@ export class OrbitalEngine {
       this.pointerDown = false;
       this.wellActive = false;
       this.ghostSphere.visible = false;
-      this.aimArrowLine.visible = false;
+      this.launchGuide.hide();
       this.predictLine.visible = false;
       this.orbitPreviewRing.visible = false;
       this.beltPreviewRing.visible = false;
       this.wellRing.visible = false;
-      this.aimOrbitStatus = null;
+      this.aim = null;
     }
   }
 
@@ -1714,7 +1704,6 @@ export class OrbitalEngine {
     const startPos = this.aimStart;
     const dominant = this.findDominantAttractor(startPos);
     const initVel = this.getLaunchVelocity(dominant);
-    this.aimSpeed = initVel.length();
 
     const spec = BODY_SPECS[this.settings.bodyClass];
     const mass = this.settings.customMass ?? spec.mass;
@@ -1722,13 +1711,6 @@ export class OrbitalEngine {
     this.ghostSphere.visible = true;
     this.ghostSphere.position.copy(startPos);
     this.ghostSphere.scale.setScalar(radius);
-
-    const arrowPositions = this.aimArrowLine.geometry.attributes.position as THREE.BufferAttribute;
-    arrowPositions.setXYZ(0, startPos.x, startPos.y, startPos.z);
-    const tip = startPos.clone().addScaledVector(initVel, 0.35);
-    arrowPositions.setXYZ(1, tip.x, tip.y, tip.z);
-    arrowPositions.needsUpdate = true;
-    this.aimArrowLine.visible = true;
 
     const G = BASE_G * this.settings.gravityG;
     const launch = { mass, radius, pos: startPos, vel: initVel };
@@ -1740,13 +1722,28 @@ export class OrbitalEngine {
       this.settings.collisionMode,
     );
     const orbit = dominant && describeOrbit(startPos, initVel, mass, dominant, G);
-    this.aimOrbitStatus = impact ? 'impact' : (orbit?.state ?? 'escape');
+    // The forecast uses the scene frame. Compare speeds and draw the drag
+    // vector in the same moving frame used to construct the launch velocity.
+    const relative = dominant ? initVel.clone().sub(dominant.vel) : initVel;
+    // A one-point forecast starts in contact. There is no clear launch here.
+    const reference =
+      orbit && count > 1
+        ? { circularSpeed: orbit.circularSpeed, escapeSpeed: orbit.escapeSpeed }
+        : undefined;
+    this.aim = {
+      state: impact ? 'impact' : (orbit?.state ?? 'free'),
+      speed: relative.length(),
+      relativeTo: dominant?.name,
+      reference,
+    };
+    this.launchGuide.update(this.camera, startPos, relative, dominant?.pos, reference, this.placementLimit);
     const colorHex = {
       circular: '#10B981',
       elliptical: '#FFB703',
       escape: '#38BDF8',
       impact: '#FF5E7E',
-    }[this.aimOrbitStatus];
+      free: '#D3DBE9',
+    }[this.aim.state];
 
     (this.predictLine.material as THREE.LineBasicMaterial).color.set(colorHex);
     const predAttr = this.predictLine.geometry.attributes.position as THREE.BufferAttribute;
@@ -1757,10 +1754,10 @@ export class OrbitalEngine {
 
   private getLaunchVelocity(dominant = this.findDominantAttractor(this.aimStart)): THREE.Vector3 {
     const dragVec = this.aimCurrent.clone().sub(this.aimStart);
-    if (dragVec.length() < 0.75 && dominant) {
+    if (dragVec.length() < TAP_RADIUS && dominant) {
       return this.computeCircularVelocity(this.aimStart, dominant, this.pointerShift);
     }
-    const vel = dragVec.multiplyScalar(1.35);
+    const vel = dragVec.multiplyScalar(DRAG_SPEED);
     if (dominant) vel.add(dominant.vel);
     return vel;
   }
@@ -2021,6 +2018,10 @@ export class OrbitalEngine {
     this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   }
 
+  private get placementLimit() {
+    return this.currentPreset === 'solar' ? 1500 : 130;
+  }
+
   private raycastOrbitalPlane(): THREE.Vector3 | null {
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     // Keep orbital plane aligned with selected body's Y if following one
@@ -2031,7 +2032,7 @@ export class OrbitalEngine {
     const ok = this.raycaster.ray.intersectPlane(this.orbitalPlane, hit);
     if (!ok) return null;
     // Clamp to reasonable sandbox bounds
-    const limit = this.currentPreset === 'solar' ? 1500 : 130;
+    const limit = this.placementLimit;
     if (hit.length() > limit) hit.setLength(limit);
     return hit;
   }
@@ -2431,11 +2432,6 @@ export class OrbitalEngine {
       ((this.wellRing.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(col);
     }
 
-    // Live slingshot re-evaluation while aiming (since attractors may still be moving!)
-    if (this.pointerDown && this.settings.tool === 'launch') {
-      this.updateSlingshotPrediction();
-    }
-
     // Track focused/selected body smoothly
     if (this.selectedBodyId !== null) {
       const tracked = this.bodies.find((b) => b.id === this.selectedBodyId);
@@ -2611,6 +2607,8 @@ export class OrbitalEngine {
       BASE_G * this.settings.gravityG,
       this.approachInstant === this.simTime,
     );
+    // Use the updated camera matrices and the current moving attractor.
+    if (this.pointerDown && this.settings.tool === 'launch') this.updateSlingshotPrediction();
     this.renderer.render(this.scene, camera);
     this.hdr.present();
 
@@ -2647,9 +2645,7 @@ export class OrbitalEngine {
         lastNote: this.lastNote,
         eventBanner: this.eventBanner,
         eventSeq: this.eventSeq,
-        isAiming: this.pointerDown && this.settings.tool === 'launch',
-        aimSpeed: this.aimSpeed,
-        aimOrbitStatus: this.aimOrbitStatus,
+        aim: this.aim,
         selected: this.computeSelectedTelemetry(),
       });
     }
@@ -2670,6 +2666,7 @@ export class OrbitalEngine {
     window.removeEventListener('resize', this.onResize);
     this.resetScene();
     this.overlay.dispose();
+    this.launchGuide.dispose();
     this.catalog.dispose();
     this.sky.dispose();
     this.sound.dispose();

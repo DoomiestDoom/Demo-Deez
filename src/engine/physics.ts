@@ -120,6 +120,13 @@ export function integrateSolar(bodies: Particle[], h: number, refresh: () => voi
   solarKick(bodies, h / 2, G);
 }
 
+// A tangent in the launch plane, including when the primary is above it.
+export function launchTangent(r: Vector3) {
+  const tangent = new Vector3(-r.z, 0, r.x);
+  if (tangent.lengthSq() === 0) tangent.x = 1;
+  return tangent;
+}
+
 export function circularVelocity(
   pos: Vector3,
   primary: Particle,
@@ -134,8 +141,7 @@ export function circularVelocity(
   if (!d2) return primary.vel.clone();
   // For a softened force, angular velocity squared is G (M + m) / (r² + ε²)³ᐟ².
   const omega = Math.sqrt((G * (primary.mass + mass)) / (d2 * Math.sqrt(d2)));
-  const tangent = new Vector3(-r.z, 0, r.x);
-  if (tangent.lengthSq() === 0) tangent.x = 1;
+  const tangent = launchTangent(r);
   tangent.setLength(r.length() * omega * (retrograde ? -1 : 1));
   return primary.vel.clone().add(tangent);
 }
@@ -161,7 +167,11 @@ export function describeOrbit(pos: Vector3, vel: Vector3, mass: number, primary:
     : null;
   const axis = 1 / (2 / d - vel.distanceToSquared(primary.vel) / mu);
   const period = axis > 0 ? 2 * Math.PI * Math.sqrt(axis ** 3 / mu) : null;
-  return { eccentricity, state, inclination, period } as const;
+  // Circular speed follows the local force. Escape speed depends on the
+  // potential, so their ratio need not be √2 in a softened gravity field.
+  const circularSpeed = Math.sqrt(effectiveMu / d);
+  const escapeSpeed = Math.sqrt((2 * mu) / softened);
+  return { eccentricity, state, inclination, period, circularSpeed, escapeSpeed } as const;
 }
 
 function contactDistance(a: Particle, b: Particle) {

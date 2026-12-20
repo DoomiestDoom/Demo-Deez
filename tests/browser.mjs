@@ -1280,8 +1280,32 @@ offlineTest(
     });
     await activate('Rewind one checkpoint');
     await count(1);
-    await page.touchscreen.tap(265, 422);
+    // Hold for a circular launch, then change the forecast without spawning.
+    // Use the actual projected target for the orbit we fly and save below.
+    await page.mouse.move(265, 422);
+    await page.mouse.down();
+    const launch = page.getByRole('group', { name: 'Launch preview' });
+    const forecast = (name) => launch.getByText(name, { exact: true }).waitFor();
+    await forecast('Circular orbit');
+    await forecast('Relative to Sun');
+    await forecast('Circular 29.84');
+    await forecast('Escape 42.2');
+    const targets = page.locator('.launch-target:visible');
+    assert.equal(await targets.count(), 2);
+    const target = await targets.last().boundingBox();
+    const ring = await page.locator('.escape-ring').boundingBox();
+    assert.ok(ring.y < target.y && target.y < 422);
+    await page.mouse.move(224, 422);
+    await forecast('Collision course');
+    await page.mouse.move(259, 333);
+    await forecast('Escape trajectory');
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2);
+    await forecast('Circular orbit');
+    await count(1);
+    await page.mouse.up();
     await count(2);
+    await launch.waitFor({ state: 'hidden' });
+    assert.ok(await page.locator('.launch-guide').isHidden());
     await activate('Playback speed');
     await page.locator('.speeds .choice').last().press('Enter');
     await page.locator('.mission strong', { hasText: 'Orbit complete' }).waitFor({ state: 'attached' });

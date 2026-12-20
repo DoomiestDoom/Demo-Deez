@@ -100,7 +100,32 @@ const predictions = {
   escape: 'Escape trajectory',
   circular: 'Circular orbit',
   elliptical: 'Elliptical orbit',
+  free: 'Free flight',
 };
+
+function LaunchReadout({ aim, solar }: { aim: NonNullable<EngineStats['aim']>; solar: boolean }) {
+  const { state, speed, relativeTo, reference } = aim;
+  const format = (v: number) => Number((solar ? v * SPEED_KMS : v).toPrecision(4)).toString();
+  return (
+    <div className="launch-readout" role="group" aria-label="Launch preview">
+      <div>
+        <strong className={state} role="status">{predictions[state]}</strong>
+        <b>{format(speed)}</b>
+      </div>
+      <div className="launch-frame">
+        <span>{relativeTo ? <>Relative to <bdi>{relativeTo}</bdi></> : 'Launch speed'}</span>
+        <span>{solar ? 'km/s' : 'model units'}</span>
+      </div>
+      {reference && (
+        <div className="launch-key">
+          <span>Circular <b>{format(reference.circularSpeed)}</b></span>
+          <span>Escape <b>{format(reference.escapeSpeed)}</b></span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 type DirectVisit = Extract<TourTarget, { kind: 'visit' }> & { id: number; checkpoint: boolean };
 type Menu =
   | { companion: NonNullable<TourDestination['companion']> }
@@ -231,7 +256,8 @@ export default function App() {
     !stats || error || hide || browsing || (settings.watchSun && !settings.paused && !galaxy),
     stepTour,
   );
-  const idle = useIdleControls(!stats || error || hide || browsing || tour.active);
+  const aiming = !!stats?.aim;
+  const idle = useIdleControls(!stats || error || hide || browsing || aiming || tour.active);
   const timer = useRef(0);
   const event = useRef(0);
   const notify = useCallback((message: string) => {
@@ -446,7 +472,7 @@ export default function App() {
         key === '/' &&
         simulation &&
         !hide &&
-        !stats?.isAiming &&
+        !aiming &&
         !(e.target instanceof Element && e.target.matches('input,textarea,select,[contenteditable]'))
       ) {
         e.preventDefault();
@@ -459,7 +485,7 @@ export default function App() {
         simulation &&
         !menu &&
         !hide &&
-        !stats?.isAiming &&
+        !aiming &&
         !(e.target instanceof Element && e.target.matches('input,textarea,select,[contenteditable]'))
       ) {
         tour.start();
@@ -512,7 +538,7 @@ export default function App() {
     comparison,
     tour.active,
     tour.start,
-    stats?.isAiming,
+    aiming,
     evolution,
     finding,
   ]);
@@ -833,7 +859,11 @@ export default function App() {
               position="beside"
               label={title + ' (' + shortcut + ')'}
               step={id === 'focus' ? 1 : id === 'launch' ? 7 : undefined}
-              guide={hint}
+              guide={
+                id === 'launch'
+                  ? 'In Orbit Challenge, press and hold near the Sun. Drag toward either target for a circular orbit or past the dashed ring for escape speed. Release to launch. A tap sets the circular velocity for you.'
+                  : hint
+              }
               active={tool.id === id}
               click={() => chooseTool(id)}
             >
@@ -1037,16 +1067,8 @@ export default function App() {
 
         {!menu && !stats?.selected && tool.id !== 'focus' && (
           <div className="hint surface">
-            {stats?.isAiming && stats.aimOrbitStatus ? (
-              <>
-                <span className={stats.aimOrbitStatus}>{predictions[stats.aimOrbitStatus]}</span>
-                <span>
-                  Speed{' '}
-                  {preset === 'solar'
-                    ? (stats.aimSpeed * SPEED_KMS).toFixed(1) + ' km/s'
-                    : stats.aimSpeed.toFixed(1)}
-                </span>
-              </>
+            {stats?.aim ? (
+              <LaunchReadout aim={stats.aim} solar={preset === 'solar'} />
             ) : (
               <>
                 {placing && (

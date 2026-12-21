@@ -710,6 +710,24 @@ at J2000. Distances are estimates. Stars without a measured distance
 are absent from the 3D map. Colors and symbol sizes are illustrative. Outside
 the solar neighborhood the sample favors bright stars.
 
+## Visit the Star Wars galaxy
+
+Open the scene menu (usually **Solar System**) and choose **Star Wars galaxy**.
+Start at Coruscant and choose **Jump to Tatooine** to see its twin suns,
+or pick another of the 12 worlds on the chart. Drag the globe to turn it.
+Choose **Galaxy map** to plan the next jump from your new location.
+
+On the map, use the left and right arrows to change destinations. With
+the globe focused, the arrow keys rotate it. Escape returns to the map
+from orbit and closes the map from there. Reduced motion skips the jump
+animation. Your simulation stays paused while you explore and resumes
+its previous playback state when you close the chart.
+
+The [worlds](src/engine/starChart.ts) are fictional. The locations and
+routes are schematic, and the [globe artwork](src/engine/farWorld.ts)
+is generated locally. See the [Star Wars Databank](https://www.starwars.com/databank)
+for the setting behind the destinations.
+
 ## Travel to another star
 
 Choose **Exoplanets** (the telescope on small screens). Search for a star

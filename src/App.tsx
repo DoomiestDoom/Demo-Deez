@@ -50,6 +50,7 @@ import { scenes, tools, Panel, Library, Settings, ViewOptions, Help, Inspector, 
 import { CatalogPanel } from './CatalogPanel';
 import { GalaxyDisks } from './GalaxyDisks';
 import { MilkyWay, GalaxyIcon } from './MilkyWay';
+import { StarWarsGalaxy } from './StarWarsGalaxy';
 import { dateDescription, SolarDate } from './SolarDate';
 import { MoonDisc } from './MoonPortrait';
 import { phaseLabel } from './MoonCalendar';
@@ -233,6 +234,7 @@ type Menu =
   | 'galaxy'
   | 'date'
   | 'scenes'
+  | 'star-wars'
   | 'builder'
   | 'settings'
   | 'experiments'
@@ -306,6 +308,7 @@ export default function App() {
     };
   }, []);
   const [menu, setMenu] = useState<Menu>(null);
+  const systemsButton = useRef<HTMLButtonElement>(null);
   const [finding, setFinding] = useState(false);
   const [discovery, setDiscovery] = useState<{ card?: SharedPostcard; hash?: string }>();
   const discovering = !!discovery;
@@ -775,11 +778,12 @@ export default function App() {
             </div>
             <span className="separator" />
             <button
+              ref={systemsButton}
               className="scene-select"
               data-guide={`Open the scene menu to try ${scenes.length} simulations, including ${scenes
                 .map((s) => s.title)
                 .slice(1, 3)
-                .join(' and ')}.`}
+                .join(' and ')}, or visit the fictional Star Wars galaxy.`}
               onClick={() => toggle('scenes')}
               aria-expanded={menu === 'scenes'}
             >
@@ -1276,6 +1280,18 @@ export default function App() {
                 {preset === id && <Check />}
               </button>
             ))}
+            <button
+              className="choice"
+              aria-label="Star Wars galaxy"
+              aria-haspopup="dialog"
+              onClick={() => {
+                if (!tour.pressed()) setMenu('star-wars');
+              }}
+            >
+              <GalaxyIcon />
+              <span>Star Wars galaxy<small>Jump between 12 fictional worlds</small></span>
+              <ChevronRight />
+            </button>
           </Panel>
         )}
         {menu === 'help' && (
@@ -1455,6 +1471,15 @@ export default function App() {
         )}
       </div>
       {guiding && stats && !error && <Guide guide={guide} />}
+      {menu === 'star-wars' && simulation && (
+        <StarWarsGalaxy
+          engine={simulation}
+          close={() => {
+            close();
+            requestAnimationFrame(() => systemsButton.current?.focus({ preventScroll: true }));
+          }}
+        />
+      )}
       {comparison && simulation && (
         <Comparison
           engine={simulation}

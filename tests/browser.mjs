@@ -938,6 +938,64 @@ offlineTest(
 );
 
 offlineTest(
+  'offline Star Wars galaxy jumps, globe rotation and return to the original simulation',
+  async ({ page, button, activate, count }) => {
+    await activate('Skip tour');
+    await count(10);
+    const date = await button('Simulation date').textContent();
+    await activate('Solar System');
+    await button('Star Wars galaxy').tap();
+    const chart = page.getByRole('dialog', { name: 'Star Wars galaxy' });
+    const stops = chart.getByRole('group', { name: 'Choose a destination' }).getByRole('button');
+    assert.equal(await stops.count(), 12);
+    assert.equal(await button('Coruscant').getAttribute('aria-current'), 'location');
+    await button('Tatooine').press('ArrowRight');
+    assert.equal(await chart.locator('.sw-stop:focus').textContent(), 'Kamino');
+    await activate('Previous world');
+    await button('Jump to Tatooine').tap();
+    assert.equal(await chart.getAttribute('data-view'), 'orbit', 'Reduced motion skips hyperspace');
+    assert.equal(await chart.locator('.sw-suns i').count(), 2);
+    const globe = chart.getByRole('img', { name: /Tatooine/ });
+    await globe.focus();
+    const before = await globe.screenshot();
+    await globe.press('ArrowRight');
+    assert.ok(!before.equals(await globe.screenshot()), 'The lit globe turns');
+    await page.keyboard.press('Escape');
+    assert.equal(await button('Tatooine').getAttribute('aria-current'), 'location');
+    await button('Endor').tap();
+    await activate('Jump to Endor');
+    const endor = await page.locator('.sw-globe').screenshot();
+    await button('Inspect unidentified object near Endor').tap();
+    await chart.getByRole('heading', { name: 'Death Star' }).waitFor();
+    assert.ok(!endor.equals(await page.locator('.sw-globe').screenshot()));
+    await activate('Back to Endor');
+    await chart.getByRole('heading', { name: 'Endor' }).waitFor();
+    await chart.locator('.sw-contact:focus').waitFor();
+    await activate('Galaxy map');
+    assert.equal(await button('Endor').getAttribute('aria-current'), 'location');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await button('Hoth').tap();
+    await activate('Jump to Hoth');
+    await activate('Galaxy map');
+    assert.equal(await button('Hoth').getAttribute('aria-current'), 'location');
+    await chart.getByRole('img', { name: /Hoth/ }).focus();
+    for (const key of ['/', 'f', 'r', ' ']) await page.keyboard.press(key);
+    await page.keyboard.press('Escape');
+    await page.locator('.scene-select:focus').waitFor();
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.equal(await button('Simulation date').textContent(), date);
+    await button('Play').waitFor();
+    assert.ok(await button('Rewind one checkpoint').isDisabled());
+    await activate('Play');
+    await activate('Solar System');
+    await activate('Star Wars galaxy');
+    await activate('Close Star Wars galaxy');
+    await button('Pause').waitFor();
+    await count(10);
+  },
+);
+
+offlineTest(
   'offline camera, Milky Way, planetary comparisons and moon catalog',
   async ({ page, button, activate, count }) => {
     await button('Skip tour').tap();

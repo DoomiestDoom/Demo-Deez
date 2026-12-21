@@ -996,7 +996,7 @@ offlineTest(
 );
 
 offlineTest(
-  'offline camera, Milky Way, planetary comparisons and moon catalog',
+  'offline camera and Milky Way',
   async ({ page, button, activate, count }) => {
     await button('Skip tour').tap();
     await count(10);
@@ -1189,6 +1189,16 @@ offlineTest(
     await activate('Back to Solar System');
     assert.equal(await page.locator('.exo-labels').count(), 0);
     assert.equal(await page.locator('.date-button span').textContent(), '01 Jan 2026');
+  },
+);
+
+offlineTest(
+  'offline planetary comparisons and moon catalog',
+  async ({ page, button, activate, count }) => {
+    await button('Skip tour').tap();
+    await count(10);
+    await activate('Reset system');
+    await page.getByText('01 Jan 2026', { exact: true }).waitFor();
     await activate('Inspect Saturn');
     await button('Focus camera').waitFor();
     await button('Compare sizes & spin').tap();
@@ -1681,7 +1691,7 @@ async function checkBeltPreview(page, activate, count) {
 }
 
 offlineTest(
-  'offline gravity well, rewind, planet approaches and solar and lunar calendars',
+  'offline gravity well, rewind and planet approaches',
   async ({ page, button, activate, count }) => {
     await button('Skip tour').tap();
     await checkGravityWell(page, button);
@@ -1690,6 +1700,16 @@ offlineTest(
     await page.getByText('01 Jan 2026', { exact: true }).waitFor();
     await checkTimeEntry(page, button, activate);
     await checkApproaches(page, button, activate);
+  },
+);
+
+offlineTest(
+  'offline solar and lunar calendars',
+  async ({ page, button, activate, count }) => {
+    await button('Skip tour').tap();
+    await count(10);
+    await activate('Reset system');
+    await page.getByText('01 Jan 2026', { exact: true }).waitFor();
     await activate('Simulation date');
     const moonLink = page.locator('.moon-link');
     await moonLink.filter({ hasText: 'Waxing gibbous · 91.4% lit' }).tap();

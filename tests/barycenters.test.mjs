@@ -4,11 +4,46 @@ import { Vector3 } from 'three';
 import { solarBodies, KM_PER_UNIT } from '../src/engine/solar.ts';
 import { SOLAR_DATA } from '../src/engine/solarData.ts';
 import { catalogEntries, primaryGm, satellitePosition } from '../src/engine/catalog.ts';
-import { massiveMoons, planetaryCenter } from '../src/engine/barycenters.ts';
+import { massiveMoons, moonBalance, planetaryCenter } from '../src/engine/barycenters.ts';
+import { MAX_DAY, MIN_DAY } from '../src/engine/calendar.ts';
 import { MOON_DATA } from '../src/engine/moonData.ts';
 
 const bodies = solarBodies();
 const focus = (group, name) => ({ group, name, center: true });
+
+test('signed moon contributions add up to the rendered offset before and after the ephemeris fit', () => {
+  for (const group of [4, 5, 6, 7, 8]) {
+    const moons = massiveMoons(group);
+    for (const day of [MIN_DAY, -0.3, 0, 10, MAX_DAY, MAX_DAY + 1 / 86400, 365250000000]) {
+      const { offset, stats } = planetaryCenter(focus(group), bodies, day);
+      const { alignedKm, largestKm, contributions } = moonBalance(group, day);
+      assert.deepEqual(contributions.map((c) => c.name), moons.map((m) => m.name));
+      const sum = contributions.reduce((total, c) => total + c.km, 0);
+      assert.ok(Math.abs(sum - stats.offsetKm) < alignedKm * 1e-12);
+      assert.ok(stats.offsetKm <= alignedKm && largestKm <= alignedKm);
+      const lengths = moons.map((m, i) => {
+        const radius = satellitePosition(m, day);
+        const gm = MOON_DATA.find((row) => row.id === m.moonId).gm;
+        const length = radius.length() * KM_PER_UNIT * gm / SOLAR_DATA[group].gm;
+        const expected = -length * Math.cos(radius.angleTo(offset));
+        assert.ok(Math.abs(contributions[i].km - expected) < length * 1e-12, m.name);
+        return length;
+      });
+      assert.ok(Math.abs(Math.max(...lengths) - largestKm) < largestKm * 1e-12);
+      assert.ok(Math.abs(lengths.reduce((a, b) => a + b) - alignedKm) < alignedKm * 1e-12);
+    }
+  }
+});
+
+test('Ganymede changes sides while the aligned distance barely changes', () => {
+  const reset = moonBalance(5, 0);
+  const later = moonBalance(5, 10);
+  const ganymede = (state) => state.contributions.find((m) => m.name === 'Ganymede').km;
+  assert.equal(ganymede(reset).toFixed(2), '56.84');
+  assert.equal(ganymede(later).toFixed(2), '-37.59');
+  assert.equal(reset.alignedKm.toFixed(2), '226.85');
+  assert.ok(Math.abs(later.alignedKm - reset.alignedKm) < 0.05);
+});
 
 // Independent geometric JPL Horizons vectors, J2000 ecliptic km, TDB.
 // COMMAND=399 through 899, respective centers 500@3 through 500@8.

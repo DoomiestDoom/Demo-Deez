@@ -4,6 +4,25 @@ Orbitona evaluates 37 moon orbits from compact fits to [JPL's satellite ephemeri
 
 The fits include 33 of the 40 moons with positive gravitational parameters in the Mars through Neptune catalog. Janus, Epimetheus, Atlas, Prometheus, Pandora, Pan and Puck still contribute to the calculation through their catalog orbits. Their JPL solutions cover only part of the calendar. Moons without a known mass contribute no assumed mass. The Earth–Moon and Pluto systems have separate models.
 
+## Moon balance
+
+For Mars through Neptune, let **r** be a moon’s current position relative
+to the planet. Multiply **r** by the moon’s fraction of the whole system’s
+mass. The sum of these vectors points from the planet to the shared center
+of mass. Its length gives the distance in the panel.
+
+The top bar compares this distance with the sum of the vector lengths.
+That second value holds every moon at its current distance and puts them
+all in the same direction. It is a comparison at one instant, with no
+claim that the moons can reach this arrangement in their orbits.
+
+Each moon’s signed reading is the projection of its weighted vector onto
+the direction of the sum. The components perpendicular to that direction
+cancel. All moon bars use the same scale, with half a bar representing
+the longest weighted vector at that instant. Selecting a pair changes
+the calculation to use only the planet and the selected moon for both
+the mass and the direction.
+
 ## Sources and checks
 
 The generator reads [JPL's SPK files](https://ssd.jpl.nasa.gov/ftp/eph/satellites/bsp/). Each row reports the largest distance between a fitted position and the original SPK position among 109,573 test dates per moon, one between fitting samples on each day. The last column compares the fit with the original vector at 2026-01-01 00:00 TDB. Values are rounded up to the next meter.

@@ -1,5 +1,11 @@
 # Orbitona changelog
 
+## 2026-12-21
+
+- **Moon balance** shows how individual moons shift the shared center of
+  mass for Mars through Neptune. Watch their contributions add or cancel,
+  then tap a moon to compare the planet and that moon alone.
+
 ## 2026-12-20
 
 - **Light travel time** lets you pause or scrub a pulse. Jump to the

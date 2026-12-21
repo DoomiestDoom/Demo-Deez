@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef } from 'react';
-import { ArrowLeft, ChevronRight, Crosshair, Pause, Play } from 'lucide-react';
-import { massiveMoons } from './engine/barycenters';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ChartBar, ChevronRight, Crosshair, Pause, Play, X } from 'lucide-react';
+import { massiveMoons, moonBalance } from './engine/barycenters';
 import { catalogEntries } from './engine/catalog';
 import { ONE_HOUR } from './engine/calendar';
 import { DAYS_PER_SECOND } from './engine/solar';
@@ -26,13 +26,14 @@ export function distance(km: number) {
 type Props = {
   focus: CatalogFocus;
   group: MoonPlanet;
+  days: number;
   stats: CenterStats;
   select: (focus: CatalogFocus | null) => void;
   speed: number;
   play: (rate: number) => void;
 };
 
-export function CenterPanel({ focus, group, stats, select, speed, play }: Props) {
+export function CenterPanel({ focus, group, days, stats, select, speed, play }: Props) {
   const planet = SOLAR_DATA[group];
   const earth = group === 3;
   const { name, closeUp, wide } = focus;
@@ -58,16 +59,113 @@ export function CenterPanel({ focus, group, stats, select, speed, play }: Props)
   const hours = rate * DAYS_PER_SECOND * 24;
   const goBack = () => select(earth ? null : { group, ...(name ? { name } : {}) });
   const head = useRef<HTMLButtonElement>(null);
+  const [compare, setCompare] = useState(false);
+  const balance = useMemo(
+    () => compare && group !== 3 && !name ? moonBalance(group, days) : null,
+    [compare, group, name, days],
+  );
+  const previous = useRef<{ name: string; focus: CatalogFocus } | null>(null);
   useLayoutEffect(() => {
     const panel = head.current?.closest('.panel-content');
-    if (panel) panel.scrollTop = 0;
+    if (!panel) return;
+    panel.scrollTop = 0;
+    if (!previous.current) return;
+    if (name) return head.current?.focus({ preventScroll: true });
+    const row = panel.querySelector<HTMLButtonElement>(`[data-moon="${CSS.escape(previous.current.name)}"]`);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'nearest' });
+    previous.current = null;
   }, [focus]);
+  const back = (
+    <button className="catalog-back" ref={head} onClick={goBack}>
+      <ArrowLeft />
+      {earth ? 'Moons & belts' : (name ?? planet.name + ' moons')}
+    </button>
+  );
+  const playOrbit = (
+    <button className="primary" onClick={() => play(rate)}>
+      {speed === rate ? (
+        <>
+          <Pause /> Pause orbit
+        </>
+      ) : (
+        <>
+          <Play /> Play orbit ·{' '}
+          {hours >= 24 ? value.format(hours / 24) + ' d/s' : value.format(hours) + ' h/s'}
+        </>
+      )}
+    </button>
+  );
+  const navigation = moon ? back : (
+    <div className="row balance-nav">
+      {back}
+      <button className="catalog-compare" aria-pressed={compare} onClick={() => setCompare(!compare)}>
+        {compare ? <X aria-hidden="true" /> : <ChartBar aria-hidden="true" />} Moon balance
+      </button>
+    </div>
+  );
+  if (balance) {
+    return (
+      <>
+        {navigation}
+        <div className="moon-balance">
+          <dl>
+            <div>
+              <dt>{planet.name} to center</dt>
+              <dd data-offset="planet">{distance(offsetKm)}</dd>
+            </div>
+            <div>
+              <dt>If moons lined up</dt>
+              <dd>{distance(balance.alignedKm)}</dd>
+            </div>
+          </dl>
+          <div className="balance-track" aria-hidden="true">
+            <i style={{ width: (100 * offsetKm) / balance.alignedKm + '%' }} />
+          </div>
+          {playOrbit}
+          <p>
+            The bars show how much each moon adds or cancels along the line from {planet.name} to the shared center.
+          </p>
+          {scale && <span className="planet-key"><i /> Gold marker motion ×{magnification.toLocaleString('en-US')}</span>}
+          <div className="row balance-key" aria-hidden="true">
+            <span>− Cancels</span><span>Adds +</span>
+          </div>
+          {balance.contributions.map(({ name, km }) => {
+            const amount = distance(Math.abs(km));
+            return (
+              <button
+                key={name}
+                className="choice"
+                data-moon={name}
+                data-negative={km < 0}
+                aria-label={name + ' · View pair with ' + planet.name}
+                aria-describedby={'balance-' + name}
+                onClick={() => {
+                  previous.current = { name, focus };
+                  select({ group, center: true, name, closeUp });
+                }}
+              >
+                <span className="catalog-name">{name}</span>
+                <span className="catalog-stat">{km < 0 ? '−' : '+'}{amount}</span>
+                <span hidden id={'balance-' + name}>{km < 0 ? 'Cancels ' : 'Adds '}{amount}</span>
+                <span className="balance-track" aria-hidden="true">
+                  <i style={{ width: (50 * Math.abs(km)) / balance.largestKm + '%' }} />
+                </span>
+                <ChevronRight aria-hidden="true" />
+              </button>
+            );
+          })}
+          <p>
+            Choose a moon to see the pair alone. The full width of the top bar shows the offset if all{' '}
+            {list.length} moons with mass data lined up on one side at their current distances.
+          </p>
+        </div>
+      </>
+    );
+  }
   return (
     <>
-      <button className="catalog-back" ref={head} onClick={goBack}>
-        <ArrowLeft />
-        {earth ? 'Moons & belts' : (name ?? planet.name + ' moons')}
-      </button>
+      {navigation}
       <div className="system-views">
         <button aria-pressed={!closeUp} onClick={() => select({ ...focus, closeUp: false })}>
           Orbits
@@ -119,18 +217,7 @@ export function CenterPanel({ focus, group, stats, select, speed, play }: Props)
           </>
         )}
       </dl>
-      <button className="primary" onClick={() => play(rate)}>
-        {speed === rate ? (
-          <>
-            <Pause /> Pause orbit
-          </>
-        ) : (
-          <>
-            <Play /> Play orbit ·{' '}
-            {hours >= 24 ? value.format(hours / 24) + ' d/s' : value.format(hours) + ' h/s'}
-          </>
-        )}
-      </button>
+      {playOrbit}
       <p className="note">
         {earth
           ? 'Both bodies move under mutual gravity. The turquoise marker shows their shared center at true scale.'
@@ -143,7 +230,7 @@ export function CenterPanel({ focus, group, stats, select, speed, play }: Props)
             : 'Only moons with a published mass parameter contribute.')}
       </p>
       {moon && !earth && (
-        <button className="secondary" onClick={() => select({ group, center: true, closeUp: true })}>
+        <button className="secondary" onClick={() => select(previous.current?.focus ?? { group, center: true, closeUp: true })}>
           <Crosshair /> Whole system
         </button>
       )}

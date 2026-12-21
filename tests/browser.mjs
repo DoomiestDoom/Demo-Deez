@@ -729,6 +729,9 @@ async function checkGuide(page, button, activate) {
     if (step.name === 'Save and load') {
       assert.match(await guide.locator('#guide-description').textContent(), /Rewind history/);
     }
+    if (step.name === 'Moons & belts') {
+      assert.match(await guide.locator('#guide-description').textContent(), /Jupiter.*Moon balance.*Play orbit/);
+    }
     if (step.name === 'Exoplanets') {
       assert.match(await guide.locator('#guide-description').textContent(), /Kepler-16.*Closest and Farthest/);
     }
@@ -1631,6 +1634,23 @@ offlineTest(
     await activate('Shared center of mass');
     await page.getByRole('heading', { name: 'Jupiter system', exact: true }).waitFor();
     await page.getByText('9 of 115', { exact: true }).waitFor();
+    // Still paused at the previous Sun passage, 25 Jan 2030 at 17:44:31 TDB.
+    const offset = page.locator('.catalog [data-offset="planet"]');
+    const beforeBalance = await offset.textContent();
+    assert.match(beforeBalance, /^86\.32\d km$/);
+    await button('Moon balance').tap();
+    const balance = page.locator('.moon-balance');
+    assert.equal(await balance.locator('[data-moon]').count(), 9);
+    assert.deepEqual(await balance.locator('dd').allTextContents(), [beforeBalance, '226.81 km']);
+    const io = button('Io · View pair with Jupiter');
+    assert.match(await io.locator('.catalog-stat').textContent(), /^−8\.41\d+ km$/);
+    assert.equal(await io.getAttribute('data-negative'), 'true');
+    await io.press('Enter');
+    await page.getByRole('heading', { name: 'Jupiter & Io', exact: true }).waitFor();
+    await activate('Whole system');
+    await balance.locator('[data-moon="Io"]:focus').waitFor();
+    assert.equal(await offset.textContent(), beforeBalance);
+    await activate('Moon balance');
     await page.locator('.catalog .choice').filter({ hasText: 'Jupiter & Europa' }).press('Enter');
     await page.getByRole('heading', { name: 'Jupiter & Europa', exact: true }).waitFor();
     await activate('Whole system');

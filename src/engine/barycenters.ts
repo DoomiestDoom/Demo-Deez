@@ -34,6 +34,26 @@ export function pairFraction(group: MoonPlanet, moon: CatalogEntry) {
   return gm / (primaryGm[group] + gm);
 }
 
+// Project each term of the mass balance onto the line from the planet to
+// the shared center. The transverse parts cancel. Keep the whole system's
+// mass in the denominator, even when showing just one moon's contribution.
+export function moonBalance(group: Exclude<MoonPlanet, 3>, day: number) {
+  const direction = new Vector3();
+  let alignedKm = 0;
+  let largestKm = 0;
+  const terms = massiveMoons(group).map((moon) => {
+    const offset = satellitePosition(moon, day).multiplyScalar(moon.massFraction * KM_PER_UNIT);
+    direction.add(offset);
+    const length = offset.length();
+    alignedKm += length;
+    largestKm = Math.max(largestKm, length);
+    return { name: moon.name, offset };
+  });
+  direction.normalize();
+  const contributions = terms.map(({ name, offset }) => ({ name, km: offset.dot(direction) }));
+  return { alignedKm, largestKm, contributions };
+}
+
 // Use the modeled position and its derivative for a guide through the current
 // satellite. A fixed 2026 orbital plane can be far from a precessing orbit.
 export function moonState(group: MoonPlanet, moon: CatalogEntry, day: number) {

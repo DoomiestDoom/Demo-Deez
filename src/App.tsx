@@ -354,7 +354,11 @@ export default function App() {
     favoriteFlybys.ids,
   );
   const aiming = !!stats?.aim;
-  const idle = useIdleControls(!stats || error || hide || browsing || aiming || tour.active);
+  // Keep the whole-system readings visible while watching the moons change sides.
+  const focus = stats?.solarView?.focus;
+  const readingMoonOffsets = menu === 'catalog' && focus?.center && !focus.name &&
+    typeof focus.group === 'number' && focus.group >= 4;
+  const idle = useIdleControls(!stats || error || hide || browsing || aiming || tour.active || !!readingMoonOffsets);
   const timer = useRef(0);
   const event = useRef(0);
   const notify = useCallback((message: string) => {
@@ -935,7 +939,7 @@ export default function App() {
             )}
             <button
               data-step={4}
-              data-guide="Sort moons and belt objects by orbit period or shape. Try Kuiper belt & TNOs → Most eccentric to see Sedna’s orbit. Tap Compare on a body with a known size, or visit Pluto and Charon’s shared center of mass."
+              data-guide="Sort moons and belt objects by period or orbit shape. Try Jupiter → Shared center of mass → Moon balance. Play orbit to see which moons add to Jupiter’s offset and which cancel part of it. Tap a moon to see the pair alone."
               aria-pressed={!!stats.solarView.focus && stats.solarView.focus.group !== 0}
               onClick={() => {
                 if (stats.solarView?.focus?.group === 0) simulation?.solarRegion(false);

@@ -543,7 +543,9 @@ export function CatalogPanel(props: CatalogProps) {
         <SunPanel {...props} sun={props.sun} />
       ) : focus?.center && typeof focus.group === 'number' && focus.group !== 0 && props.center ? (
         <CenterPanel
+          key={focus.group}
           group={focus.group}
+          days={props.days}
           focus={focus}
           stats={props.center}
           select={props.select}

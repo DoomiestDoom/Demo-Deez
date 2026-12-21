@@ -360,6 +360,16 @@ stay visible while you browse, search or edit settings.
   those two bodies, then **Whole system** to include all known mass
   contributions. The gold marker and trace have a labeled magnification
   when the physical displacement is too small to see.
+- Try **Reset system → Moons & belts → Jupiter → Shared center of mass →
+  Moon balance**. Jupiter’s center is 112.54 km from the shared center.
+  If all nine moons with mass data lined up on one side at their current
+  distances, the gap would be 226.85 km, the full width of the top bar.
+  Choose **Play orbit** and watch Ganymede’s bar change sides. By
+  11 January 2026 at midnight TDB, the gap has shrunk to 42.17 km.
+- The signed bars measure each moon’s [contribution](docs/major-moons.md#moon-balance)
+  along the line from the planet to the shared center. The signed values
+  add up to the current gap, allowing for rounding and different units. Tap a moon
+  to see the pair alone. **Whole system** returns to its row.
 - Choose **Moons & belts → Pluto & Charon**. The turquoise circle marks their
   shared center of mass. **Play orbit** runs about 9.6 simulated hours per second,
   so a revolution takes about 16 seconds. **All 5 moons** also shows Styx, Nix,

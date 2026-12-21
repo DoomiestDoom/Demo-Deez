@@ -1,8 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Heart, Sparkles } from 'lucide-react';
-import { favoriteIds, galleryFilters, galleryStops, previewPosition, type GalleryFilter } from './engine/discoveryGallery';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Heart, Search, Sparkles } from 'lucide-react';
+import {
+  favoriteIds, galleryFilters, galleryPageSize, galleryStops, previewPosition, searchFlybys, type GalleryFilter,
+} from './engine/discoveryGallery';
 import { readPreference, writePreference } from './engine/preferences';
 import type { TourDestination } from './engine/tourCatalog';
+import type { DiscoveryScene } from './engine/tourScene';
+import { useFlybyPreviews } from './useFlybyPreviews';
 import './discoveryGallery.css';
 
 // The app retains this selection between visits even if storage is blocked.
@@ -50,7 +54,8 @@ export function FavoriteButton({ stop, favorites, beforeToggle, tabIndex }: {
   );
 }
 
-export function DiscoveryGallery({ stops, current, favorites, filter, setFilter, visit, back }: {
+export function DiscoveryGallery({ scene, stops, current, favorites, filter, setFilter, visit, back }: {
+  scene?: DiscoveryScene;
   stops: TourDestination[];
   current: TourDestination;
   favorites: Favorites;
@@ -60,25 +65,36 @@ export function DiscoveryGallery({ stops, current, favorites, filter, setFilter,
   back: () => void;
 }) {
   const [active, setActive] = useState(current);
+  const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const removed = useRef<number | null>(null);
   const showAll = useRef<HTMLButtonElement>(null);
   const focusCurrent = useRef(true);
-  const visible = galleryStops(stops, filter, favorites.ids);
-  const selected = visible.includes(active) ? active : visible[0];
+  const matches = useMemo(() => query.trim() ? searchFlybys(query) : stops, [query, stops]);
+  const results = useMemo(() => galleryStops(matches, filter, favorites.ids), [matches, filter, favorites.ids]);
+  const [page, setPage] = useState(() => Math.floor(Math.max(0, results.indexOf(current)) / galleryPageSize));
+  const pages = Math.ceil(results.length / galleryPageSize);
+  // Removing the last favorite on the final page falls back to the previous page.
+  const pageIndex = Math.max(0, Math.min(page, pages - 1));
+  const start = pageIndex * galleryPageSize;
+  const tiles = useMemo(() => results.slice(start, start + galleryPageSize), [results, start]);
+  const selected = tiles.includes(active) ? active : tiles[0];
+  useFlybyPreviews(scene, grid, tiles);
 
   useLayoutEffect(() => {
+    grid.current!.scrollTop = 0;
     if (focusCurrent.current) {
       grid.current?.querySelector<HTMLButtonElement>('[aria-current=true]')?.focus();
       focusCurrent.current = false;
     }
-  }, [filter]);
+  }, [filter, query, pageIndex]);
   useLayoutEffect(() => {
     if (removed.current === null) return;
     const buttons = grid.current!.querySelectorAll<HTMLButtonElement>('.flyby-heart');
-    const next = buttons[Math.min(removed.current, buttons.length - 1)] ?? showAll.current;
+    const next = buttons[Math.min(removed.current, buttons.length - 1)] ?? showAll.current ?? search.current;
     removed.current = null;
-    next?.focus({ preventScroll: true });
+    next?.focus();
   }, [favorites.ids]);
 
   return (
@@ -88,7 +104,7 @@ export function DiscoveryGallery({ stops, current, favorites, filter, setFilter,
           <ArrowLeft />
         </button>
         <h1>Flyby gallery</h1>
-        <span role="status">{visible.length} {visible.length === 1 ? 'flyby' : 'flybys'}</span>
+        <span role="status">{results.length.toLocaleString()} {results.length === 1 ? 'flyby' : 'flybys'}</span>
         <div className="segments" role="group" aria-label="Filter flybys">
           {galleryFilters.map((item) => (
             <button
@@ -97,13 +113,52 @@ export function DiscoveryGallery({ stops, current, favorites, filter, setFilter,
               onClick={() => {
                 setFilter(item);
                 setActive(current);
-                grid.current!.scrollTop = 0;
+                setPage(0);
               }}
             >
               {item === 'Favorites' && <Heart aria-hidden="true" />}{item}
             </button>
           ))}
         </div>
+      </div>
+      <div className="gallery-tools">
+        <label>
+          <Search aria-hidden="true" />
+          <input
+            ref={search}
+            type="search"
+            aria-label="Search flybys"
+            placeholder="Search flybys"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(0);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown' || event.key === 'Enter') {
+                event.preventDefault();
+                grid.current?.querySelector<HTMLButtonElement>('.flyby-open')?.focus();
+              }
+            }}
+          />
+        </label>
+        {pages > 1 && (
+          <nav aria-label="Gallery pages">
+            <button
+              className="icon" aria-label="Previous page" disabled={!pageIndex}
+              onClick={() => setPage(pageIndex - 1)}
+            >
+              <ChevronLeft />
+            </button>
+            <span aria-live="polite">{pageIndex + 1} / {pages.toLocaleString()}</span>
+            <button
+              className="icon" aria-label="Next page" disabled={pageIndex + 1 >= pages}
+              onClick={() => setPage(pageIndex + 1)}
+            >
+              <ChevronRight />
+            </button>
+          </nav>
+        )}
       </div>
       <div
         ref={grid}
@@ -113,10 +168,10 @@ export function DiscoveryGallery({ stops, current, favorites, filter, setFilter,
         aria-description="Use arrow keys to move between flybys. Tab to reach the favorite button."
         onKeyDown={(e) => {
           const columns = getComputedStyle(e.currentTarget).gridTemplateColumns.split(' ').length;
-          const i = visible.indexOf(selected);
+          const i = tiles.indexOf(selected);
           const moves: Record<string, number> = {
             ArrowLeft: i - 1, ArrowRight: i + 1, ArrowUp: i - columns, ArrowDown: i + columns,
-            Home: 0, End: visible.length - 1,
+            Home: 0, End: tiles.length - 1,
           };
           if (!Object.hasOwn(moves, e.key)) return;
           e.preventDefault();
@@ -124,9 +179,10 @@ export function DiscoveryGallery({ stops, current, favorites, filter, setFilter,
           e.currentTarget.querySelectorAll<HTMLButtonElement>(selector)[moves[e.key]]?.focus();
         }}
       >
-        {visible.map((stop, i) => {
+        {tiles.map((stop, i) => {
           const tabIndex = selected === stop ? 0 : -1;
           const today = stop === stops[0];
+          const position = previewPosition(stop.id);
           return (
             <div key={stop.id} className="flyby-tile" onFocus={() => setActive(stop)}>
               <button
@@ -137,10 +193,14 @@ export function DiscoveryGallery({ stops, current, favorites, filter, setFilter,
                 aria-describedby={'flyby-kind-' + i}
                 onClick={() => visit(stops.indexOf(stop))}
               >
-                <span className="flyby-art" style={{ backgroundPosition: previewPosition(stop.id) }} />
+                {position ? (
+                  <span className="flyby-art" style={{ backgroundPosition: position }} />
+                ) : (
+                  <canvas className="flyby-art" width={256} height={160} data-flyby={stop.id} aria-hidden="true" />
+                )}
                 <strong>{stop.title}</strong>
                 <small id={'flyby-kind-' + i}>
-                  {stop.parentName ? 'Moon of ' + stop.parentName : stop.category}
+                  {stop.category}{stop.parentName && ' of ' + stop.parentName}
                   {today && <span><Sparkles aria-hidden="true" />Today</span>}
                 </small>
               </button>
@@ -151,7 +211,15 @@ export function DiscoveryGallery({ stops, current, favorites, filter, setFilter,
             </div>
           );
         })}
-        {!visible.length && (
+        {!tiles.length && (query.trim() ? (
+          <div className="gallery-empty">
+            <h2>No matching flybys</h2>
+            <button className="secondary" onClick={() => {
+              setQuery('');
+              search.current?.focus();
+            }}>Clear search</button>
+          </div>
+        ) : (
           <div className="gallery-empty">
             <Heart aria-hidden="true" />
             <h2>No favorites yet</h2>
@@ -159,10 +227,11 @@ export function DiscoveryGallery({ stops, current, favorites, filter, setFilter,
             <button className="secondary" ref={showAll} onClick={() => {
               focusCurrent.current = true;
               setActive(current);
+              setPage(Math.floor(stops.indexOf(current) / galleryPageSize));
               setFilter('All');
             }}>Show all flybys</button>
           </div>
-        )}
+        ))}
       </div>
     </div>
   );

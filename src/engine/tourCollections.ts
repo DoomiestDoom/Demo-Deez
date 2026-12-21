@@ -1,4 +1,4 @@
-import { discoveryIds, getTourCatalog, type TourDestination } from './tourCatalog.ts';
+import { getTourCatalog, tourDestination, type TourDestination } from './tourCatalog.ts';
 import { TourQueue } from './tourQueue.ts';
 import type { PreferenceStore, TourProgressKey } from './preferences.ts';
 
@@ -17,12 +17,15 @@ export type TourCollection = keyof typeof tourLabels;
 
 export function tourCollection(value: unknown, favorites: ReadonlySet<string>): TourCollection {
   if (typeof value !== 'string' || !Object.hasOwn(tourLabels, value)) return 'all';
-  if (value === 'favorites' && !discoveryIds.some((id) => favorites.has(id))) return 'all';
+  if (value === 'favorites') {
+    for (const id of favorites) if (tourDestination(id)) return 'favorites';
+    return 'all';
+  }
   return value as TourCollection;
 }
 
-// Build only when opening Preferences or starting a tour. Keep catalog order
-// even for Discoveries, whose gallery order rotates at local midnight.
+// Keep the original highlights and all saved shuffles in catalog order,
+// independent of the daily rotation in the gallery.
 function groups() {
   const all = getTourCatalog();
   const solar = all.filter((d) => d.system === 'Solar System');
@@ -41,7 +44,7 @@ function groups() {
 let catalog: ReturnType<typeof groups> | undefined;
 export function tourCollections(favorites: ReadonlySet<string>) {
   catalog ??= groups();
-  return { ...catalog, favorites: catalog.discoveries.filter((d) => favorites.has(d.id)) };
+  return { ...catalog, favorites: favorites.size ? catalog.all.filter((d) => favorites.has(d.id)) : [] };
 }
 
 // Retain each shuffle and its back history even when storage is blocked.

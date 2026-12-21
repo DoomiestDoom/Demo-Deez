@@ -53,7 +53,7 @@ function parentView({ parentIndex, parentName, title, radiusKm, axisKm, kind }: 
   };
 }
 
-function shot(scene: Scene, target: TourDestination, seed: number, path: number, discovery: boolean) {
+function shot(scene: Group, target: TourDestination, seed: number, path: number, discovery: boolean) {
   const { solarIndex, kind, title, component, host, star, planet, parentIndex, radiusKm } = target;
   const { transit, companions, sunrise } = composeSystem(target, seed, path);
   const primary = parentView(target);
@@ -178,9 +178,10 @@ function shot(scene: Scene, target: TourDestination, seed: number, path: number,
 // Both viewers borrow the main renderer and keep their own camera and sky.
 // Only the automatic screensaver consumes the saved tour queue.
 class FlybyScene {
-  private scene = new Scene();
+  private scene: Scene;
+  private bodies = new Group();
   private camera = new PerspectiveCamera();
-  protected sky = new Sky(this.scene);
+  protected sky: Sky;
   private shot?: ReturnType<typeof shot>;
   protected elapsed = 0;
   private last = 0;
@@ -188,7 +189,13 @@ class FlybyScene {
     this.last = 0;
   };
 
-  constructor() {
+  constructor(private owner?: FlybyScene) {
+    // A gallery camera borrows the live sky, including its large panorama.
+    // Each camera draws only its own bodies and keeps its own clock.
+    this.scene = owner?.scene ?? new Scene();
+    this.sky = owner?.sky ?? new Sky(this.scene);
+    this.scene.add(this.bodies);
+    this.bodies.visible = false;
     document.addEventListener('visibilitychange', this.resetTime);
   }
 
@@ -200,7 +207,7 @@ class FlybyScene {
   protected load(target: TourDestination, seed: number, path: number, discovery = false) {
     // Keep shared GPU textures alive across the cut, then release the
     // previous objects before rendering the new frame.
-    const next = shot(this.scene, target, seed, path, discovery);
+    const next = shot(this.bodies, target, seed, path, discovery);
     this.shot?.dispose();
     this.shot = next;
     this.elapsed = 0;
@@ -216,14 +223,20 @@ class FlybyScene {
     const aspect = Math.max(0.1, width / Math.max(1, height));
     const tag = this.shot!.frame(this.camera, aspect, seconds, phase);
     this.sky.update(this.camera, false, this.shot!.backdrop);
-    renderer.render(this.scene, this.camera);
+    this.bodies.visible = true;
+    try {
+      renderer.render(this.scene, this.camera);
+    } finally {
+      this.bodies.visible = false;
+    }
     return tag;
   }
 
   dispose() {
     document.removeEventListener('visibilitychange', this.resetTime);
     this.shot?.dispose();
-    this.sky.dispose();
+    this.bodies.removeFromParent();
+    if (!this.owner) this.sky.dispose();
   }
 }
 
@@ -232,8 +245,12 @@ export class DiscoveryScene extends FlybyScene {
   paused = false;
   covered = false;
 
-  constructor(private renderer: WebGLRenderer) {
-    super();
+  constructor(private renderer: WebGLRenderer, owner?: DiscoveryScene) {
+    super(owner);
+  }
+
+  createPreviewScene() {
+    return new DiscoveryScene(this.renderer, this);
   }
 
   get seconds() {

@@ -455,8 +455,8 @@ export default function App() {
   const rewindNotice = () => notify('Rewind to return to your previous simulation.');
   const closeDiscovery = () => {
     if (discovery?.card && discovery.hash === location.hash) {
-      // New postcards have their own page, including cards with no fragment.
-      // Old fragment-only cards can also open in the standalone file.
+      // Highlights have their own page. Fragment-only postcards can also
+      // open in the standalone file.
       const home = document.querySelector('base')?.href ?? location.href.split('#')[0];
       history.replaceState(history.state, '', home);
       document.title = 'Orbitona · Interactive Gravity Simulator';
@@ -1152,7 +1152,7 @@ export default function App() {
               aria-label="Today’s discovery"
               title="Today’s discovery"
               aria-haspopup="dialog"
-              data-guide="Pick a flyby in Gallery or save a favorite with the heart. Compare its size with Earth or the Moon. Tap the camera to choose a frame, write a postcard and share it."
+              data-guide="Discover a different object every day. Search the full catalog in Gallery, save a favorite with the heart, or tap the camera to share a postcard."
               onClick={() => {
                 if (!tour.pressed()) setDiscovery({});
               }}

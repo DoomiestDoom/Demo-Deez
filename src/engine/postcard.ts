@@ -9,8 +9,11 @@ export const formats = {
 export type Format = keyof typeof formats;
 export const messageLimit = 90;
 
-export function postcardName(title: string, format: Format) {
-  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export function postcardName({ title, category, featured }: TourDestination, format: Format) {
+  // Preserve the original downloads and distinguish names shared by
+  // multiple bodies, such as Europa the moon and Europa the asteroid.
+  const name = featured ? title : title + '-' + category;
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return 'orbitona-' + slug + '-' + format.toLowerCase() + '.png';
 }
 

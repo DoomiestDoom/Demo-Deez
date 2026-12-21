@@ -83,21 +83,26 @@ browser when local storage is available.
 
 Choose **Today’s discovery** beside **Controls**. On a phone, look for
 the amber sparkles beside the question mark. The first flyby changes
-at local midnight, independently of the simulation date.
+at local midnight, independently of the simulation date. If you're
+already watching, reopen the viewer to see the new pick.
 
-Swipe across the scene or use the left and right arrows to browse
-22 destinations, from Saturn’s rings to the twin suns of Kepler-16 b.
+The daily rotation mixes stars, planets, moons and small bodies from
+the full flyby catalog. Each of the 27,857 destinations gets one day
+before the sequence repeats, about 76 years at the current catalog size.
+Everyone on the same version sees the same pick for a given local date.
+Swipe across the scene or use the left and right arrows to browse.
 Pause a flyby to study it, or choose **Explore** to open the object
 in the simulator. **Back to today** returns to the daily pick.
 
 Choose **Compare** below the flyby fact to see the destination beside
 Earth at the same scale. Try **Overlay** to line up their outlines.
 Close the comparison to resume where you left off. Earth's flyby uses
-the Moon as its reference. Of the 22 flybys, only 51 Peg b and Proxima
-Cen b lack a catalog radius, so those two omit the comparison.
+the Moon as its reference. **Compare** appears only when the size
+catalog has a radius for that destination.
 
-Choose **Gallery** between the arrows to see all 22 flybys. Filter by
-**Solar System** or **Beyond**, then tap a preview to jump there.
+Choose **Gallery** between the arrows to browse 24 flybys at a time.
+Search by name or catalog designation, or filter by **Solar System**
+or **Beyond**. Tap a preview to jump there.
 Keyboard users can move between previews with the arrow keys, press
 Enter to open one or Tab to reach its heart. Escape returns to the
 flyby without changing its position or playback setting.
@@ -120,9 +125,10 @@ message or clear the caption. Tap **Share** to copy a link to the finished postc
 If the browser blocks clipboard access, copy the selected link manually.
 Anyone with the link can read your message and open that moment in the
 flyby. The link includes the message, format, destination, sky and timing.
-Each of the 22 destinations has a dedicated page, such as
-[TRAPPIST-1 e](https://orbitona.com/p/trappist-1-e/). Chat previews show
-its name, flyby artwork and a fact. Personal captions and framing stay in
+The original 22 highlights have dedicated pages, such as
+[TRAPPIST-1 e](https://orbitona.com/p/trappist-1-e/). Their chat previews
+show the destination, flyby artwork and a fact. Other destinations use
+the Orbitona chat preview. Personal captions and framing stay in
 the URL fragment and appear when someone opens the postcard.
 No image is uploaded. **Download PNG** saves the credited image on your
 device. Editing, saving and creating links also work offline.
@@ -241,7 +247,7 @@ is independent. The simulation, including a running star visit, pauses
 during the tour.
 
 Under **Destinations**, keep **Full catalog** or pick **Discoveries** for
-the 22 gallery objects. Try **Sun, planets & Moon** for ten familiar stops,
+the original 22 highlights. Try **Sun, planets & Moon** for ten familiar stops,
 or choose **Solar System**, **Moons**, **Belts & TNOs**, **Stars** or
 **Exoplanets**. The number beside each choice counts its destinations.
 The same selection applies to **Start now**, **F** and idle starts.

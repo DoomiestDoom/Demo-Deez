@@ -1,24 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formats, messageLimit, postcardName, wrapMessage } from '../src/engine/postcard.ts';
-import { discoveries, destinationLabel } from '../src/engine/tourCatalog.ts';
+import { getTourCatalog, destinationLabel } from '../src/engine/tourCatalog.ts';
+
+const catalog = getTourCatalog();
 
 test('every discovery fits the editor and has a distinct filename in each format', () => {
   const names = new Set();
-  for (const subject of discoveries(new Date(2026, 11, 19))) {
+  for (const subject of catalog) {
     assert.ok(subject.fact.length <= messageLimit, subject.title);
     for (const format of Object.keys(formats)) {
-      const name = postcardName(subject.title, format);
+      const name = postcardName(subject, format);
       assert.match(name, /^orbitona-[a-z0-9-]+-(portrait|square|landscape)\.png$/);
       assert.ok(!names.has(name), name);
       names.add(name);
     }
   }
-  assert.equal(names.size, 22 * 3);
+  assert.equal(names.size, catalog.length * Object.keys(formats).length);
+  assert.ok(names.has('orbitona-saturn-square.png'));
 });
 
 test('the same location and illustration labels accompany the flyby and its postcard', () => {
-  const [saturn, trappist, ganymede] = discoveries(new Date(2026, 11, 19));
+  const saturn = catalog.find((d) => d.id === 'solar/Saturn');
+  const trappist = catalog.find((d) => d.id === 'planet/TRAPPIST-1 e');
+  const ganymede = catalog.find((d) => d.id === 'moon/Ganymede');
   assert.equal(destinationLabel(saturn), 'Gas giant  ·  Solar System');
   assert.equal(destinationLabel(trappist), 'Exoplanet  ·  40.5 light-years  ·  Artist’s impression');
   assert.equal(destinationLabel(ganymede), 'Moon  ·  Solar System  ·  Artist’s impression');

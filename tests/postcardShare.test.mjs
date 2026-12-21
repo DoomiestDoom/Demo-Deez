@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formats, messageLimit } from '../src/engine/postcard.ts';
 import { postcardPath, postcardUrl, readPostcard } from '../src/engine/postcardShare.ts';
-import { discoveries, discoveryIds } from '../src/engine/tourCatalog.ts';
+import { discoveryIds, getTourCatalog } from '../src/engine/tourCatalog.ts';
 
 const card = { id: 'solar/Saturn', format: 'Portrait', message: 'Hello 🌙', seconds: 12.345678901234567, sky: 'Steady' };
 const invalid = /This postcard link is incomplete or incompatible/;
 const legacy = (text) => '#postcard=1.' + Buffer.from(text).toString('base64url');
 const compact = (bytes) => '#c1' + Buffer.from(bytes).toString('base64url');
-const today = discoveries(new Date(2026, 11, 19));
-const tomorrow = discoveries(new Date(2026, 11, 20));
+const catalog = getTourCatalog();
+const featured = catalog.filter((d) => d.featured);
 
-test('all 22 destinations have distinct, stable paths and fragment-free default cards', () => {
+test('the original 22 destinations keep distinct, stable paths and fragment-free default cards', () => {
   const slugs = [
     'saturn', 'trappist-1-e', 'ganymede', 'sirius-a', 'mars', 'kepler-47-d', 'pluto', '51-peg-b',
     'neptune', 'alpha-centauri-b', 'moon', 'hr-8799-e', 'jupiter', 'kepler-16-a', 'charon',
@@ -20,7 +20,7 @@ test('all 22 destinations have distinct, stable paths and fragment-free default 
   const paths = discoveryIds.map(postcardPath);
   assert.equal(new Set(paths).size, 22);
   assert.deepEqual(paths, slugs.map((slug) => '/p/' + slug + '/'));
-  for (const { id, fact } of tomorrow) {
+  for (const { id, fact } of featured) {
     const original = { ...card, id, message: fact, seconds: 0 };
     const path = postcardPath(id);
     assert.equal(postcardUrl(original), 'https://orbitona.com' + path);
@@ -30,8 +30,29 @@ test('all 22 destinations have distinct, stable paths and fragment-free default 
   }
 });
 
+test('every other catalog destination shares its exact ID and frame without a static page', () => {
+  for (const { id, fact } of catalog) {
+    if (discoveryIds.includes(id)) continue;
+    const original = { ...card, id, message: fact, format: 'Landscape', sky: 'Rotating' };
+    const url = new URL(postcardUrl(original));
+    assert.match(url.href, /^https:\/\/orbitona\.com\/#postcard=1\.[\w-]+$/);
+    assert.deepEqual(readPostcard(url.hash, url.pathname), original);
+  }
+});
+
+test('fragment links preserve blank and maximum length captions on same-named objects', () => {
+  for (const id of ['moon/Europa', 'belt/Europa']) {
+    for (const message of ['', '🌠'.repeat(messageLimit / 2), '\0'.repeat(messageLimit)]) {
+      const original = { ...card, id, message };
+      const url = new URL(postcardUrl({ ...original, snapshot: { private: true } }));
+      assert.equal(url.href, postcardUrl(original));
+      assert.deepEqual(readPostcard(url.hash, '/Orbitona.html'), original);
+    }
+  }
+});
+
 test('a custom caption that matches a newer catalog fact remains a valid link', () => {
-  const { id, fact } = today[1];
+  const { id, fact } = featured.find((d) => d.id === 'planet/TRAPPIST-1 e');
   const hash = compact([32, ...Buffer.from(JSON.stringify(fact))]);
   const path = '/p/trappist-1-e/';
   const original = { ...card, id, message: fact, seconds: 0 };
@@ -39,15 +60,15 @@ test('a custom caption that matches a newer catalog fact remains a valid link', 
   assert.deepEqual(readPostcard(hash, path + 'index.html'), original);
 });
 
-test('shape, exact time and sky fit in a short fragment independent of destination or daily order', () => {
-  for (const { id, fact } of today) {
+test('shape, exact time and sky fit in a short fragment on each static page', () => {
+  for (const { id, fact } of featured) {
     for (const format of Object.keys(formats)) {
       for (const sky of ['Steady', 'Rotating', 'Off']) {
         const original = { ...card, id, format, sky, message: fact };
         const url = new URL(postcardUrl(original));
         assert.match(url.hash, /^#c1[A-Za-z0-9_-]{12}$/);
         assert.deepEqual(readPostcard(url.hash, url.pathname), original);
-        const next = tomorrow.find((d) => d.id !== id);
+        const next = featured.find((d) => d.id !== id);
         assert.deepEqual(readPostcard(url.hash, postcardPath(next.id)), {
           ...original, id: next.id, message: next.fact,
         });
@@ -111,7 +132,7 @@ test('unknown destinations and malformed, unsupported or oversized compact fragm
 
 test('bad fields are rejected both before sharing and in legacy links', () => {
   for (const changes of [
-    { id: 'solar/Venus' }, { id: '__proto__' }, { id: ['solar/Saturn'] },
+    { id: 'solar/Unknown' }, { id: '__proto__' }, { id: ['solar/Saturn'] },
     { format: 'Wide' }, { format: 'constructor' }, { format: ['Square'] },
     { message: null }, { message: 12 }, { message: 'x'.repeat(messageLimit + 1) },
     { seconds: -1 }, { seconds: '1' }, { seconds: null }, { seconds: NaN },

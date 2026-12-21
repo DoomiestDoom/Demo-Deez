@@ -140,7 +140,12 @@
   margin: 0.14em 0 0.22em;
   font: 500 clamp(44px, 5.4vw, 112px)/1.05 var(--display);
   letter-spacing: -0.05em;
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-wrap: balance;
+}
+.discovery-copy h1.discovery-long {
+  font-size: clamp(24px, min(3.4vw, 7vh), 72px);
 }
 .discovery-copy .tour-fact {
   max-width: 51ch;
@@ -209,7 +214,7 @@
   text-shadow: 0 1px 4px #000;
 }
 .discovery-actions nav span {
-  width: 7.5ch;
+  min-width: 13ch;
   white-space: nowrap;
   text-align: center;
 }
@@ -222,6 +227,9 @@
   }
   .discovery-copy h1 {
     font-size: clamp(32px, 9.2vw, 72px);
+  }
+  .discovery-copy h1.discovery-long {
+    font-size: clamp(23px, 6.4vw, 54px);
   }
 }
 @media (max-aspect-ratio: 1.05) and (max-height: 660px) {
@@ -250,6 +258,11 @@
   .discovery-explore {
     padding-inline: 14px;
     gap: 6px;
+  }
+}
+@media (max-width: 354px) {
+  .discovery-explore svg {
+    display: none;
   }
 }
 @media (max-height: 540px) {

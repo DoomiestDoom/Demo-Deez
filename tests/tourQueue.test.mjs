@@ -15,7 +15,8 @@ function memoryStore() {
 }
 
 test('each screensaver option shuffles exactly its own destinations', () => {
-  const favorites = new Set(['solar/Earth', 'moon/Titan', 'planet/Kepler-16 b']);
+  const favorites = new Set(['solar/Earth', 'moon/Titan', 'planet/Kepler-16 b', 'moon/Europa', 'belt/Europa']);
+  assert.equal(tourCollection('favorites', new Set(['belt/Europa'])), 'favorites');
   const groups = tourCollections(favorites);
   assert.equal(groups.all, catalog);
   assert.deepEqual(new Set(groups.discoveries.map((d) => d.id)), new Set(discoveryIds));

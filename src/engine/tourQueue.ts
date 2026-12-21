@@ -21,7 +21,7 @@ function mix(x: number) {
   return (x ^ (x >>> 16)) >>> 0;
 }
 
-function shuffle(catalog: readonly Subject[], seed: number) {
+export function tourOrder(catalog: readonly Subject[], seed: number) {
   const random = () => {
     seed = (seed + 0x9e3779b9) >>> 0;
     return mix(seed) / range;
@@ -117,7 +117,7 @@ export class TourQueue {
     this.storage = storage;
     this.key = key;
     this.progress = resume(readPreference(key, storage), subjects, random);
-    this.order = shuffle(subjects, this.progress.seed);
+    this.order = tourOrder(subjects, this.progress.seed);
     const state = this.progress;
     if (state.cursor) {
       // Rebuild visited shots from the small checkpoint. Each camera path
@@ -148,7 +148,7 @@ export class TourQueue {
       recent.add(this.order[(state.start + n - i) % n]);
     }
     state.seed = (state.seed + 0x6d2b79f5) >>> 0;
-    this.order = shuffle(this.subjects, state.seed);
+    this.order = tourOrder(this.subjects, state.seed);
     // Find a rotation that avoids the previous tour's tail. Only the
     // rotation and seed need saving, even for tens of thousands of stops.
     let best = -1;

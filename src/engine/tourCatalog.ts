@@ -6,6 +6,7 @@ import type { Component, Multiple } from './multipleTypes.ts';
 import { AU_KM, SOLAR_DATA } from './solarData.ts';
 import { STARS, type Star } from './stars.ts';
 import { companionList, type Member } from './tnoSystems.ts';
+import { tourOrder } from './tourQueue.ts';
 
 export interface TourDestination {
   id: string;
@@ -51,10 +52,9 @@ function period(days: number) {
   return n + ' ' + unit + (n === '1' ? '' : 's');
 }
 
-// Pair each nearby stop with a distant one. Keep the sequence independent
-// of how the much larger screensaver catalog is sorted or shuffled.
-// This is also the tile order in maps/discoveries.webp. Regenerate the
-// previews with scripts/discovery-previews.mjs if this list changes.
+// Original highlights with dedicated postcard pages and baked previews.
+// This is the tile order in maps/discoveries.webp, independent of the daily
+// rotation. Regenerate with scripts/discovery-previews.mjs if it changes.
 export const discoveryIds: readonly string[] = [
   'solar/Saturn', 'planet/TRAPPIST-1 e',
   'moon/Ganymede', 'component/Sirius A',
@@ -72,9 +72,14 @@ export const discoveryIds: readonly string[] = [
 let cycle: TourDestination[] | undefined;
 
 export function discoveries(date: Date): TourDestination[] {
-  cycle ??= getTourCatalog()
-    .filter((d) => d.featured)
-    .sort((a, b) => discoveryIds.indexOf(a.id) - discoveryIds.indexOf(b.id));
+  if (!cycle) {
+    // Mix the entire catalog once, independently of anyone's screensaver
+    // progress. Keep Saturn on launch day and the same order on every device.
+    const all = getTourCatalog();
+    const order = tourOrder(all, 20261219).map((i) => all[i]);
+    const start = order.findIndex((d) => d.id === 'solar/Saturn');
+    cycle = order.slice(start).concat(order.slice(0, start));
+  }
 
   // Count local calendar days from launch, even across 23- and 25-hour days.
   const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
@@ -329,6 +334,12 @@ function stellarDestinations(add: (entry: TourDestination) => void) {
 }
 
 let catalog: TourDestination[] | undefined;
+let byId: Map<string, TourDestination> | undefined;
+export function tourDestination(id: string) {
+  byId ??= new Map(getTourCatalog().map((d) => [d.id, d]));
+  return byId.get(id);
+}
+
 export function getTourCatalog(): TourDestination[] {
   if (!catalog) {
     const entries: TourDestination[] = [];

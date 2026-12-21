@@ -5,7 +5,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { postcardPath, readPostcard } from '../src/engine/postcardShare.ts';
-import { discoveries } from '../src/engine/tourCatalog.ts';
+import { discoveries, getTourCatalog } from '../src/engine/tourCatalog.ts';
+import { galleryPageSize } from '../src/engine/discoveryGallery.ts';
 
 const candidates = ['google-chrome', 'chromium', 'chromium-browser'];
 const chrome =
@@ -51,7 +52,7 @@ test('postcard previews expose the selected destination and its own image withou
   const dist = new URL('../dist/', import.meta.url);
   const worker = readFileSync(new URL('sw.js', dist), 'utf8');
   const images = new Set();
-  for (const stop of discoveries(new Date())) {
+  for (const stop of getTourCatalog().filter((d) => d.featured)) {
     const path = postcardPath(stop.id);
     const entry = path.slice(1) + 'index.html';
     const html = readFileSync(new URL(entry, dist), 'utf8');
@@ -216,7 +217,10 @@ async function checkDiscoveries(page, button) {
   await button('Flyby gallery').tap();
   const gallery = page.getByRole('dialog', { name: 'Flyby gallery' });
   const tiles = gallery.locator('.flyby-open');
-  assert.equal(await tiles.count(), 22);
+  const stops = discoveries(new Date(2026, 11, 19));
+  const total = stops.length;
+  assert.equal(await tiles.count(), galleryPageSize);
+  assert.equal(await gallery.getByRole('status').textContent(), total.toLocaleString() + ' flybys');
   assert.deepEqual(await tiles.first().locator('.flyby-art').evaluate(async (art) => {
     const image = new Image();
     image.src = getComputedStyle(art).backgroundImage.slice(5, -2);
@@ -224,10 +228,27 @@ async function checkDiscoveries(page, button) {
     return [image.naturalWidth, image.naturalHeight];
   }), [1280, 1200]);
   await page.keyboard.press('ArrowRight');
-  await gallery.locator('.flyby-open:focus').filter({ hasText: 'TRAPPIST-1 e' }).waitFor();
+  await gallery.locator('.flyby-open:focus').filter({ hasText: stops[1].title }).waitFor();
+  const preview = tiles.nth(1).locator('canvas[data-ready=true]');
+  await preview.waitFor();
+  assert.ok(await preview.evaluate((canvas) => {
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let lit = 0;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] > 50) lit++;
+    return lit > 500;
+  }));
+  await button('Next page').tap();
+  assert.equal(await tiles.first().locator('strong').textContent(), stops[galleryPageSize].title);
+  await button('Previous page').tap();
+  assert.equal(await tiles.first().locator('strong').textContent(), first);
   await button('Beyond').press('Enter');
-  assert.equal(await tiles.count(), 11);
+  const beyond = stops.filter((d) => d.system !== 'Solar System');
+  assert.equal(await gallery.getByRole('status').textContent(), beyond.length.toLocaleString() + ' flybys');
+  const search = gallery.getByRole('searchbox', { name: 'Search flybys' });
+  await search.fill('TRAPPIST-1 e');
+  assert.equal(await tiles.count(), 1);
   await button('Favorite TRAPPIST-1 e').tap();
+  await search.fill('');
   await button('Favorites').press('Enter');
   assert.equal(await tiles.count(), 1);
   await button('View TRAPPIST-1 e flyby').tap();
@@ -329,7 +350,11 @@ async function checkDiscoveries(page, button) {
   await page.keyboard.press('ArrowLeft');
   assert.equal(await title.textContent(), first);
   await page.keyboard.press('ArrowLeft');
-  assert.equal(await viewer.locator('nav span').textContent(), '22 / 22');
+  assert.equal(await viewer.locator('nav span').textContent(), total + ' / ' + total);
+  await button('Flyby gallery').tap();
+  assert.equal(await tiles.count(), total % galleryPageSize || galleryPageSize);
+  assert.equal(await tiles.last().getAttribute('aria-current'), 'true');
+  await page.keyboard.press('Escape');
   await button('Back to today').tap();
   assert.equal(await title.textContent(), first);
   await page.keyboard.press('Escape');
@@ -355,6 +380,9 @@ async function checkDiscoveries(page, button) {
   // Reopen tomorrow, still offline. The shared card must be the same PNG
   // despite the daily shuffle, with a direct route into yesterday’s flyby.
   await page.clock.setFixedTime(new Date(2026, 11, 20, 12));
+  await launcher.press('Enter');
+  assert.equal(await title.textContent(), stops[1].title);
+  await button('Close discoveries').tap();
   // Decode the new public route, then test compatibility with an old
   // fragment-only link on this same file:// page.
   const { hash, pathname } = new URL(shared);
@@ -874,6 +902,38 @@ offlineTest(
     await page.reload();
     await count(10);
     await button('Play').waitFor();
+  },
+);
+
+offlineTest(
+  'offline discovery search keeps namesakes distinct through favorites, postcards and Explore',
+  async ({ page, activate }) => {
+    await activate('Skip tour');
+    await activate('Today’s discovery');
+    await activate('Flyby gallery');
+    const tiles = page.locator('.flyby-tile');
+    await page.getByRole('searchbox', { name: 'Search flybys' }).fill('Europa');
+    assert.equal(await tiles.count(), 2);
+    const asteroid = tiles.filter({ hasText: 'Asteroid' });
+    await asteroid.locator('.flyby-heart').tap();
+    await page.reload();
+    await activate('Today’s discovery');
+    await activate('Flyby gallery');
+    await activate('Favorites');
+    assert.equal(await tiles.count(), 1);
+    await asteroid.locator('.flyby-open').tap();
+    await activate('Make a postcard');
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
+    await activate('Share');
+    const url = new URL(await page.getByRole('textbox', { name: 'Postcard link' }).inputValue());
+    assert.equal(readPostcard(url.hash, url.pathname).id, 'belt/Europa');
+    await page.keyboard.press('Escape');
+    await activate('Close discoveries');
+    await page.evaluate((hash) => { location.hash = hash; }, url.hash);
+    await activate('View flyby');
+    assert.match(await page.locator('.tour-category').textContent(), /Asteroid/);
+    await activate('Explore Europa');
+    await page.locator('.catalog-back').filter({ hasText: 'Asteroid belt' }).waitFor();
   },
 );
 

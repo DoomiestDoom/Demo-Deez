@@ -198,7 +198,7 @@ export function Postcard({
     </div>
   );
   const download = (
-    <a className="card-save" aria-disabled={!file} href={file} download={postcardName(subject.title, format)}>
+    <a className="card-save" aria-disabled={!file} href={file} download={postcardName(subject, format)}>
       <Download aria-hidden="true" />Download PNG
     </a>
   );

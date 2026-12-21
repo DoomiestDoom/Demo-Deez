@@ -38,6 +38,7 @@ export function Discoveries({
     returnTo.current = view === 'gallery' ? '.gallery-trigger' : '.discovery-camera';
     setView('flyby');
   };
+  const canGoBack = view === 'gallery' || view === 'postcard';
   const subject = stops[index];
   const body = view === 'flyby' ? discoverySizeIndex(subject) : undefined;
   const reference = body === 3 ? 9 : 3;
@@ -85,13 +86,20 @@ export function Discoveries({
       className={'discoveries ' + (view === 'postcard' ? 'editing' : view)}
       aria-label={title}
       onCancel={(event) => {
-        if (view === 'gallery' || view === 'postcard') {
+        if (canGoBack && event.cancelable) {
           event.preventDefault();
           back();
         } else close();
       }}
       onKeyDown={(e) => {
         e.stopPropagation();
+        // Repeated native dialog cancellations can become non-cancelable.
+        // Return from a subview before Escape can close the whole dialog.
+        if (canGoBack && e.key === 'Escape') {
+          e.preventDefault();
+          back();
+          return;
+        }
         if (view !== 'flyby' || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           e.preventDefault();
@@ -123,6 +131,7 @@ export function Discoveries({
         />
       ) : view === 'gallery' ? (
         <DiscoveryGallery
+          scene={scene}
           stops={stops}
           current={subject}
           favorites={favorites}
@@ -171,7 +180,7 @@ export function Discoveries({
           <div className="discovery-copy" aria-live="polite" aria-atomic="true">
             <DestinationInfo subject={subject} />
             <div className="discovery-title">
-              <h1>{subject.title}</h1>
+              <h1 className={subject.title.length > 18 ? 'discovery-long' : undefined}>{subject.title}</h1>
               <FavoriteButton stop={subject} favorites={favorites} />
             </div>
             <div className="tour-fact">{subject.fact}</div>

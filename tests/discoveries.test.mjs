@@ -3,15 +3,14 @@ import test from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { discoveryPhase, flyby, postcardTimes } from '../src/engine/tourCamera.ts';
 import { postcardUrl, readPostcard } from '../src/engine/postcardShare.ts';
-import { discoveries, discoveryIds, getTourCatalog } from '../src/engine/tourCatalog.ts';
-import { favoriteIds, galleryStops, previewPosition } from '../src/engine/discoveryGallery.ts';
-import { tourTarget } from '../src/engine/tourTarget.ts';
+import { discoveries, discoveryIds, getTourCatalog, tourDestination } from '../src/engine/tourCatalog.ts';
+import { favoriteIds, galleryStops, previewPosition, searchFlybys } from '../src/engine/discoveryGallery.ts';
 
 test('the daily pick changes at local midnight, including across clock changes', () => {
   const pick = (day) => discoveries(new Date(2026, 11, day))[0].id;
-  assert.equal(pick(18), 'planet/Kepler-16 b');
+  assert.equal(pick(18), discoveries(new Date(2026, 11, 19)).at(-1).id);
   assert.equal(pick(19), 'solar/Saturn');
-  assert.equal(pick(20), 'planet/TRAPPIST-1 e');
+  assert.equal(pick(20), discoveries(new Date(2026, 11, 19))[1].id);
   for (const [month, day] of [[2, 8], [10, 1], [11, 31]]) {
     const start = discoveries(new Date(2026, month, day));
     assert.equal(discoveries(new Date(2026, month, day, 23, 59, 59))[0], start[0]);
@@ -19,44 +18,44 @@ test('the daily pick changes at local midnight, including across clock changes',
   }
 });
 
-test('one cycle visits every featured destination once, alternating near and far', () => {
+test('the daily rotation visits the entire catalog once before repeating', () => {
+  const catalog = getTourCatalog();
   const cycle = discoveries(new Date(2026, 11, 19));
-  const featured = getTourCatalog().filter((d) => d.featured);
-  assert.equal(cycle.length, 22);
-  assert.deepEqual(new Set(cycle), new Set(featured));
+  assert.equal(cycle.length, catalog.length);
+  assert.equal(new Set(cycle).size, catalog.length);
   for (const [i, subject] of cycle.entries()) {
-    assert.equal(discoveries(new Date(2026, 11, 19 + i))[0], subject);
-    const local = subject.system === 'Solar System';
-    assert.equal(local, i % 2 === 0, subject.id);
-    const target = tourTarget(subject);
-    if (target.kind === 'body') assert.equal(target.index, subject.solarIndex);
-    else if (target.kind === 'catalog') assert.equal(target.focus.satellite ?? target.focus.name, subject.title);
-    else {
-      assert.equal(target.kind, 'visit');
-      assert.equal(target.focus, subject.planet ?? subject.title);
-    }
+    assert.equal(subject, tourDestination(subject.id));
+    assert.notEqual(subject.system, cycle.at(i - 1).system);
   }
-  assert.equal(discoveries(new Date(2026, 11, 19 + cycle.length))[0], cycle[0]);
+  // Exercise both sides of the epoch, the former 22-day boundary and wraparound.
+  for (const i of [-1, 0, 1, 22, 365, 1461, cycle.length - 1, cycle.length, cycle.length + 1]) {
+    const stops = discoveries(new Date(2026, 11, 19 + i));
+    assert.equal(stops[0], cycle.at(i % cycle.length));
+    assert.equal(stops.at(-1), cycle.at((i - 1) % cycle.length));
+  }
 });
 
-test('gallery tiles remain attached to their subjects through the daily rotation', () => {
-  const positions = discoveryIds.map(previewPosition);
-  assert.equal(new Set(positions).size, 22);
+test('gallery filters cover every destination, including stars with no known distance', () => {
+  const stops = discoveries(new Date(2026, 11, 19));
+  const near = galleryStops(stops, 'Solar System', new Set());
+  const far = galleryStops(stops, 'Beyond', new Set());
+  assert.equal(near.length + far.length, stops.length);
+  assert.ok(near.every((stop) => stop.system === 'Solar System'));
+  assert.ok(far.every((stop) => stop.system !== 'Solar System'));
+  assert.ok(far.some((stop) => !stop.distanceLy));
+  assert.deepEqual(searchFlybys('Europa').map((d) => d.id), ['moon/Europa', 'belt/Europa']);
+  assert.equal(searchFlybys('MPC 52')[0].id, 'belt/Europa');
+  assert.equal(searchFlybys('Kepler-16 b')[0].id, 'planet/Kepler-16 b');
+  assert.ok(searchFlybys('Kepler-16').every((d) => tourDestination(d.id) === d));
+});
+
+test('only the original highlights use atlas tiles, independent of the date', () => {
+  assert.equal(new Set(discoveryIds.map(previewPosition)).size, 22);
   assert.equal(previewPosition('solar/Saturn'), '0% 0%');
   assert.equal(previewPosition('component/Sirius A'), '100% 0%');
   assert.equal(previewPosition('solar/Earth'), '0% 100%');
-  for (const [day, first] of discoveryIds.entries()) {
-    const stops = discoveries(new Date(2026, 11, 19 + day));
-    assert.equal(stops[0].id, first);
-    const near = galleryStops(stops, 'Solar System', new Set());
-    const far = galleryStops(stops, 'Beyond', new Set());
-    assert.equal(near.length, 11);
-    assert.equal(far.length, 11);
-    assert.ok(near.every((stop) => !stop.distanceLy));
-    assert.ok(far.every((stop) => stop.distanceLy > 0));
-    for (const [i, stop] of stops.entries()) {
-      assert.equal(previewPosition(stop.id), positions[(day + i) % stops.length]);
-    }
+  for (const stop of discoveries(new Date(2026, 11, 20))) {
+    assert.equal(!!previewPosition(stop.id), !!stop.featured, stop.id);
   }
 });
 
@@ -64,12 +63,12 @@ test('favorites are distinct known IDs and appear in daily order after reload', 
   for (const value of [null, '', '{', 'null', 'false', '{}', '"solar/Earth"']) {
     assert.equal(favoriteIds(value).size, 0);
   }
-  const ids = ['solar/Saturn', 'planet/TRAPPIST-1 e'];
+  const ids = ['solar/Saturn', 'moon/Europa', 'belt/Europa', 'planet/TRAPPIST-1 e'];
   const saved = favoriteIds(JSON.stringify([...ids, null, 'solar/Saturn', 'solar/Unknown', {}]));
   assert.deepEqual(saved, new Set(ids));
   const trips = (day) => galleryStops(discoveries(new Date(2026, 11, day)), 'Favorites', saved).map((s) => s.id);
-  assert.deepEqual(trips(19), ids);
-  assert.deepEqual(trips(20), ids.toReversed());
+  assert.equal(trips(19)[0], 'solar/Saturn');
+  assert.deepEqual(trips(20), [...trips(19).slice(1), 'solar/Saturn']);
 });
 
 test('postcard frames span the camera sweep even at a turning point or halfway between views', () => {

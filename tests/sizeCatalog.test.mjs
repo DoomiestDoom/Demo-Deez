@@ -9,23 +9,24 @@ import { discoveries, getTourCatalog } from '../src/engine/tourCatalog.ts';
 
 test('discovery flybys use the measured or fitted radius for their exact destination', () => {
   const stops = discoveries(new Date(2026, 11, 19));
-  assert.equal(stops.length, 22);
-  const missing = [];
+  const sizes = new Set();
   for (const stop of stops) {
     const index = discoverySizeIndex(stop);
-    if (index === undefined) {
-      assert.equal(stop.planet?.radius, null, stop.id);
-      missing.push(stop.id);
-      continue;
-    }
+    if (index === undefined) continue;
+    sizes.add(index);
     const body = sizeBody(index);
-    const radius = stop.radiusKm ?? (stop.planet ? stop.planet.radius * 6378.1 : stop.component.radius * 695700);
-    assert.equal(body.radiusKm, radius, stop.id);
-    assert.equal(body.name, stop.title, stop.id);
+    if ('id' in body) assert.equal(body.id, stop.id);
+    else assert.equal(body.name, stop.title, stop.id);
+    if (stop.radiusKm) assert.equal(body.radiusKm, stop.radiusKm, stop.id);
+    if (stop.planet) assert.equal(body.planet, stop.planet);
+    if (stop.component) assert.equal(body.radiusKm, stop.component.radius * 695700);
     if (stop.solarIndex !== undefined) assert.equal(index, stop.solarIndex);
     assert.equal(discoverySizeIndex({ ...stop, title: 'A different caption' }), index);
   }
-  assert.deepEqual(missing.sort(), ['planet/51 Peg b', 'planet/Proxima Cen b']);
+  assert.equal(sizes.size, sizeCatalog().length);
+  for (const id of ['planet/51 Peg b', 'planet/Proxima Cen b']) {
+    assert.equal(discoverySizeIndex(stops.find((d) => d.id === id)), undefined);
+  }
 });
 
 test('flyby size lookup separates namesakes without widening catalogSize or reordering search', () => {

@@ -1,9 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowUpDown, ChartSpline, ChevronDown, ChevronRight, Crosshair, Focus,
+  ArrowLeft, ChartSpline, ChevronRight, Crosshair, Focus,
   Orbit, Pause, Play, Ruler, Search,
 } from 'lucide-react';
 import { CenterPanel } from './CenterPanel';
+import { OrbitOrderSelect, period } from './OrbitOrderSelect';
 import { SunPassages } from './SunPassages';
 import { hasMajorOrbit } from './engine/majorMoons';
 import { Panel } from './controls';
@@ -14,6 +15,7 @@ import {
   searchMoon,
   SystemPanel,
   TnoIndex,
+  useTnoIndex,
   type CompanionEntry,
 } from './TnoPanel';
 import { systemFor, beltMotion, catalogEllipses, catalogPosition } from './engine/tnoSystems';
@@ -43,9 +45,7 @@ interface CatalogProps {
   showOrbits: boolean;
   enableOrbits: () => void;
   speed: number;
-  playCenter: (rate: number) => void;
-  play: () => void;
-  playing: boolean;
+  play: (rate: number) => void;
 }
 
 const groups = [4, 5, 6, 7, 8] as const;
@@ -53,13 +53,6 @@ const belts = ['main', 'kuiper'] as const;
 const pageSize = 30;
 const number = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 5 });
 const count = new Intl.NumberFormat('en-US');
-
-function period(days: number) {
-  if (!(days > 0) || !Number.isFinite(days)) return 'Unknown';
-  if (days < 2) return number.format(days * 24) + ' h';
-  if (days > 730) return number.format(days / 365.25) + ' yr';
-  return number.format(days) + ' d';
-}
 
 const eccentricity = (e: number) => (e > 0 && e < 0.0001 ? '<0.0001' : e.toFixed(4));
 
@@ -320,21 +313,10 @@ function CatalogGroupView({
         />
       </label>
       <div className="row catalog-order">
-        <label>
-          <ArrowUpDown aria-hidden="true" />{order}<ChevronDown aria-hidden="true" />
-          <select
-            aria-label="Sort orbits"
-            value={order}
-            onChange={(event) => {
-              // Leave room for the leading result in a shallow phone panel.
-              event.currentTarget.scrollIntoView({ block: 'nearest' });
-              setOrder(event.target.value as OrbitOrder);
-              setLimit(pageSize);
-            }}
-          >
-            {orbitOrders.map((item) => <option key={item}>{item}</option>)}
-          </select>
-        </label>
+        <OrbitOrderSelect orders={orbitOrders} order={order} change={(next) => {
+          setOrder(next);
+          setLimit(pageSize);
+        }} />
         <div>
           <span role="status">
             {count.format(matches.length)} {matches.length === 1 ? 'result' : 'results'}
@@ -389,7 +371,7 @@ function SunPanel({
   focus,
   days,
   speed,
-  playCenter,
+  play,
   select,
   jump,
   showOrbits,
@@ -447,7 +429,7 @@ function SunPanel({
           <dd>{Math.abs(gap) < 0.5 ? 'At the surface' : gap < 0 ? 'Inside the Sun' : 'Outside the Sun'}</dd>
         </div>
       </dl>
-      <button className="primary" onClick={() => playCenter(rate)}>
+      <button className="primary" onClick={() => play(rate)}>
         {speed === rate ? (
           <>
             <Pause /> Pause motion
@@ -501,7 +483,7 @@ export function CatalogPanel(props: CatalogProps) {
   const { focus, close } = props;
   const [browse, setBrowse] = useState(!!props.initialCompanion);
   const [detail, show] = useState(props.initialCompanion);
-  const [query, search] = useState('');
+  const index = useTnoIndex();
   const subject = useMemo(() => comparisonSubject(focus, detail), [focus, detail]);
   const system = focus?.system ? systemFor(focus.name) : undefined;
   const satellite = focus ? focus.satellite : detail?.moon.name;
@@ -550,7 +532,7 @@ export function CatalogPanel(props: CatalogProps) {
           stats={props.center}
           select={props.select}
           speed={props.speed}
-          play={props.playCenter}
+          play={props.play}
         />
       ) : focus && system ? (
         <SystemPanel
@@ -566,8 +548,7 @@ export function CatalogPanel(props: CatalogProps) {
         <TnoIndex
           select={props.select}
           back={() => setBrowse(false)}
-          query={query}
-          search={search}
+          index={index}
           detail={detail}
           show={show}
         />

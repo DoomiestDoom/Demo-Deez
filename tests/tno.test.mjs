@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { LAST_DAY, MAX_DAY } from '../src/engine/calendar.ts';
+import { allSpeeds, LAST_DAY, MAX_DAY, ONE_YEAR, solarSpeeds } from '../src/engine/calendar.ts';
 import {
   catalogPosition,
   companionList,
+  companionPlayback,
+  companionRange,
   hasPath,
   localKm,
   pairCenter,
   systemFor,
 } from '../src/engine/tnoSystems.ts';
-import { KM_PER_UNIT } from '../src/engine/solar.ts';
+import { DAYS_PER_SECOND, KM_PER_UNIT } from '../src/engine/solar.ts';
 import { catalogFrame } from '../src/engine/solarRotation.ts';
 import { plutoBarycenter, PLUTO_GM, CHARON_GM } from '../src/engine/pluto.ts';
 import fits from '../src/engine/tnoOrbits.json' with { type: 'json' };
@@ -46,6 +48,45 @@ test('each TNO companion is identifiable and only complete orbits get coordinate
   assert.equal(hasPath(systemFor('Makemake').moons[0]), false);
   for (const name of ['Eris', 'Quaoar', 'Gonggong', 'Orcus', 'Haumea', 'Salacia', 'Lempo'])
     assert.ok(systemFor(name).moons.some(hasPath), name);
+});
+
+test('companion playback fits a revolution into 30 seconds and caps edited systems at 5×', () => {
+  assert.equal(companionPlayback(6.38722211, true).rate, 0.1);
+  assert.equal(companionPlayback(1422.22715, true).rate, 20);
+  assert.equal(companionPlayback(6590.07111, true).rate, ONE_YEAR);
+  for (const { host, moon } of companionList()) {
+    if (!hasPath(moon)) continue;
+    const { rate, seconds, daysPerSecond } = companionPlayback(moon.periodDays, true);
+    assert.ok(allSpeeds.includes(rate), host);
+    assert.ok(seconds > 4 && seconds < 30, host);
+    assert.equal(daysPerSecond, rate * DAYS_PER_SECOND);
+    assert.ok(Math.abs(seconds * daysPerSecond - moon.periodDays) < 1e-10);
+    const edited = companionPlayback(moon.periodDays, false);
+    assert.ok(solarSpeeds.includes(edited.rate));
+    assert.equal(edited.rate, Math.min(5, rate));
+  }
+});
+
+test('the separation scale follows the 3D pair and both ends of each fitted ellipse', () => {
+  for (const { host, moon } of companionList()) {
+    if (!moon.orbit) {
+      assert.equal(companionRange(moon, 0), undefined);
+      continue;
+    }
+    const system = systemFor(host);
+    const nearest = -moon.orbit.phase / (2 * Math.PI) * moon.periodDays;
+    const farthest = nearest + moon.periodDays / 2;
+    assert.ok(companionRange(moon, nearest).fraction < 1e-9);
+    assert.ok(companionRange(moon, farthest).fraction > 1 - 1e-9);
+    for (const day of [-64283, 0, nearest, farthest, 45290, LAST_DAY]) {
+      const { distanceKm, nearestKm, farthestKm, fraction } = companionRange(moon, day);
+      const p = localKm(system, moon, day);
+      const expected = moon.relativeToInnerPair ? p.length() : p.distanceTo(localKm(system, system.primary, day));
+      assert.ok(Math.abs(expected - distanceKm) < 1e-7, host);
+      assert.ok(fraction >= 0 && fraction <= 1);
+      assert.ok(Math.abs(nearestKm + (farthestKm - nearestKm) * fraction - expected) < 1e-7, host);
+    }
+  }
 });
 
 test('published TNO relative orbits keep km units and the correct center across the calendar', () => {

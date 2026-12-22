@@ -16,6 +16,13 @@ These are fixed two-body approximations. Period uncertainty accumulates on each 
 
 When measured mass estimates are available, `massFraction` gives the companion's share of the pair's total mass. Vanth uses the [ALMA mass ratio](https://arxiv.org/abs/2307.04848) of 0.16 relative to Orcus. Hiisi uses the [dynamical fit for Lempo](https://arxiv.org/abs/2403.12785), and the Haumea satellites use the HST solution above. A fixed secondary mass adopted by a binary fitter supplies no independent evidence for a mass ratio.
 
+The **Nearest** and **Farthest** marks in TNO moons show the limits of
+each fitted relative ellipse, *a*(1 − *e*) and *a*(1 + *e*). The moving
+dot uses the full three-dimensional separation, so rotating the camera
+leaves the reading unchanged. For Paha the distance starts at the center
+of mass of Lempo and Hiisi. The five moons of Pluto use a separate
+position series and have no fixed ellipse scale.
+
 ## Mean periods for three precessing moons
 
 A period derived from an instantaneous osculating orbit can drift rapidly when used with a fixed ellipse. We keep the fitted shapes, orientations and epoch phases and adjust only the period to minimize the root mean square error in the projected position. The reference data are daily samples of the published [Haumea ephemeris](https://content.cld.iop.org/journals/2632-3338/5/3/69/revision1/psjad26e9t3_mrt.txt) and [Quaoar ephemeris](https://content.cld.iop.org/journals/2632-3338/6/12/285/revision2/psjae18dat3_mrt.txt). Projection uses geocentric [JPL Horizons](https://ssd-api.jpl.nasa.gov/doc/horizons.html) vectors and light travel time.

@@ -23,6 +23,10 @@ export const ONE_HOUR = 1 / (DAYS_PER_SECOND * 24);
 export const ONE_YEAR = 365.25 / DAYS_PER_SECOND;
 export const YEAR_RATES = [1, 10, 100, 1000, 10000];
 export const DEEP_RATES = [1e5, 1e6, 1e7, 1e8, 1e9];
+export const regularSpeeds = [0.1, 0.25, 0.5, 1, 2, 3, 5];
+export const solarSpeeds = [REAL_TIME, ONE_HOUR, ...regularSpeeds];
+// The 80 d/s step bridges the gap between 20 d/s and a year per second.
+export const allSpeeds = [...solarSpeeds, 20, ...[...YEAR_RATES, ...DEEP_RATES].map((y) => y * ONE_YEAR)];
 export const yearRateLabel = (years: number, compact = false) =>
   (years >= 1e9
     ? years / 1e9 + 'B'

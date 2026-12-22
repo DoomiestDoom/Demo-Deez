@@ -344,6 +344,19 @@ test('catalog views include moon names, system flags and barycenters', async () 
   }
 });
 
+test('a TNO companion and its 80 d/s playback rate survive short and exact links', async () => {
+  globalThis.location = new URL('https://orbitona.com/');
+  const state = referenceScene(0);
+  state.catalog = { group: 'kuiper', name: '2006 CH69', system: true, satellite: 'Companion', wide: false };
+  state.settings.timeScale = 20;
+  for (const link of [viewUrl(state, calendar, true), await shareUrl(state, calendar)]) {
+    const restored = await readSharedSnapshot(link, calendar);
+    assert.equal(restored.settings.timeScale, 20);
+    assert.equal(restored.catalog.name, '2006 CH69');
+    assert.equal(restored.catalog.satellite, 'Companion');
+  }
+});
+
 test('short views reject damaged tokens and leave edited scenes for exact snapshots', async () => {
   globalThis.location = new URL('https://orbitona.com/');
   const state = referenceScene(45);

@@ -3,14 +3,15 @@ import type { CatalogGroup } from '../types.ts';
 import {
   fromElements,
   orbitAt,
+  orbitShape,
   osculatingElements,
   satellitePosition,
   catalogEntries,
   type CatalogEntry,
 } from './catalog.ts';
-import { MAX_DAY } from './calendar.ts';
+import { allSpeeds, MAX_DAY, ONE_YEAR, regularSpeeds } from './calendar.ts';
 import { AU_KM, SOLAR_DATA } from './solarData.ts';
-import { KM_PER_UNIT } from './solar.ts';
+import { DAYS_PER_SECOND, KM_PER_UNIT } from './solar.ts';
 import {
   FUTURE_ANCHOR_END,
   solarAge,
@@ -116,6 +117,19 @@ export function hasPath(m: Member) {
   return !!(m.id || m.orbit);
 }
 
+const companionSpeeds = allSpeeds.filter((rate) => rate >= regularSpeeds[0] && rate <= ONE_YEAR);
+
+// Aim for the familiar Pluto–Charon playback time. Compare factors so
+// half and twice the target speed count as equally far from it.
+export function companionPlayback(periodDays: number, reference: boolean) {
+  const target = periodDays / (16 * DAYS_PER_SECOND);
+  const rates = reference ? companionSpeeds : regularSpeeds;
+  const error = (rate: number) => Math.abs(Math.log(rate / target));
+  const rate = rates.reduce((best, r) => error(r) < error(best) ? r : best);
+  const daysPerSecond = rate * DAYS_PER_SECOND;
+  return { rate, daysPerSecond, seconds: periodDays / daysPerSecond };
+}
+
 export function companionList() {
   const rows = systemFor('Pluto')!.moons.map((moon) => ({ host: 'Pluto', moon }));
   for (const record of catalog) {
@@ -209,4 +223,15 @@ export function localKm(system: MoonSystem, member: Member, day: number) {
     if (moon.orbit?.massFraction) point.addScaledVector(orbitAt(moon.orbit, day), -moon.orbit.massFraction);
   }
   return point.multiplyScalar(KM_PER_UNIT);
+}
+
+// Use the same origin for the moving mark and the fitted limits. Paha's
+// separation is measured from the center of mass of the inner pair.
+export function companionRange(moon: Member, day: number) {
+  if (!moon.orbit) return;
+  const distanceKm = orbitAt(moon.orbit, day).length() * KM_PER_UNIT;
+  const { nearestKm, farthestKm } = orbitShape(moon.orbit);
+  const span = farthestKm - nearestKm;
+  const fraction = span ? Math.max(0, Math.min(1, (distanceKm - nearestKm) / span)) : 0;
+  return { distanceKm, nearestKm, farthestKm, fraction };
 }

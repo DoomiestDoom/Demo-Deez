@@ -385,6 +385,18 @@ stay visible while you browse, search or edit settings.
   **Confirmed** includes unnamed binaries. **Orbits** selects companions with
   plotted paths. **All** includes candidates. For companions without a complete
   orbit, the catalog shows available data and compares estimated diameters.
+- Try **TNO moons → Orbits → Catalog order → Longest period**. Choose
+  **2001 QW322** and press **Play orbit**. The companion takes about 18
+  years to go around once. At one year per second, that takes about 18
+  seconds to watch. Its separation ranges from 56,072 to 151,245 km.
+  Watch the white dot move along the scale as the pair draws together
+  and moves apart. **Pause orbit** stops the clock. **TNO moons** returns
+  to the same row with your search, filter and sort order intact.
+- **Play orbit** uses the Solar System clock. It picks a playback speed
+  for the selected companion and shows the approximate time per turn.
+  The 20× setting advances 80 days per second. Edited systems stay at
+  5× or below. Playback continues at the chosen speed when you leave
+  the panel, until you pause or change it.
 - **View options → Camera → Pluto** opens a close-up directly.
   **Moons & belts → Kuiper belt & TNOs** also finds trans-Neptunian objects
   by their companions' names.

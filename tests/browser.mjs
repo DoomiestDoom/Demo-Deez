@@ -758,6 +758,7 @@ async function checkGuide(page, button, activate) {
       assert.match(await guide.locator('#guide-description').textContent(), /Rewind history/);
     }
     if (step.name === 'Moons & belts') {
+      assert.match(await guide.locator('#guide-description').textContent(), /TNO moons.*Orbits.*Longest period.*QW322.*18 seconds/);
       assert.match(await guide.locator('#guide-description').textContent(), /Jupiter.*Moon balance.*Play orbit/);
     }
     if (step.name === 'Exoplanets') {
@@ -890,6 +891,51 @@ function offlineTest(title, run) {
     assert.deepEqual(errors, []);
   });
 }
+
+offlineTest(
+  'offline TNO moons sort by period, play at the selected pace and return to the same row',
+  async ({ page, button, activate }) => {
+    await activate('Skip tour');
+    await activate('Reset system');
+    await activate('Moons & belts');
+    await page.locator('.catalog .choice').filter({ hasText: 'TNO moons' }).press('Enter');
+    await activate('Orbits');
+    const sort = page.getByRole('combobox', { name: 'Sort orbits' });
+    const rows = page.locator('[data-companion]');
+    await sort.selectOption('Shortest period');
+    assert.match(await rows.first().textContent(), /Hiisi.*45\.763 h/);
+    await activate('Show more');
+    assert.equal(await rows.count(), 59);
+    assert.match(await rows.last().textContent(), /2001 QW322.*18\.043 yr/);
+    await rows.last().press('Enter');
+    await button('Play orbit · 1 yr/s').waitFor();
+    const separation = page.locator('.tno-motion dd');
+    assert.equal(await separation.textContent(), '101,744.4 km');
+    assert.deepEqual(await page.locator('.tno-range b').allTextContents(), ['56,071.6 km', '151,245.2 km']);
+    assert.match(await page.locator('#tno-duration').textContent(), /18 s per orbit at 1 yr\/s/);
+    await button('Play orbit · 1 yr/s').tap();
+    await page.waitForFunction(() => document.querySelector('.tno-motion dd')?.textContent !== '101,744.4 km');
+    await activate('Pause orbit');
+    assert.equal(await button('Playback speed').textContent(), '1 yr/s');
+    await activate('TNO moons');
+    await page.locator('[data-companion="2001 QW322/Companion"]:focus').waitFor();
+    assert.ok(await rows.last().evaluate((row) => {
+      const box = row.getBoundingClientRect();
+      const panel = row.closest('.panel-content').getBoundingClientRect();
+      return box.top >= panel.top - 1 && box.bottom <= panel.bottom + 1;
+    }));
+    assert.equal(await sort.inputValue(), 'Shortest period');
+    assert.equal(await rows.count(), 59);
+    await sort.selectOption('Longest period');
+    assert.equal(await rows.count(), 30);
+    assert.match(await rows.first().textContent(), /2001 QW322/);
+    await page.getByRole('searchbox').fill('CH69');
+    await rows.first().press('Enter');
+    await activate('Play orbit · 80 d/s');
+    await activate('Pause orbit');
+    assert.equal(await button('Playback speed').textContent(), '20×');
+  },
+);
 
 offlineTest(
   'offline first-use tour, discovery flybys and postcard downloads',

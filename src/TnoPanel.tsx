@@ -1,8 +1,13 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Focus, Orbit, Pause, Play, Search } from 'lucide-react';
+import { ONE_YEAR } from './engine/calendar';
+import { periodOrders, type PeriodOrder } from './engine/catalog';
 import { isPlutoDate } from './engine/pluto';
+import { OrbitOrderSelect, period } from './OrbitOrderSelect';
 import {
   companionList,
+  companionPlayback,
+  companionRange,
   hasPath,
   localKm,
   pairCenter,
@@ -107,33 +112,66 @@ function CompanionInfo({ row }: { row: CompanionEntry }) {
   );
 }
 
+// A plotted system replaces the index while it's open. Keep the visitor's
+// list and return position on the parent panel for both kinds of detail.
+export function useTnoIndex() {
+  const [query, search] = useState('');
+  const [limit, more] = useState(30);
+  const [filter, setFilter] = useState('Confirmed');
+  const [order, sort] = useState<PeriodOrder>('Catalog order');
+  const previous = useRef<{ key: string; scroll: number } | null>(null);
+  return { query, search, limit, more, filter, setFilter, order, sort, previous };
+}
+
+const companionKey = ({ host, moon }: CompanionEntry) => host + '/' + moon.name;
+
 export function TnoIndex({
   select,
   back,
-  query,
-  search,
+  index,
   detail,
   show,
 }: {
   select: Select;
   back: () => void;
-  query: string;
-  search: (s: string) => void;
+  index: ReturnType<typeof useTnoIndex>;
   detail?: CompanionEntry;
   show: (entry?: CompanionEntry) => void;
 }) {
-  const [limit, more] = useState(30);
-  const [filter, setFilter] = useState('Confirmed');
+  const { query, search, limit, more, filter, setFilter, order, sort, previous } = index;
+  const head = useRef<HTMLButtonElement>(null);
   const term = searchKey(query);
-  const matches = records.filter(
-    ({ host, moon }) =>
-      (!term || searchMoon(host, moon, term)) &&
-      (filter === 'All' || (filter === 'Orbits' ? hasPath(moon) : moon.record?.status !== 'probable')),
-  );
+  const plotted = filter === 'Orbits';
+  const matches = useMemo(() => {
+    const list = records.filter(
+      ({ host, moon }) =>
+        (!term || searchMoon(host, moon, term)) &&
+        (filter === 'All' || (plotted ? hasPath(moon) : moon.record?.status !== 'probable')),
+    );
+    if (plotted && order !== 'Catalog order') {
+      const direction = order === 'Shortest period' ? 1 : -1;
+      list.sort((a, b) => direction * (a.moon.periodDays! - b.moon.periodDays!));
+    }
+    return list;
+  }, [term, filter, plotted, order]);
+  useLayoutEffect(() => {
+    const panel = head.current?.closest('.panel-content');
+    if (!panel) return;
+    const last = previous.current;
+    // React can run mount effects twice. Keep a row already restored in view.
+    if (!last && panel.querySelector('[data-companion]:focus')) return;
+    panel.scrollTop = !detail && last ? last.scroll : 0;
+    if (!last) return;
+    if (detail) return head.current?.focus({ preventScroll: true });
+    const row = panel.querySelector<HTMLButtonElement>(`[data-companion="${CSS.escape(last.key)}"]`);
+    (row ?? head.current)?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'nearest' });
+    previous.current = null;
+  }, [detail, previous]);
   if (detail)
     return (
       <>
-        <button className="catalog-back" onClick={() => show(undefined)}>
+        <button ref={head} className="catalog-back" onClick={() => show(undefined)}>
           <ArrowLeft /> TNO moons
         </button>
         <CompanionInfo row={detail} />
@@ -152,7 +190,7 @@ export function TnoIndex({
     );
   return (
     <>
-      <button className="catalog-back" onClick={back}>
+      <button ref={head} className="catalog-back" onClick={back}>
         <ArrowLeft /> Moons &amp; belts
       </button>
       <div className="system-views">
@@ -182,23 +220,31 @@ export function TnoIndex({
           }}
         />
       </label>
-      <div className="row catalog-legend">
-        <span role="status">
-          {matches.length} {matches.length === 1 ? 'companion' : 'companions'}
-        </span>
-        <span>
-          {filter === 'All'
-            ? 'Including candidates'
-            : filter === 'Orbits'
-              ? 'With plotted orbits'
-              : 'Confirmed'}
-        </span>
+      <div className={plotted ? 'row catalog-order' : 'row catalog-legend'}>
+        {plotted && (
+          <OrbitOrderSelect orders={periodOrders} order={order} change={(next) => {
+            sort(next);
+            more(30);
+          }} />
+        )}
+        <div>
+          <span role="status">
+            {matches.length} {matches.length === 1 ? 'companion' : 'companions'}
+          </span>
+          {plotted && matches.length > 0 && <strong>Orbit period</strong>}
+        </div>
+        {!plotted && <span>{filter === 'All' ? 'Including candidates' : 'Confirmed'}</span>}
       </div>
       {matches.slice(0, limit).map((row) => (
         <button
           className="choice"
-          key={row.host + '/' + row.moon.name}
+          key={companionKey(row)}
+          data-companion={companionKey(row)}
           onClick={() => {
+            previous.current = {
+              key: companionKey(row),
+              scroll: head.current?.closest('.panel-content')?.scrollTop ?? 0,
+            };
             if (hasPath(row.moon))
               select({
                 group: 'kuiper',
@@ -217,7 +263,7 @@ export function TnoIndex({
               {row.moon.record?.centaur ? ' · Centaur' : ''}
             </small>
           </span>
-          <span className="catalog-stat">{status(row.moon)}</span>
+          <span className="catalog-stat">{plotted ? period(row.moon.periodDays!) : status(row.moon)}</span>
           <ChevronRight />
         </button>
       ))}
@@ -278,27 +324,36 @@ interface SystemProps {
   select: Select;
   days: number;
   system: MoonSystem;
-  play: () => void;
-  playing: boolean;
+  play: (rate: number) => void;
+  speed: number;
+  reference?: boolean;
   back: () => void;
   fromIndex: boolean;
 }
 
-export function SystemPanel({ focus, select, days, system, play, playing, back, fromIndex }: SystemProps) {
+export function SystemPanel({
+  focus, select, days, system, play, speed, reference = false, back, fromIndex,
+}: SystemProps) {
   const { primary, moons } = system;
   const pluto = primary.id === 999;
   const paths = moons.filter(hasPath);
   const body = paths.find((m) => m.name === focus.satellite) ?? primary;
   const active = (pluto && !focus.wide) || body === primary ? paths[0] : body;
   const pair = pluto && !focus.wide;
+  const { rate, daysPerSecond, seconds } = companionPlayback(active.periodDays!, reference);
+  const pace = rate === ONE_YEAR ? '1 yr/s'
+    : daysPerSecond < 1 ? (daysPerSecond * 24).toFixed(1) + ' h/s' : daysPerSecond + ' d/s';
+  const duration = seconds < 60 ? Math.round(seconds) + ' s' : (seconds / 60).toFixed(1) + ' min';
   const head = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const parent = head.current?.closest('.panel-content');
     if (parent) parent.scrollTop = 0;
-  }, [focus]);
-  const origin = localKm(system, primary, days);
-  const center = pluto ? pairCenter(days) : null;
-  const pos = localKm(system, active, days);
+    if (fromIndex) head.current?.focus({ preventScroll: true });
+  }, [focus, fromIndex]);
+  const center = pluto ? pairCenter(days) : undefined;
+  const origin = pair && localKm(system, primary, days);
+  const pos = pair && localKm(system, active, days);
+  const range = companionRange(active, days);
   const show = (m: Member, closeUp = false) =>
     select({
       group: 'kuiper',
@@ -356,7 +411,7 @@ export function SystemPanel({ focus, select, days, system, play, playing, back, 
         </>
       ) : (
         <>
-          {pair && center ? (
+          {origin && pos && center ? (
             <>
               <p className="center-key">
                 <i /> Shared center of mass
@@ -380,35 +435,46 @@ export function SystemPanel({ focus, select, days, system, play, playing, back, 
                 </div>
               </dl>
             </>
-          ) : !pluto ? (
-            <>
-              <dl>
-                <div>
-                  <dt>From {primary.name}</dt>
-                  <dd>{km(pos.distanceTo(origin))}</dd>
-                </div>
-                <div>
-                  <dt>Orbit period</dt>
-                  <dd>{daysText(active.periodDays!)}</dd>
-                </div>
-                <div>
-                  <dt>Semimajor axis</dt>
-                  <dd>{km(active.axisKm!)}</dd>
-                </div>
-              </dl>
-            </>
           ) : null}
-          <button className="primary" onClick={play}>
-            {playing ? (
-              <>
-                <Pause /> Pause orbit
-              </>
-            ) : (
-              <>
-                <Play /> Play orbit · 9.6 h/s
-              </>
+          <div className="tno-motion">
+            {range && (
+              <div>
+                <dl>
+                  <div>
+                    <dt>From {active.relativeToInnerPair ? 'inner pair center' : primary.name}</dt>
+                    <dd>{km(range.distanceKm)}</dd>
+                  </div>
+                </dl>
+                {range.farthestKm > range.nearestKm && (
+                  <div className="tno-range">
+                    <div aria-hidden="true"><i style={{ width: range.fraction * 100 + '%' }} /></div>
+                    <span>Nearest <b>{km(range.nearestKm)}</b></span>
+                    <span>Farthest <b>{km(range.farthestKm)}</b></span>
+                  </div>
+                )}
+              </div>
             )}
-          </button>
+            <div>
+              <button className="primary tno-play" aria-describedby="tno-duration" onClick={() => play(rate)}>
+                {speed === rate ? <><Pause /> Pause orbit</> : <><Play /> Play orbit · {pace}</>}
+              </button>
+              <p id="tno-duration">
+                {pluto && !pair && active.name + ' · '}About {duration} per orbit at {pace}
+              </p>
+            </div>
+          </div>
+          {range && (
+            <dl>
+              <div>
+                <dt>Orbit period</dt>
+                <dd>{daysText(active.periodDays!)}</dd>
+              </div>
+              <div>
+                <dt>Semimajor axis</dt>
+                <dd>{km(active.axisKm!)}</dd>
+              </div>
+            </dl>
+          )}
           <div className="row catalog-legend">
             <span>Close-ups</span>
             <span>Orbit period</span>

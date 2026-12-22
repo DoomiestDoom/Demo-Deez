@@ -76,8 +76,9 @@ import {
   REAL_TIME,
   solarClock,
   todayTDB,
-  YEAR_RATES,
-  DEEP_RATES,
+  regularSpeeds,
+  solarSpeeds,
+  allSpeeds,
   yearRateLabel,
   MAX_DAY,
 } from './engine/calendar';
@@ -89,9 +90,6 @@ interface InstallPrompt extends Event {
 const offline = location.protocol === 'file:';
 // A fullscreen launch from the home screen has no document.fullscreenElement.
 const fullscreenWindow = window.matchMedia('(display-mode: fullscreen)');
-const regularSpeeds = [0.1, 0.25, 0.5, 1, 2, 3, 5];
-const solarSpeeds = [REAL_TIME, ONE_HOUR, ...regularSpeeds];
-const allSpeeds = [...solarSpeeds, ...[...YEAR_RATES, ...DEEP_RATES].map((y) => y * ONE_YEAR)];
 function speedLabel(speed: number) {
   if (speed === REAL_TIME) return 'Real time';
   if (speed === ONE_HOUR) return '1 h/s';
@@ -357,11 +355,13 @@ export default function App() {
     favoriteFlybys.ids,
   );
   const aiming = !!stats?.aim;
-  // Keep the whole-system readings visible while watching the moons change sides.
+  // Keep live readings and the pause button in reach on touch screens.
   const focus = stats?.solarView?.focus;
-  const readingMoonOffsets = menu === 'catalog' && focus?.center && !focus.name &&
-    typeof focus.group === 'number' && focus.group >= 4;
-  const idle = useIdleControls(!stats || error || hide || browsing || aiming || tour.active || !!readingMoonOffsets);
+  const readingMoons = (menu === 'catalog' || companion) && (
+    (focus?.system && !focus.closeUp) ||
+    (focus?.center && !focus.name && typeof focus.group === 'number' && focus.group >= 4)
+  );
+  const idle = useIdleControls(!stats || error || hide || browsing || aiming || tour.active || !!readingMoons);
   const timer = useRef(0);
   const event = useRef(0);
   const notify = useCallback((message: string) => {
@@ -375,6 +375,10 @@ export default function App() {
   );
   const change = useCallback(
     (patch: Partial<EngineSettings>) => {
+      // An edit can precede the next HUD refresh. Keep fast playback
+      // out of the sandbox even if the old speed button is still visible.
+      if (patch.timeScale !== undefined && patch.timeScale > 5 && !engine.current?.isReference)
+        patch = { ...patch, timeScale: 5 };
       engine.current?.updateSettings(patch);
       sync(patch);
     },
@@ -943,7 +947,7 @@ export default function App() {
             )}
             <button
               data-step={4}
-              data-guide="Sort moons and belt objects by period or orbit shape. Try Jupiter → Shared center of mass → Moon balance. Play orbit to see which moons add to Jupiter’s offset and which cancel part of it. Tap a moon to see the pair alone."
+              data-guide="In TNO moons → Orbits, change Catalog order to Longest period. Open 2001 QW322 and choose Play orbit to watch 18 years in about 18 seconds. For Jupiter, try Shared center of mass → Moon balance → Play orbit."
               aria-pressed={!!stats.solarView.focus && stats.solarView.focus.group !== 0}
               onClick={() => {
                 if (stats.solarView?.focus?.group === 0) simulation?.solarRegion(false);
@@ -1250,12 +1254,10 @@ export default function App() {
             jump={(day) => simulation.goToDay(day)}
             showOrbits={settings.showOrbits}
             enableOrbits={() => change({ showOrbits: true })}
-            speed={settings.paused ? 0 : settings.timeScale}
-            playCenter={(rate) =>
-              change({ timeScale: rate, paused: !settings.paused && settings.timeScale === rate })
+            speed={settings.paused || settings.watchSun ? 0 : settings.timeScale}
+            play={(rate) =>
+              change({ timeScale: rate, paused: !settings.paused && !settings.watchSun && settings.timeScale === rate })
             }
-            playing={!settings.paused && settings.timeScale === 0.1}
-            play={() => change({ timeScale: 0.1, paused: !settings.paused && settings.timeScale === 0.1 })}
           />
         )}
         {menu === 'date' && simulation && stats?.solarView && (

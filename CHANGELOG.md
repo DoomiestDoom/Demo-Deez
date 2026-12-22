@@ -1,5 +1,13 @@
 # Orbitona changelog
 
+## 2026-12-22
+
+- **TNO moons** now matches playback to each of the 59 plotted orbits.
+  Choose **Orbits → Longest period** to watch the companion of 2001 QW322
+  complete a turn in about 18 seconds. A moving marker shows the separation
+  on 54 fitted ellipses. Returning to the list keeps your search, sort
+  order and place.
+
 ## 2026-12-21
 
 - **Moon balance** shows how individual moons shift the shared center of

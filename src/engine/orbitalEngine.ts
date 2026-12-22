@@ -958,6 +958,10 @@ export class OrbitalEngine {
     this.visit?.resume(this.lastFrameTime);
   }
 
+  public get isReference() {
+    return this.reference;
+  }
+
   // The unedited reference bodies are already covered by the object catalog.
   public get searchBodies(): readonly SceneBody[] | undefined {
     return this.reference ? undefined : this.bodies;

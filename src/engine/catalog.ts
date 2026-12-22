@@ -136,9 +136,9 @@ export function catalogTitle(group: CatalogGroup) {
       : SOLAR_DATA[group].name + ' moons';
 }
 
-export const orbitOrders = [
-  'Catalog order', 'Shortest period', 'Longest period', 'Most eccentric', 'Most circular',
-] as const;
+export const periodOrders = ['Catalog order', 'Shortest period', 'Longest period'] as const;
+export type PeriodOrder = (typeof periodOrders)[number];
+export const orbitOrders = [...periodOrders, 'Most eccentric', 'Most circular'] as const;
 export type OrbitOrder = (typeof orbitOrders)[number];
 
 export function orderOrbits(entries: readonly CatalogEntry[], order: OrbitOrder) {

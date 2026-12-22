@@ -1013,6 +1013,7 @@ offlineTest(
     const endor = await page.locator('.sw-globe').screenshot();
     await button('Inspect unidentified object near Endor').tap();
     await chart.getByRole('heading', { name: 'Death Star' }).waitFor();
+    assert.equal(await chart.locator('.sw-scanner').count(), 0, 'The bonus signal is still hidden');
     assert.ok(!endor.equals(await page.locator('.sw-globe').screenshot()));
     await activate('Back to Endor');
     await chart.getByRole('heading', { name: 'Endor' }).waitFor();
@@ -1038,6 +1039,80 @@ offlineTest(
     await activate('Close Star Wars galaxy');
     await button('Pause').waitFor();
     await count(10);
+  },
+);
+
+offlineTest(
+  'offline Star Wars signal hunt, clue trail, saved log and final contact',
+  async ({ page, button, activate }) => {
+    await activate('Skip tour');
+    await activate('Solar System');
+    await activate('Star Wars galaxy');
+    const chart = page.getByRole('dialog', { name: 'Star Wars galaxy' });
+    const log = page.getByRole('dialog', { name: 'Signal log' });
+    const scan = async () => {
+      const turn = chart.locator('.sw-nudge');
+      for (let i = 0; i < 9 && await turn.count(); i++) await turn.press('Enter');
+      assert.equal(await chart.locator('.sw-reading span').textContent(), '100%');
+      await activate('Decode signal');
+      await chart.locator('.sw-info .sw-transmission').waitFor();
+    };
+    await activate('Jump to Tatooine');
+    await activate('Signal scanner');
+    assert.equal(await chart.locator('.sw-reticle').count(), 0);
+    await activate('Signal scanner');
+    const globe = chart.locator('.sw-globe');
+    const { x, y, width } = await globe.boundingBox();
+    await page.mouse.move(x + width * 0.5, y + width * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(x + width * 0.29, y + width * 0.66, { steps: 3 });
+    await page.mouse.up();
+    await button('Decode signal').waitFor();
+    await globe.press('ArrowRight');
+    assert.equal(await button('Decode signal').count(), 0);
+    await globe.press('ArrowLeft');
+    await globe.press('Enter');
+    assert.match(await chart.locator('.sw-transmission').textContent(), /city on stilts/);
+    await activate('Close Star Wars galaxy');
+    await page.reload();
+    await activate('Solar System');
+    await activate('Star Wars galaxy');
+    assert.match(await button('Signal log').textContent(), /1\/12/);
+    assert.equal(await button('Tatooine').getAttribute('data-decoded'), 'true');
+    await activate('Signal log');
+    assert.match(await log.textContent(), /Mos Eisley antenna/);
+    await page.keyboard.press('Escape');
+    await chart.locator('.sw-open-log:focus').waitFor();
+    await button('Reveal').tap();
+    await button('Jump to Kamino').tap();
+    await scan();
+    await activate('Galaxy map');
+    assert.equal(await chart.locator('.sw-trail').count(), 1);
+    const rest = ['Bespin', 'Mustafar', 'Hoth', 'Yavin 4', 'Coruscant', 'Mandalore', 'Kashyyyk', 'Dagobah', 'Naboo', 'Endor'];
+    for (const name of rest) {
+      await activate('Reveal');
+      assert.equal(await button(name).getAttribute('aria-pressed'), 'true');
+      await activate('Jump to ' + name);
+      await scan();
+      if (name !== 'Endor') await activate('Galaxy map');
+    }
+    assert.match(await chart.locator('.sw-last').textContent(), /grey sphere/);
+    await button('Inspect unidentified object near Endor').tap();
+    await scan();
+    await chart.getByText('Courier found', { exact: true }).waitFor();
+    await activate('Signal log');
+    assert.equal(await log.locator('.sw-transmission').count(), 13);
+    await activate('Start over');
+    await log.locator('.sw-log-reset .sw-back:focus').waitFor();
+    await activate('Keep log');
+    await log.locator('.sw-reset:focus').waitFor();
+    assert.equal(await log.locator('.sw-transmission').count(), 13);
+    await activate('Start over');
+    await activate('Erase and restart');
+    assert.equal(await chart.locator('[data-decoded]').count(), 0);
+    assert.match(await button('Signal log').textContent(), /0\/12/);
+    await button('Jump to Tatooine').waitFor();
+    await activate('Close Star Wars galaxy');
   },
 );
 

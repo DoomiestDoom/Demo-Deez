@@ -2,6 +2,9 @@
 
 ## 2026-12-22
 
+- **Star Wars galaxy** has a missing courier to find. Turn each globe
+  to track a signal, decode the illustrated message and follow its clue
+  to another world. The signal log keeps your progress across all 12 worlds.
 - **TNO moons** now matches playback to each of the 59 plotted orbits.
   Choose **Orbits → Longest period** to watch the companion of 2001 QW322
   complete a turn in about 18 seconds. A moving marker shows the separation

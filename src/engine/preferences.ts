@@ -1,6 +1,6 @@
 export type PreferenceStore = Pick<Storage, 'getItem' | 'setItem'>;
 export type TourProgressKey = 'tour.v1' | `tour.v1.${string}`;
-type Preference = 'guide' | 'hdr' | 'skyMode' | 'screensaver' | TourProgressKey | 'favoriteFlybys';
+type Preference = 'guide' | 'hdr' | 'skyMode' | 'screensaver' | TourProgressKey | 'favoriteFlybys' | 'signalLog.v1';
 
 // Read the previous installation's settings in place. A new value always
 // wins, including explicitly re-enabling a feature that was off before.

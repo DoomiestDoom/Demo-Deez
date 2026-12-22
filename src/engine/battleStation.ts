@@ -1,6 +1,8 @@
 import { Mesh, ShaderMaterial, SphereGeometry } from 'three';
 
-const dish = 'const vec3 axis = normalize(vec3(-.30, .40, .866));';
+export const dishAxis = [-0.3, 0.4, 0.866] as const;
+export const dishRim = 0.948;
+const dish = `const vec3 axis = normalize(vec3(${dishAxis.join(', ')}));`;
 
 // Reflect a spherical cap into the hull. The dish and the equatorial
 // groove keep their depth when the station turns into profile.
@@ -16,8 +18,8 @@ export function battleStation() {
         grid = uv;
         vec3 p = position, n = normal;
         float cap = dot(p, axis);
-        if (cap > .948) {
-          p -= 2. * (cap - .948) * axis;
+        if (cap > ${dishRim}) {
+          p -= 2. * (cap - ${dishRim}) * axis;
           n = 2. * cap * axis - n;
         }
         p.xz *= .98 + .02 * smoothstep(0., .016, abs(p.y));

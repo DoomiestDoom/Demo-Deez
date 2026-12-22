@@ -51,6 +51,7 @@ import { CatalogPanel } from './CatalogPanel';
 import { GalaxyDisks } from './GalaxyDisks';
 import { MilkyWay, GalaxyIcon } from './MilkyWay';
 import { StarWarsGalaxy } from './StarWarsGalaxy';
+import { useSignalLog } from './SignalLog';
 import { dateDescription, SolarDate } from './SolarDate';
 import { MoonDisc } from './MoonPortrait';
 import { phaseLabel } from './MoonCalendar';
@@ -311,6 +312,7 @@ export default function App() {
   const [discovery, setDiscovery] = useState<{ card?: SharedPostcard; hash?: string }>();
   const discovering = !!discovery;
   const favoriteFlybys = useFavoriteFlybys();
+  const signalLog = useSignalLog();
   const [comparison, compare] = useState<{
     kind: 'size' | 'drop';
     initial: number;
@@ -1291,7 +1293,7 @@ export default function App() {
               }}
             >
               <GalaxyIcon />
-              <span>Star Wars galaxy<small>Jump between 12 fictional worlds</small></span>
+              <span>Star Wars galaxy<small>Track signals on 12 fictional worlds</small></span>
               <ChevronRight />
             </button>
           </Panel>
@@ -1476,6 +1478,7 @@ export default function App() {
       {menu === 'star-wars' && simulation && (
         <StarWarsGalaxy
           engine={simulation}
+          log={signalLog}
           close={() => {
             close();
             requestAnimationFrame(() => systemsButton.current?.focus({ preventScroll: true }));

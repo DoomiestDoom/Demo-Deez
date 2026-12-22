@@ -725,9 +725,21 @@ the solar neighborhood the sample favors bright stars.
 ## Visit the Star Wars galaxy
 
 Open the scene menu (usually **Solar System**) and choose **Star Wars galaxy**.
-Start at Coruscant and choose **Jump to Tatooine** to see its twin suns,
-or pick another of the 12 worlds on the chart. Drag the globe to turn it.
-Choose **Galaxy map** to plan the next jump from your new location.
+Choose **Jump to Tatooine** to see its twin suns, or visit any of the
+12 worlds on the chart. Use **Galaxy map** to plan your next jump.
+
+To find the missing courier, follow the arrow in the scanner. Drag the
+globe or use the **Turn** button until the beacon sits inside the ring.
+At 100%, tap the beacon, choose **Decode signal** or press Enter with
+the globe focused. The message contains a clue to another world. Match
+it to the descriptions on the map, or choose **Reveal** for help.
+
+You can find the signals in any order. Open **Signal log** (the radio
+icon) to reread the illustrated messages or start over. Recover all 12
+to pick up a final transmission. Progress stays in this browser when
+local storage is available. With storage blocked it lasts until reload.
+For a clear view, toggle the scanner beside the world name. Scanner
+tones follow **Sound effects** in Preferences.
 
 On the map, use the left and right arrows to change destinations. With
 the globe focused, the arrow keys rotate it. Escape returns to the map

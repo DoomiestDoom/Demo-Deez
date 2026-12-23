@@ -1,6 +1,6 @@
 # Orbitona
 
-[Launch Orbitona](https://doomiestdoom.github.io/Demo-Deez/) · [Standalone edition](https://doomiestdoom.github.io/Demo-Deez/Orbitona.html) · [Changelog](CHANGELOG.md)
+[Launch Orbitona](https://orbitona.com/) · [Standalone edition](https://orbitona.com/Orbitona.html) · [Changelog](CHANGELOG.md)
 
 Orbitona is a 3D space explorer and gravity sandbox. Follow a moon, trace the
 planets' paths through the Milky Way, visit exoplanets, or launch a
@@ -12,7 +12,7 @@ planet and see how its gravity changes the system.
 
 ## Open Orbitona
 
-In Chrome, open the [live app](https://doomiestdoom.github.io/Demo-Deez/)
+In Chrome, open the [live app](https://orbitona.com/)
 and select **Settings → Preferences → Install Orbitona** when offered, or
 use Chrome's install icon in the address bar. Let the first online load
 finish before going offline. Close older Orbitona tabs and windows to
@@ -1252,13 +1252,13 @@ picker covers their visible buttons, and every step works before publishing.
 
 ## Publish to GitHub Pages
 
-Every push to `main` starts the [Pages workflow](https://github.com/DoomiestDoom/Demo-Deez/actions/workflows/pages.yml).
+Every push to `main` starts the [Pages workflow](https://github.com/DoomiestDoom/Orbitona/actions/workflows/pages.yml).
 It installs dependencies from the lockfile, runs the unit tests, builds both
 editions and tests the standalone file in Chrome. GitHub Pages publishes
 `dist/` only after all checks pass.
 
 To redeploy the current `main`, select **Run workflow** on the workflow page.
-Check [revision.txt](https://doomiestdoom.github.io/Demo-Deez/revision.txt)
+Check [revision.txt](https://orbitona.com/revision.txt)
 for the commit currently served by Pages.
 
 ## Verification

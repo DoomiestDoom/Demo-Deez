@@ -2,13 +2,53 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { MAX_DAY, MIN_DAY, PlanetCalendar, dayOf, isoDay } from '../src/engine/calendar.ts';
-import { moonAt, moonEvents, moonMonth, moonPhase } from '../src/engine/moonPhase.ts';
+import { MAX_DAY, MIN_DAY, PlanetCalendar, dayOf, isoDay, solarClock } from '../src/engine/calendar.ts';
+import { moonArcminutes, moonAt, moonDistances, moonEvents, moonMonth, moonPhase } from '../src/engine/moonPhase.ts';
 import { PlanetPaths } from '../src/engine/planetPaths.ts';
 import { KM_PER_UNIT, solarBodies } from '../src/engine/solar.ts';
 
 const calendar = new PlanetCalendar(readFileSync(new URL('../src/engine/planetEpochs.bin', import.meta.url)));
 const paths = new PlanetPaths(calendar);
+
+test('January 2026 has two perigees and one apogee, each at the local extreme minute', () => {
+  const { samples, events } = moonDistances(paths, dayOf('2026-01-01'), 31);
+  assert.equal(samples.length, 125);
+  assert.deepEqual(events.map(({ day, kind }) => {
+    const km = moonAt(calendar, day).distanceKm;
+    for (const offset of [-1, 1]) {
+      const t = day + offset / 1440;
+      const neighbor = paths.positionAt(3, t).distanceTo(paths.positionAt(9, t));
+      const center = paths.positionAt(3, day).distanceTo(paths.positionAt(9, day));
+      assert.ok(kind === 'Perigee' ? center < neighbor : center > neighbor);
+    }
+    const angle = moonArcminutes(km);
+    assert.ok(Math.abs(Math.sin(angle * Math.PI / 21600) * km - 1737.4) < 1e-9);
+    return [kind, isoDay(day), solarClock(day), Math.round(km), angle.toFixed(2)];
+  }), [
+    ['Perigee', '2026-01-01', '21:46:00', 360348, '33.15'],
+    ['Apogee', '2026-01-13', '20:48:00', 405438, '29.46'],
+    ['Perigee', '2026-01-29', '21:47:00', 365871, '32.65'],
+  ]);
+});
+
+test('the distance chart includes the final second and assigns near-midnight passes to just one month', () => {
+  const month = (iso, days) => {
+    const first = dayOf(iso);
+    const { samples, events } = moonDistances(paths, first, days);
+    assert.equal(samples[0].day, first);
+    assert.equal(samples.at(-1).day, first + days - 1 / 86400);
+    assert.ok(samples.every(({ day, km }) => day >= MIN_DAY && day <= MAX_DAY && km > 350000 && km < 410000));
+    assert.ok(events.every(({ day }) => day >= first && day < first + days));
+    return events.map(({ day, kind }) => [isoDay(day), solarClock(day), kind]);
+  };
+  assert.equal(month('1850-01-01', 31).length, 2);
+  assert.equal(month('2149-12-01', 31).length, 2);
+  assert.deepEqual(month('1909-04-01', 30).at(-1), ['1909-04-30', '23:59:00', 'Apogee']);
+  assert.equal(month('1909-05-01', 31)[0][2], 'Perigee');
+  assert.equal(month('2052-08-01', 31).at(-1)[2], 'Perigee');
+  assert.deepEqual(month('2052-09-01', 30)[0], ['2052-09-01', '00:03:00', 'Apogee']);
+  assert.deepEqual(month('2135-02-01', 28), [['2135-02-16', '15:03:00', 'Apogee']]);
+});
 
 test('the time slider previews the Moon at the entered second, including before the epoch', () => {
   const leap = dayOf('2000-02-29');

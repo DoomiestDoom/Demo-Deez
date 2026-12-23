@@ -496,10 +496,28 @@
   }
 }
 @media (max-height: 340px) {
-  .distance-dates {
+  .approaches .distance-dates {
     display: none;
   }
   .app .panel.approaches {
     padding-block: 4px 8px;
+  }
+}
+@media (forced-colors: active) {
+  .distance-graph svg, .distance-graph i {
+    forced-color-adjust: none;
+  }
+  .distance-graph polygon {
+    fill: none;
+  }
+  .distance-graph polyline {
+    stroke: CanvasText;
+  }
+  .distance-graph path:last-child {
+    stroke: Highlight;
+  }
+  .distance-graph i {
+    background: Highlight;
+    border-color: Canvas;
   }
 }

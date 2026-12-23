@@ -1825,6 +1825,46 @@ offlineTest(
 );
 
 offlineTest(
+  'offline lunar distance, apparent size and jumps to a perigee',
+  async ({ page, button, activate, count }) => {
+    await button('Skip tour').tap();
+    await count(10);
+    await activate('Reset system');
+    await page.getByText('01 Jan 2026', { exact: true }).waitFor();
+    await activate('Simulation date');
+    assert.match(await button('Simulation date').getAttribute('data-guide'), /Moon phases.*Distance/);
+    await page.locator('.moon-link').tap();
+    await button('Distance').tap();
+    const graph = page.getByRole('slider', { name: 'Moon distance through the month' });
+    const passes = page.locator('.moon-passes button');
+    const preview = page.locator('.moon-preview');
+    assert.equal(await passes.count(), 3);
+    await passes.nth(1).tap();
+    assert.match(await graph.getAttribute('aria-valuetext'), /13 Jan 2026 · 20:48:00 TDB · 405,438 km · 29.46 arcminutes/);
+    const widths = await passes.locator('.moon-surface').evaluateAll((disks) =>
+      disks.map((disk) => disk.getBoundingClientRect().width));
+    assert.ok(Math.abs(widths[0] / widths[1] - 1.1251) < 0.001);
+    await graph.press('ArrowRight');
+    assert.match(await preview.textContent(), /21:48:00 TDB/);
+    assert.equal(await page.locator('.moon-passes [aria-pressed=true]').count(), 0);
+    await graph.press('ArrowLeft');
+    assert.equal(await passes.nth(1).getAttribute('aria-pressed'), 'true');
+    await graph.press('End');
+    assert.match(await preview.textContent(), /31 Jan 2026 · 23:59:59 TDB/);
+    await passes.first().press('Enter');
+    assert.match(await preview.textContent(), /01 Jan 2026 · 21:46 TDB.*360,348 km/);
+    assert.equal(await page.locator('.date-button time').textContent(), '00:00:00');
+    await activate('Distance');
+    assert.equal(await page.locator('.moon-days [aria-current=date]').textContent(), '1');
+    await activate('Go to date');
+    await page.locator('.date-button time', { hasText: '21:46:00' }).waitFor();
+    await button('Play').waitFor();
+    await activate('Rewind one checkpoint');
+    await page.locator('.date-button time', { hasText: '00:00:00' }).waitFor();
+  },
+);
+
+offlineTest(
   'offline solar and lunar calendars',
   async ({ page, button, activate, count }) => {
     await button('Skip tour').tap();

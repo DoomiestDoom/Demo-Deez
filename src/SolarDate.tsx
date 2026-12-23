@@ -226,15 +226,14 @@ export function SolarDate({
   }
   if (preview?.mode === 'moon') {
     return (
-      <Panel key="moon" close={close} side="calendar moon-calendar" title="Moon phases">
-        <MoonCalendar
-          engine={engine}
-          day={preview.day}
-          reference={reference}
-          jump={jump}
-          back={back}
-        />
-      </Panel>
+      <MoonCalendar
+        engine={engine}
+        day={preview.day}
+        reference={reference}
+        close={close}
+        jump={jump}
+        back={back}
+      />
     );
   }
   return (

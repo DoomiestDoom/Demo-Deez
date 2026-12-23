@@ -585,6 +585,18 @@ Choose a phase time to preview a new Moon, first quarter, full Moon or
 last quarter. Try **May 2026** to compare the full Moons on the 1st and
 31st. Picking a day in the grid returns the preview to midnight TDB.
 
+Choose **Distance** to see how the Moon's apparent size changes. Tap
+**Perigee** for a close pass or **Apogee** for a distant one. At perigee
+on 1 January 2026 the Moon spans 33.15 arcminutes (′) at 360,348 km.
+At apogee on 13 January it spans 29.46′ at 405,438 km. The first disk
+appears about 12.5% wider. Try the **Full** button to see how the timing
+of the full Moon differs from the closest pass.
+
+Drag the graph to scrub through the month. With the graph focused, arrow
+keys step an hour, Page Up and Page Down step a day, and Home and End
+select the first and last seconds of the month. Tap **Distance** again to
+return to the grid with the same time selected.
+
 Browsing leaves the simulation alone. The preview opens at the time you
 set in **Simulation date**. **Date entry** copies the displayed date and
 time back to the form, including a selected phase time. **Go to date**
@@ -604,6 +616,14 @@ when the Moon's geometric ecliptic longitude as seen from Earth's center
 passes 0°, 90°, 180° or 270° ahead of the Sun's. Times are estimates rounded
 to the nearest TDB minute. The [US Naval Observatory](https://aa.usno.navy.mil/faq/moon_phases)
 uses apparent longitudes and publishes [phase times in Universal Time](https://aa.usno.navy.mil/data/MoonPhases).
+
+The distance graph samples the separation between the centers of Earth and
+the Moon every six hours. Around each local minimum or maximum, the calendar
+finds the nearest or farthest whole TDB minute on the offline tracks.
+One month can contain two perigees or two apogees. The portraits on the
+pass buttons share a scale. Their widths use the Moon's mean radius and
+the viewing angle from Earth's center, which differs from the view at a
+specific location on Earth's surface.
 
 The [lunar map](docs/map-credits.md#moon) stays centered on the near side.
 Waxing lights the right side and waning lights the left. The illustration

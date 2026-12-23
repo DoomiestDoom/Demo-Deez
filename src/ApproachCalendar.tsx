@@ -8,6 +8,7 @@ import type { PlanetPaths } from './engine/planetPaths';
 import { DAYS_PER_UNIT, solarDate } from './engine/solar';
 import { SOLAR_DATA } from './engine/solarData';
 import { solarMap } from './engine/surfaceMaps';
+import { DistancePlot } from './DistancePlot';
 import { World } from './LightTime';
 import './approachCalendar.css';
 
@@ -249,38 +250,19 @@ function DistanceCurve({
         <span>Distance (million km)</span>
         <button disabled={!offset} onClick={() => seek(0)}><RotateCcw />Closest</button>
       </div>
-      <div className="distance-plot">
-        <div className="distance-ticks" aria-hidden="true">
-          <span>{millions(hi)}</span><span>{millions(lo)}</span>
-        </div>
-        <div className="distance-graph">
-          <svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="distance-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop stopColor="#80d6ff" stopOpacity=".36" />
-                <stop offset="1" stopColor="#80d6ff" stopOpacity=".03" />
-              </linearGradient>
-            </defs>
-            <path stroke="#fff3" strokeDasharray="3 5" d="M0 8H300 M0 48H300 M0 88H300" />
-            <polygon points={'0,100 ' + line + ' 300,100'} fill="url(#distance-fill)" />
-            <polyline points={line} stroke="#91ddff" strokeWidth="2" fill="none" vectorEffect="non-scaling-stroke" />
-            <path d={'M' + x + ' 0V100'} stroke="#ffbb73" strokeWidth="1.5" />
-          </svg>
-          <i aria-hidden="true" style={{ left: x / 3 + '%', top: y + '%' }} />
-          <input
-            type="range"
-            aria-label="Days from closest approach"
-            aria-valuetext={dateTime + ', ' + millions(km) + ' million km, ' + diskLabel(disk, true)}
-            min={min} max={max} step={1} value={offset}
-            onChange={(e) => seek(Number(e.target.value))}
-          />
-        </div>
-        <div className="distance-dates">
-          <span>{shortDate(center + min)}</span>
-          <span>{offset > 0 ? '+' : ''}{offset === 0 ? 'Closest' : offset + (Math.abs(offset) === 1 ? ' day' : ' days')}</span>
-          <span>{shortDate(center + max)}</span>
-        </div>
-      </div>
+      <DistancePlot
+        line={line} x={x} y={y} high={millions(hi)} low={millions(lo)}
+        start={shortDate(center + min)} end={shortDate(center + max)}
+        middle={(offset > 0 ? '+' : '') + (offset === 0 ? 'Closest' : offset + (Math.abs(offset) === 1 ? ' day' : ' days'))}
+      >
+        <input
+          type="range"
+          aria-label="Days from closest approach"
+          aria-valuetext={dateTime + ', ' + millions(km) + ' million km, ' + diskLabel(disk, true)}
+          min={min} max={max} step={1} value={offset}
+          onChange={(e) => seek(Number(e.target.value))}
+        />
+      </DistancePlot>
       <small className="distance-tip">Tap a disk, drag the graph or use ← →</small>
     </>
   );

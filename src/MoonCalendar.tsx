@@ -1,8 +1,11 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, CalendarDays, ChartSpline, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Panel } from './controls';
+import { DistancePlot } from './DistancePlot';
 import { MIN_DAY, MAX_DAY, solarClock } from './engine/calendar';
-import { moonEvents, type MoonDay, type MoonPhase } from './engine/moonPhase';
+import { moonArcminutes, moonDistances, moonEvents, type MoonDay, type MoonPhase } from './engine/moonPhase';
 import type { OrbitalEngine } from './engine/orbitalEngine';
+import type { PlanetPaths } from './engine/planetPaths';
 import { calendarParts, solarDate, wholeDay, DAYS_PER_UNIT } from './engine/solar';
 import { MoonDisc, MoonPortrait } from './MoonPortrait';
 import './moonCalendar.css';
@@ -12,6 +15,8 @@ const weekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const dateLabel = (day: number) => solarDate(day / DAYS_PER_UNIT);
 const eventTime = (day: number) => solarClock(day).slice(0, 5);
 const lit = (phase: MoonPhase) => (phase.illuminated * 100).toFixed(1) + '% lit';
+const distanceLabel = (km: number) => Math.round(km).toLocaleString('en-US') + ' km';
+const diameter = (km: number) => moonArcminutes(km).toFixed(2);
 export const phaseLabel = (phase: MoonPhase) => phase.name + ' · ' + lit(phase);
 
 // The date form and calendar preview reference positions, even in an
@@ -37,12 +42,14 @@ export const MoonLink = memo(function MoonLink({
 });
 
 export function MoonCalendar({
-  engine, day, back, jump, reference,
+  engine, day, back, jump, reference, close,
 }: CalendarProps & {
   back: (day: number) => void;
   jump: (day: number) => void;
   reference: boolean;
+  close: () => void;
 }) {
+  const [distance, showDistance] = useState(false);
   // Keep the event distinct from its date, even when it rounds to midnight.
   const [choice, select] = useState<number | MoonDay>(day);
   const selected = wholeDay(typeof choice === 'number' ? choice : choice.day);
@@ -56,34 +63,126 @@ export function MoonCalendar({
   const events = useMemo(() => moonEvents(paths, first), [paths, first]);
   const time = typeof choice === 'number' && choice !== selected ? solarClock(choice) : eventTime(current.day);
   return (
-    <>
+    <Panel
+      close={close} side="calendar moon-calendar" title="Moon phases"
+      action={
+        <button className="moon-distance-toggle" aria-pressed={distance} onClick={() => showDistance(!distance)}>
+          <ChartSpline aria-hidden="true" /> Distance
+        </button>
+      }
+    >
       <div className="moon-preview" role="status" aria-atomic="true">
-        <MoonPortrait phase={current} />
+        <ScaledMoon phase={current} scaled={distance} />
         <div>
-          <time>{dateLabel(selected)} · {time} TDB</time>
+          <time>{dateLabel(selected)} · <span>{time} TDB</span></time>
           <strong>{current.name}</strong>
-          <small>{lit(current)} · {Math.round(current.distanceKm).toLocaleString('en-US')} km</small>
+          <small>{lit(current)} · {distanceLabel(current.distanceKm)}</small>
         </div>
       </div>
       <MonthGrid
         month={month} selected={selected} select={select}
         events={events} activeEvent={typeof choice === 'number' ? undefined : choice.day}
-        atMidnight={choice === selected}
+        atMidnight={choice === selected} distance={distance}
       />
+      {distance && (
+        <MoonDistance
+          engine={engine} paths={paths} first={first} days={month.length} current={current} select={select}
+        />
+      )}
       <p className="note">
-        Phase times are estimates in TDB. Choose a day for midnight. Waxing moons are lit on the right. Eclipse shadows are omitted.
+        {distance
+          ? 'Perigee is a close pass. Apogee is a distant pass. Width is in arcminutes (′) from Earth’s center. Times are estimates in TDB.'
+          : 'Phase times are estimates in TDB. Choose a day for midnight. Waxing moons are lit on the right. Eclipse shadows are omitted.'}
       </p>
       {!reference && <p className="note">Go to date restores the original system. Rewind returns to your edits.</p>}
       <div className="row">
         <button className="secondary" onClick={() => back(current.day)}><ArrowLeft /> Date entry</button>
         <button className="primary" onClick={() => jump(current.day)}><CalendarDays /> Go to date</button>
       </div>
-    </>
+    </Panel>
+  );
+}
+
+// A fixed 34 arcminute frame lets the same Moon grow and shrink across months.
+function ScaledMoon({ phase, scaled = true }: { phase: MoonPhase; scaled?: boolean }) {
+  const scale = scaled ? moonArcminutes(phase.distanceKm) / 34 : undefined;
+  return (
+    <span className="moon-frame" style={{ scale }}>
+      <MoonPortrait phase={phase} />
+    </span>
+  );
+}
+
+const plotY = (km: number) => 8 + 80 * (410000 - km) / 60000;
+
+function MoonDistance({
+  engine, paths, first, days, current, select,
+}: {
+  engine: OrbitalEngine;
+  paths: PlanetPaths;
+  first: number;
+  days: number;
+  current: MoonDay;
+  select: (choice: number | MoonDay) => void;
+}) {
+  const last = days * 86400 - 1;
+  const seconds = Math.round((current.day - first) * 86400);
+  const { line, passes } = useMemo(() => {
+    const { samples, events } = moonDistances(paths, first, days);
+    const line = samples.map(({ day, km }) =>
+      (300 * (day - first) * 86400 / last).toFixed(2) + ',' + plotY(km).toFixed(2)
+    ).join(' ');
+    // Use the same positions as Go to date, even where interpolation
+    // on the plotted track would round to a different whole kilometer.
+    const passes = events.map(({ day, kind }) => ({ kind, ...engine.previewMoon(day) }));
+    return { line, passes };
+  }, [engine, paths, first, days, last]);
+  const seek = (value: number) => select(first + Math.max(0, Math.min(last, value)) / 86400);
+  const label = dateLabel(current.day) + ' · ' + solarClock(current.day) + ' TDB · ' + distanceLabel(current.distanceKm);
+  return (
+    <div className="moon-distance">
+      <DistancePlot
+        line={line} x={300 * seconds / last} y={plotY(current.distanceKm)} high="410k km" low="350k km"
+        start={dateLabel(first).slice(0, 6)} middle={diameter(current.distanceKm) + '′ wide'}
+        end={dateLabel(first + days - 1).slice(0, 6)}
+      >
+        <input
+          type="range" min={0} max={last} step={1} value={seconds}
+          aria-label="Moon distance through the month"
+          aria-valuetext={label + ' · ' + diameter(current.distanceKm) + ' arcminutes wide · ' + phaseLabel(current)}
+          onChange={(e) => seek(+e.target.value)}
+          onKeyDown={(e) => {
+            const steps: Record<string, number> = {
+              ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1, PageDown: -24, PageUp: 24,
+            };
+            if (!Object.hasOwn(steps, e.key)) return;
+            e.preventDefault();
+            seek(seconds + steps[e.key] * 3600);
+          }}
+        />
+      </DistancePlot>
+      <small className="moon-scrub-tip">Drag to explore · ← → step one hour</small>
+      <div className="moon-passes" role="group" aria-label="Estimated lunar perigees and apogees in TDB">
+        {passes.map((pass) => (
+          <button
+            key={pass.day} aria-pressed={seconds === Math.round((pass.day - first) * 86400)}
+            aria-label={pass.kind + ' · ' + dateLabel(pass.day) + ' · ' + eventTime(pass.day) + ' TDB · ' +
+              distanceLabel(pass.distanceKm) + ' · ' + diameter(pass.distanceKm) + ' arcminutes wide'}
+            onClick={() => select(pass)}
+          >
+            <ScaledMoon phase={pass} />
+            <strong>{pass.kind}</strong>
+            <time>{dateLabel(pass.day).slice(0, 6)}</time>
+            <span>{distanceLabel(pass.distanceKm)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
 const MonthGrid = memo(function MonthGrid({
-  month, selected, select, events, activeEvent, atMidnight,
+  month, selected, select, events, activeEvent, atMidnight, distance,
 }: {
   month: MoonDay[];
   selected: number;
@@ -91,6 +190,7 @@ const MonthGrid = memo(function MonthGrid({
   events: MoonDay[];
   activeEvent?: number;
   atMidnight: boolean;
+  distance: boolean;
 }) {
   const first = month[0].day;
   const { year, month: monthNumber } = calendarParts(first);
@@ -137,6 +237,7 @@ const MonthGrid = memo(function MonthGrid({
         })}
       </div>
       <div
+        hidden={distance}
         role="group"
         aria-label="Moon phases by date"
         className="moon-days"

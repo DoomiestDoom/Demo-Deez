@@ -1,5 +1,12 @@
 # Orbitona changelog
 
+## 2026-12-23
+
+- **Moon phases → Distance** charts the Moon’s distance from Earth.
+  Drag through the month or tap a perigee or apogee to compare the Moon’s
+  apparent size. Try January 2026 to see two close passes and a distant
+  one between them.
+
 ## 2026-12-22
 
 - **Star Wars galaxy** has a missing courier to find. Turn each globe

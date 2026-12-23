@@ -59,6 +59,9 @@
   color: var(--dim);
   font: 500 11px var(--mono);
 }
+.moon-preview time span {
+  white-space: nowrap;
+}
 .moon-preview strong {
   display: block;
   font: 600 19px 'Space Grotesk Variable', sans-serif;
@@ -246,7 +249,7 @@
     max-height: calc(100% - var(--top) - var(--bottom));
   }
 }
-@media (min-width: 566px) and (max-height: 880px) {
+@media (min-width: 566px) and (max-height: 880px), (min-width: 460px) and (max-height: 470px) {
   .app .panel.moon-calendar {
     width: min(640px, calc(100% - 2 * var(--edge)));
     padding-block: 8px 12px;
@@ -267,9 +270,12 @@
     grid-row: 1;
     margin: 0;
   }
+  .moon-distance,
   .moon-days {
     grid-column: 2;
     grid-row: 2 / 7;
+  }
+  .moon-days {
     height: clamp(186px, calc(100dvh - 135px), 256px);
   }
   .moon-calendar .moon-days button {
@@ -351,5 +357,166 @@
     min-height: 0;
     gap: 0;
     font-size: 10px;
+  }
+}
+
+.moon-distance-toggle {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  color: #a2e3fb;
+  background: #82daff10;
+  font-size: 12px;
+  font-weight: 650;
+  border-radius: 10px;
+}
+.moon-distance-toggle svg {
+  width: 15px;
+  height: 15px;
+}
+.moon-frame {
+  display: block;
+  flex: none;
+}
+.moon-frame .moon-surface {
+  display: block;
+}
+.moon-distance {
+  display: grid;
+  gap: 10px;
+  padding-top: 8px;
+  align-content: center;
+}
+.moon-distance .distance-plot {
+  row-gap: 8px;
+}
+.moon-scrub-tip {
+  color: var(--dim);
+  font-size: 11.5px;
+  text-align: center;
+}
+.moon-passes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.moon-passes button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  background: #82daff10;
+  border-radius: 10px;
+  padding: 9px 0;
+  font-size: 12px;
+}
+.moon-passes time,
+.moon-passes button > span:last-child {
+  font: 500 11px var(--mono);
+}
+.moon-passes [aria-pressed='false'] > span:last-child {
+  color: #a2e3fb;
+}
+.moon-passes button:focus-visible {
+  outline-offset: -1px;
+}
+.moon-distance-toggle[aria-pressed='true'],
+.moon-passes button[aria-pressed='true'] {
+  color: var(--amber);
+  background: #ffb86624;
+  box-shadow: inset 0 0 0 1px #ffbc70ab;
+}
+@media (hover: hover) {
+  .moon-distance-toggle[aria-pressed='false']:hover,
+  .moon-passes button[aria-pressed='false']:hover {
+    background: #d5e5ff17;
+  }
+}
+@media (max-width: 355px), (max-height: 740px) {
+  .moon-distance {
+    gap: 6px;
+    padding-top: 4px;
+  }
+  .moon-passes {
+    gap: 3px;
+  }
+  .moon-passes button {
+    gap: 3px;
+    padding: 6px 0;
+    font-size: 11px;
+  }
+  .moon-passes time,
+  .moon-passes button > span:last-child {
+    font-size: 10px;
+  }
+  .moon-passes .moon-surface {
+    width: 32px;
+    height: 32px;
+  }
+  .moon-scrub-tip {
+    font-size: 11px;
+  }
+}
+@media (max-width: 565px) and (max-height: 600px) {
+  .moon-calendar .row button {
+    padding-block: 8px;
+  }
+}
+@media (min-height: 800px) and (max-width: 565px), (min-height: 881px) {
+  .moon-distance {
+    min-height: 290px;
+  }
+}
+@media (min-width: 460px) and (max-height: 470px) {
+  .app .panel.moon-calendar {
+    padding: 4px 10px 8px;
+    max-height: calc(100% - var(--top) - var(--bottom));
+  }
+  .moon-calendar .panel-content {
+    column-gap: 10px;
+    padding-block: 4px;
+  }
+  .moon-calendar .panel-head {
+    padding-bottom: 4px;
+  }
+  .moon-calendar .row button {
+    padding: 8px 2px;
+    gap: 4px;
+    font-size: 12px;
+  }
+}
+@media (min-width: 460px) and (max-width: 565px) and (max-height: 470px) {
+  .moon-preview {
+    gap: 7px;
+  }
+  .moon-preview .moon-surface {
+    width: 38px;
+    height: 38px;
+  }
+  .moon-preview strong {
+    font-size: 15px;
+  }
+  .moon-preview time, .moon-preview small,
+  .moon-events button, .moon-events time {
+    font-size: 10px;
+  }
+  .moon-events span {
+    gap: 2px;
+    font-size: 11px;
+  }
+  .moon-calendar .row svg {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .moon-calendar button[aria-pressed='true'],
+  .moon-days button[aria-current='date'] {
+    box-shadow: none;
+    border: 1px solid Highlight;
+  }
+  .moon-disc {
+    forced-color-adjust: none;
   }
 }

@@ -1,8 +1,10 @@
 import { Vector3 } from 'three';
+import { distanceKm } from './approaches.ts';
 import { MAX_DAY, MIN_DAY, type PlanetCalendar } from './calendar.ts';
 import { gravity, integrateSolar, SOLAR_STEP } from './physics.ts';
 import type { PlanetPaths } from './planetPaths.ts';
 import { BASE_G, calendarParts, DAYS_PER_UNIT, KM_PER_UNIT, solarBodies, wholeDay } from './solar.ts';
+import { SOLAR_DATA } from './solarData.ts';
 
 export interface MoonPhase {
   name: string;
@@ -13,6 +15,11 @@ export interface MoonPhase {
 
 export interface MoonDay extends MoonPhase {
   day: number;
+}
+
+// Geometric angular diameter of a mean-radius sphere from Earth's center.
+export function moonArcminutes(km: number) {
+  return 2 * Math.asin(SOLAR_DATA[9].radiusKm / km) * (180 * 60 / Math.PI);
 }
 
 // The principal phases are instants. A midnight sample within 7° of a
@@ -55,6 +62,42 @@ export function moonAt(calendar: PlanetCalendar, day: number): MoonDay {
   const bodies = solarBodies().map((body) => ({ ...body, acc: new Vector3() }));
   calendar.set(bodies, day);
   return { day, ...moonPhase(bodies[0].pos, bodies[3].pos, bodies[9].pos) };
+}
+
+// Plot the whole month, including the hours after the final midnight.
+// Check a sample on either side so a turn near a month boundary is counted
+// exactly once, in the month of its displayed TDB minute.
+export function moonDistances(paths: PlanetPaths, first: number, days: number) {
+  const end = first + days;
+  const at = (day: number) => distanceKm(paths, 9, day);
+  const samples = Array.from({ length: days * 4 + 1 }, (_, i) => {
+    const day = Math.min(first + i / 4, end - 1 / 86400);
+    return { day, km: at(day) };
+  });
+  const events: { day: number; kind: 'Perigee' | 'Apogee' }[] = [];
+  for (let i = 0; i < samples.length; i++) {
+    const { day, km } = samples[i];
+    const before = samples[i - 1]?.km ?? (first > MIN_DAY ? at(first - 0.25) : undefined);
+    const after = samples[i + 1]?.km ?? (end <= MAX_DAY ? at(end + 0.25) : undefined);
+    if (before === undefined || after === undefined) continue;
+    const near = km <= before && km < after;
+    if (!near && !(km >= before && km > after)) continue;
+
+    // Find the nearest or farthest whole minute between the two neighbors.
+    // Comparing adjacent minutes also works for negative dates before 2026.
+    let lo = Math.round(day * 1440) - 360;
+    let hi = Math.min(Math.round(day * 1440) + 360, Math.floor(MAX_DAY * 1440));
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if ((at(mid / 1440) < at((mid + 1) / 1440)) === near) hi = mid;
+      else lo = mid + 1;
+    }
+    const time = lo / 1440;
+    if (time >= first && time < end) {
+      events.push({ day: time, kind: near ? 'Perigee' : 'Apogee' });
+    }
+  }
+  return { samples, events };
 }
 
 // Find geometric phase crossings on the same offline tracks as the approach

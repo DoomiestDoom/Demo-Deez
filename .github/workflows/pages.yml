@@ -16,6 +16,8 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      suites: ${{ steps.browser.outputs.suites }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,15 +29,47 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: npm run test:browser
+      - name: List browser suites
+        id: browser
+        working-directory: tests/browser
+        run: |
+          suites=$(jq -nc '$ARGS.positional' --args -- *.test.mjs)
+          echo "suites=$suites" >> "$GITHUB_OUTPUT"
       - name: Record the deployed commit
         run: echo "$GITHUB_SHA" > dist/revision.txt
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
 
-  deploy:
+  browser:
     needs: build
+    strategy:
+      matrix:
+        suite: ${{ fromJSON(needs.build.outputs.suites) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}
+      - name: Test the exact Pages build in Chrome
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          mkdir dist
+          tar -xf "$RUNNER_TEMP/artifact.tar" -C dist
+          xvfb-run -a node --test "tests/browser/$SUITE"
+
+  deploy:
+    needs: [build, browser]
     runs-on: ubuntu-latest
     permissions:
       pages: write

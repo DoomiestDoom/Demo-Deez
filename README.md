@@ -1274,9 +1274,10 @@ picker covers their visible buttons, and every step works before publishing.
 ## Publish to GitHub Pages
 
 Every push to `main` starts the [Pages workflow](https://github.com/DoomiestDoom/Orbitona/actions/workflows/pages.yml).
-It installs dependencies from the lockfile, runs the unit tests, builds both
-editions and tests the standalone file in Chrome. GitHub Pages publishes
-`dist/` only after all checks pass.
+It installs dependencies from the lockfile, runs the unit tests and builds
+both editions once. Each `tests/browser/*.test.mjs` file runs on a separate
+runner against the same Pages artifact. GitHub Pages publishes that artifact
+only after every suite passes.
 
 To redeploy the current `main`, select **Run workflow** on the workflow page.
 Check [revision.txt](https://orbitona.com/revision.txt)
@@ -1290,9 +1291,18 @@ npm run build
 npm run test:browser
 ```
 
-The browser test runs the standalone file offline in an isolated Chrome or
-Chromium session. Set `CHROME_BIN` if the browser is outside your PATH.
-It checks true sizes, planetary readings, lunar distance, date jumps, real
+For a quick check after building, `npm run test:browser:smoke` verifies the
+install metadata, postcard previews, orbit playback and discovery search.
+Run a single feature with a command such as
+`node --test tests/browser/navigation.test.mjs`. The full local command runs
+two files at a time. Pages always runs all files, including the smoke tests.
+
+Each browser test runs the standalone file offline in an isolated Chrome or
+Chromium session. Set `CHROME_BIN` if the browser is outside your PATH. On
+Linux without a display, use `xvfb-run -a npm run test:browser` to enable
+the OpenGL path used by GitHub Actions.
+
+The suite checks true sizes, planetary readings, lunar distance, date jumps, real
 time, fast playback, Pluto and Sedna, catalog search, tap to wake, Slingshot
 aiming, orbit completion, rewind, reload persistence and snapshot import.
 The unit tests cover

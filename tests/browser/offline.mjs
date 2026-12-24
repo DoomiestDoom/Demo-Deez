@@ -1,0 +1,77 @@
+// Run against the same standalone artifact a player can open offline.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
+import { chromium } from 'playwright-core';
+
+const candidates = ['google-chrome', 'chromium', 'chromium-browser'];
+export const chrome =
+  process.env.CHROME_BIN ??
+  process.env.PATH.split(delimiter)
+    .flatMap((dir) => candidates.map((name) => join(dir, name)))
+    .find(existsSync);
+
+// On Linux with X11 (including Xvfb), ANGLE can use Mesa's much faster
+// software OpenGL renderer. Keep SwiftShader available for headless hosts.
+const useOpenGL = process.platform === 'linux' && process.env.DISPLAY;
+const args = ['--enable-unsafe-swiftshader'];
+if (useOpenGL) args.push('--use-gl=angle', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist');
+
+export function offlineTest(title, run) {
+  test(title, { timeout: 900000 }, async (t) => {
+    const browser = await chromium.launch({
+      ...(chrome ? { executablePath: chrome } : { channel: 'chrome' }),
+      args,
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage({
+      offline: true,
+      hasTouch: true,
+      isMobile: true,
+      // Keep the same CSS viewport and hit targets on software-rendered CI runners.
+      deviceScaleFactor: 0.5,
+      reducedMotion: 'reduce',
+      viewport: { width: 390, height: 844 },
+    });
+    const errors = [];
+    const report = (message) => {
+      errors.push(message);
+      t.diagnostic(message);
+    };
+    page.on('pageerror', (error) => report(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') report(message.text());
+    });
+    page.setDefaultTimeout(180000);
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    const activate = (name) => button(name).press('Enter');
+    const count = (n) => page.getByText(n === 1 ? '1 body' : n + ' bodies', { exact: true }).waitFor();
+    // A WebGL frame on a software renderer can take longer than the idle
+    // delay. Simulate pointer activity while navigating, including during
+    // visibility checks. The sandbox test stops it for real idle and wake cycles.
+    await page.addInitScript(() => {
+      setInterval(() => {
+        if (!window.testingIdle) {
+          window.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', pointerId: -1 }));
+        }
+      }, 1000);
+    });
+    // Read one pixel per frame to keep the software WebGL driver from
+    // queuing seconds of work in front of the next input event.
+    await page.addInitScript(() => {
+      const pixel = new Uint8Array(4);
+      function syncFrame() {
+        const gl = document.querySelector('canvas')?.getContext('webgl2');
+        if (gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        requestAnimationFrame(syncFrame);
+      }
+      requestAnimationFrame(syncFrame);
+    });
+    // Present-day TDB falls on the next day for this UTC instant.
+    await page.clock.setFixedTime(new Date('2028-02-28T23:59:30Z'));
+    await page.goto(new URL('../../dist/Orbitona.html', import.meta.url).href);
+    await run({ page, button, activate, count });
+    assert.deepEqual(errors, []);
+  });
+}

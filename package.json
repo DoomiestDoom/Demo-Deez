@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
     "standalone": "node scripts/standalone.mjs",
-    "test:browser": "node --test tests/browser.mjs"
+    "test:browser": "node --test --test-concurrency=2 \"tests/browser/*.test.mjs\"",
+    "test:browser:smoke": "node --test tests/browser/smoke.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.1",

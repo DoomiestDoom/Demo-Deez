@@ -1,0 +1,457 @@
+import assert from 'node:assert/strict';
+import { offlineTest } from './offline.mjs';
+
+async function checkPortrait(page, button) {
+  // At this fixed date Uranus and Neptune straddle the Sun in the upright view.
+  const neptune = button('Inspect Neptune');
+  const uranus = button('Inspect Uranus');
+  await neptune.waitFor();
+  await uranus.waitFor();
+  const outer = await neptune.boundingBox();
+  const other = await uranus.boundingBox();
+  assert.ok(outer.x - other.x > 90 && Math.abs(outer.y - other.y) < 70);
+  const controls = await page.locator('.solar-scale button').evaluateAll((buttons) =>
+    buttons.map((el) => {
+      const { left, top, right, height } = el.getBoundingClientRect();
+      return { left, top, right, height, label: el.innerText };
+    }),
+  );
+  assert.equal(new Set(controls.map((r) => r.top)).size, 2);
+  assert.deepEqual(
+    controls.slice(0, 3).map((r) => r.label.trim()),
+    ['Milky Way', 'Exoplanets', 'Evolution'],
+  );
+  assert.ok(controls.every((r) => r.left >= 0 && r.right <= 390 && r.height >= 34));
+  const zoom = await button('Zoom in').boundingBox();
+  assert.ok(zoom.y > 844 / 2 && zoom.y === (await button('Fullscreen').boundingBox()).y);
+
+  // A manual drag and zoom should survive a round trip across the fold breakpoint.
+  await button('Zoom in').tap();
+  await page.mouse.move(65, 584);
+  await page.mouse.down();
+  await page.mouse.move(140, 543);
+  await page.mouse.up();
+  const frame = () =>
+    page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+    );
+  await frame();
+  const moved = await neptune.boundingBox();
+  assert.ok(Math.abs(moved.x - outer.x) > 20);
+  await page.setViewportSize({ width: 818, height: 880 });
+  await frame();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await frame();
+  const returned = await neptune.boundingBox();
+  assert.ok(Math.hypot(moved.x - returned.x, moved.y - returned.y) <= 2);
+  await button('Reset view').tap();
+}
+
+async function checkStarFinder(page, button, activate) {
+  await activate('Find a star');
+  const finder = page.getByRole('dialog', { name: 'Find a star' });
+  const search = finder.getByRole('searchbox', { name: 'Search stars' });
+  const rows = finder.locator('.star-result');
+  const first = rows.first();
+  await search.waitFor();
+  assert.equal(await rows.count(), 8);
+  await search.fill('---');
+  assert.equal(await rows.count(), 0);
+  await search.press('Enter');
+  assert.ok(await finder.isVisible());
+  await search.fill('');
+  await button('Nearest').tap();
+  assert.equal(await button('Nearest').getAttribute('aria-pressed'), 'true');
+  assert.equal(await first.locator('b').textContent(), 'Proxima Centauri');
+  assert.match(await first.textContent(), /4\.25 ly/);
+  await activate('More results');
+  assert.equal(await rows.count(), 80);
+  assert.ok(await rows.nth(30).evaluate((el) => document.activeElement === el));
+  await activate('Brightest');
+  assert.equal(await rows.count(), 30);
+  assert.equal(await first.locator('b').textContent(), 'Sirius');
+  assert.match(await first.textContent(), /-1\.46 mag/);
+  assert.equal(await finder.locator('.star-results').evaluate((el) => el.scrollTop), 0);
+  await search.fill('Orion');
+  assert.equal(await first.locator('b').textContent(), 'Rigel');
+  await activate('Nearest');
+  assert.equal(await first.locator('b').textContent(), 'GJ 3379');
+  await search.fill('Taurus');
+  assert.equal(await first.locator('b').textContent(), 'Gl 176');
+  assert.ok((await rows.locator('.star-name small').allTextContents()).every((s) => s.startsWith('Taurus')));
+  await search.fill('Beta Phoenicis');
+  assert.match(await first.textContent(), /Dist\. unknown/);
+  await activate('Best match');
+  await search.fill('HIP 91262');
+  await search.press('Enter');
+  await finder.waitFor({ state: 'detached' });
+  assert.ok(await button('Find a star').evaluate((el) => el === document.activeElement));
+  await page.locator('.flight-labels span', { hasText: 'Vega' }).waitFor();
+
+  await button('Compare').tap();
+  const compare = page.getByRole('dialog', { name: 'Compare with Vega' });
+  const match = compare.locator('.star-result').first();
+  await activate('Sky angle');
+  assert.match(await compare.locator('.star-caption').textContent(), /9,284 matches/);
+  assert.equal(await match.locator('b').textContent(), 'HIP 91552');
+  assert.match(await match.textContent(), /0\.76°≈452 ly/);
+  await match.tap();
+  const readings = page.locator('.star-pair dd');
+  assert.deepEqual(await readings.allTextContents(), ['25 ly', '477 ly', '0.76°', '≈452 ly']);
+  await page.locator('.flight-labels .pair-reference').waitFor();
+  await activate('Show in 3D');
+  await activate('Change comparison star');
+  await activate('3D gap');
+  assert.equal(await match.locator('b').textContent(), 'Gl 747A');
+  await compare.getByRole('searchbox').press('Enter');
+  await compare.waitFor({ state: 'detached' });
+  assert.deepEqual(await readings.allTextContents(), ['25 ly', '27.1 ly', '8.83°', '≈4.52 ly']);
+  await page.locator('.star-neighborhood [data-reference]', { hasText: 'Vega' }).waitFor();
+  await activate('Swap');
+  assert.deepEqual(await readings.allTextContents(), ['27.1 ly', '25 ly', '8.83°', '≈4.52 ly']);
+  await activate('Swap');
+  await activate('Change comparison star');
+  await compare.getByRole('searchbox').fill('Beta Phoenicis');
+  await compare.getByRole('searchbox').press('Enter');
+  await compare.waitFor({ state: 'detached' });
+  assert.equal(await button('Our sky').getAttribute('aria-pressed'), 'true');
+  assert.equal(await readings.last().textContent(), 'Unknown');
+  assert.equal(await button('Show in 3D').count(), 0);
+  await activate('End comparison');
+  await page.getByRole('heading', { name: 'Vega', exact: true }).waitFor();
+}
+
+offlineTest(
+  'offline Star Wars galaxy jumps, globe rotation and return to the original simulation',
+  async ({ page, button, activate, count }) => {
+    await activate('Skip tour');
+    await count(10);
+    const date = await button('Simulation date').textContent();
+    await activate('Solar System');
+    await button('Star Wars galaxy').tap();
+    const chart = page.getByRole('dialog', { name: 'Star Wars galaxy' });
+    const stops = chart.getByRole('group', { name: 'Choose a destination' }).getByRole('button');
+    assert.equal(await stops.count(), 12);
+    assert.equal(await button('Coruscant').getAttribute('aria-current'), 'location');
+    await button('Tatooine').press('ArrowRight');
+    assert.equal(await chart.locator('.sw-stop:focus').textContent(), 'Kamino');
+    await activate('Previous world');
+    await button('Jump to Tatooine').tap();
+    assert.equal(await chart.getAttribute('data-view'), 'orbit', 'Reduced motion skips hyperspace');
+    assert.equal(await chart.locator('.sw-suns i').count(), 2);
+    const globe = chart.getByRole('img', { name: /Tatooine/ });
+    await globe.focus();
+    const before = await globe.screenshot();
+    await globe.press('ArrowRight');
+    assert.ok(!before.equals(await globe.screenshot()), 'The lit globe turns');
+    await page.keyboard.press('Escape');
+    assert.equal(await button('Tatooine').getAttribute('aria-current'), 'location');
+    await button('Endor').tap();
+    await activate('Jump to Endor');
+    const endor = await page.locator('.sw-globe').screenshot();
+    await button('Inspect unidentified object near Endor').tap();
+    await chart.getByRole('heading', { name: 'Death Star' }).waitFor();
+    assert.equal(await chart.locator('.sw-scanner').count(), 0, 'The bonus signal is still hidden');
+    assert.ok(!endor.equals(await page.locator('.sw-globe').screenshot()));
+    await activate('Back to Endor');
+    await chart.getByRole('heading', { name: 'Endor' }).waitFor();
+    await chart.locator('.sw-contact:focus').waitFor();
+    await activate('Galaxy map');
+    assert.equal(await button('Endor').getAttribute('aria-current'), 'location');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await button('Hoth').tap();
+    await activate('Jump to Hoth');
+    await activate('Galaxy map');
+    assert.equal(await button('Hoth').getAttribute('aria-current'), 'location');
+    await chart.getByRole('img', { name: /Hoth/ }).focus();
+    for (const key of ['/', 'f', 'r', ' ']) await page.keyboard.press(key);
+    await page.keyboard.press('Escape');
+    await page.locator('.scene-select:focus').waitFor();
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.equal(await button('Simulation date').textContent(), date);
+    await button('Play').waitFor();
+    assert.ok(await button('Rewind one checkpoint').isDisabled());
+    await activate('Play');
+    await activate('Solar System');
+    await activate('Star Wars galaxy');
+    await activate('Close Star Wars galaxy');
+    await button('Pause').waitFor();
+    await count(10);
+  },
+);
+
+offlineTest(
+  'offline Star Wars signal hunt, clue trail, saved log and final contact',
+  async ({ page, button, activate }) => {
+    await activate('Skip tour');
+    await activate('Solar System');
+    await activate('Star Wars galaxy');
+    const chart = page.getByRole('dialog', { name: 'Star Wars galaxy' });
+    const log = page.getByRole('dialog', { name: 'Signal log' });
+    const scan = async () => {
+      const turn = chart.locator('.sw-nudge');
+      for (let i = 0; i < 9 && await turn.count(); i++) await turn.press('Enter');
+      assert.equal(await chart.locator('.sw-reading span').textContent(), '100%');
+      await activate('Decode signal');
+      await chart.locator('.sw-info .sw-transmission').waitFor();
+    };
+    await activate('Jump to Tatooine');
+    await activate('Signal scanner');
+    assert.equal(await chart.locator('.sw-reticle').count(), 0);
+    await activate('Signal scanner');
+    const globe = chart.locator('.sw-globe');
+    const { x, y, width } = await globe.boundingBox();
+    await page.mouse.move(x + width * 0.5, y + width * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(x + width * 0.29, y + width * 0.66, { steps: 3 });
+    await page.mouse.up();
+    await button('Decode signal').waitFor();
+    await globe.press('ArrowRight');
+    assert.equal(await button('Decode signal').count(), 0);
+    await globe.press('ArrowLeft');
+    await globe.press('Enter');
+    assert.match(await chart.locator('.sw-transmission').textContent(), /city on stilts/);
+    await activate('Close Star Wars galaxy');
+    await page.reload();
+    await activate('Solar System');
+    await activate('Star Wars galaxy');
+    assert.match(await button('Signal log').textContent(), /1\/12/);
+    assert.equal(await button('Tatooine').getAttribute('data-decoded'), 'true');
+    await activate('Signal log');
+    assert.match(await log.textContent(), /Mos Eisley antenna/);
+    await page.keyboard.press('Escape');
+    await chart.locator('.sw-open-log:focus').waitFor();
+    await button('Reveal').tap();
+    await button('Jump to Kamino').tap();
+    await scan();
+    await activate('Galaxy map');
+    assert.equal(await chart.locator('.sw-trail').count(), 1);
+    const rest = ['Bespin', 'Mustafar', 'Hoth', 'Yavin 4', 'Coruscant', 'Mandalore', 'Kashyyyk', 'Dagobah', 'Naboo', 'Endor'];
+    for (const name of rest) {
+      await activate('Reveal');
+      assert.equal(await button(name).getAttribute('aria-pressed'), 'true');
+      await activate('Jump to ' + name);
+      await scan();
+      if (name !== 'Endor') await activate('Galaxy map');
+    }
+    assert.match(await chart.locator('.sw-last').textContent(), /grey sphere/);
+    await button('Inspect unidentified object near Endor').tap();
+    await scan();
+    await chart.getByText('Courier found', { exact: true }).waitFor();
+    await activate('Signal log');
+    assert.equal(await log.locator('.sw-transmission').count(), 13);
+    await activate('Start over');
+    await log.locator('.sw-log-reset .sw-back:focus').waitFor();
+    await activate('Keep log');
+    await log.locator('.sw-reset:focus').waitFor();
+    assert.equal(await log.locator('.sw-transmission').count(), 13);
+    await activate('Start over');
+    await activate('Erase and restart');
+    assert.equal(await chart.locator('[data-decoded]').count(), 0);
+    assert.match(await button('Signal log').textContent(), /0\/12/);
+    await button('Jump to Tatooine').waitFor();
+    await activate('Close Star Wars galaxy');
+  },
+);
+
+offlineTest(
+  'offline camera and Milky Way',
+  async ({ page, button, activate, count }) => {
+    await button('Skip tour').tap();
+    await count(10);
+    assert.match(await page.title(), /^Orbitona ·/);
+    assert.equal((await page.locator('.wordmark').textContent()).trim(), 'ORBITONA');
+    assert.ok(await page.locator('.wordmark img').evaluate((img) => img.naturalWidth > 0));
+    await button('Play').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(await page.evaluate(() => document.querySelector('canvas').getContext('webgl2') !== null));
+    assert.equal(
+      await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
+      'rgb(0, 0, 0)',
+    );
+    assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').length), 0);
+    assert.equal(await page.locator('.date-button span').textContent(), '29 Feb 2028');
+    assert.equal(await page.locator('.date-button time').textContent(), '00:00:39');
+    assert.equal(await button('Playback speed').textContent(), 'Real time');
+    assert.ok(await button('Rewind one checkpoint').isDisabled());
+    await checkPortrait(page, button);
+    await button('Fullscreen').tap();
+    await button('Exit fullscreen').waitFor();
+    assert.ok(await page.evaluate(() => document.fullscreenElement === document.documentElement));
+    await button('Exit fullscreen').tap();
+    await button('Fullscreen').waitFor();
+    assert.ok(await page.evaluate(() => !document.fullscreenElement));
+    await activate('Reset system');
+    await page.getByText('01 Jan 2026', { exact: true }).waitFor();
+    await button('Stellar evolution').tap();
+    const orbitChoice = page.getByRole('combobox', { name: 'Planet orbit' });
+    await orbitChoice.waitFor();
+    assert.equal(await orbitChoice.inputValue(), 'Earth');
+    const quantity = page.getByRole('combobox', { name: 'Graph quantity' });
+    const age = page.getByRole('slider', { name: 'Stellar age' });
+    assert.equal(await quantity.inputValue(), 'luminosity');
+    await activate('Peak radius');
+    await page.getByText(/Earth’s fate depends/).waitFor();
+    const peakPosition = await age.inputValue();
+    await quantity.selectOption('temperature');
+    assert.equal(await age.inputValue(), peakPosition);
+    assert.match(await age.getAttribute('aria-valuetext'), /Thermal pulses, Temperature 2,960 K/);
+    await orbitChoice.selectOption('Mercury');
+    await page.getByText('Engulfed in model').waitFor();
+    await page.getByRole('button', { name: /^Maximum temperature/ }).tap();
+    assert.match(await age.getAttribute('aria-valuetext'), /White dwarf, Temperature 106,663 K/);
+    assert.ok(Number(await age.inputValue()) > Number(peakPosition));
+    assert.equal(await orbitChoice.inputValue(), 'Mercury');
+    await page.getByRole('button', { name: /^Minimum temperature/ }).press('Enter');
+    assert.equal(await age.inputValue(), '1');
+    const graph = await page.locator('.ev-track svg').boundingBox();
+    await page.touchscreen.tap(graph.x + graph.width / 4, graph.y + graph.height - 4);
+    assert.ok(Math.abs(Number(await age.inputValue()) - 0.25) < 0.01);
+    await activate('Today');
+    await page.getByRole('heading', { name: 'Main sequence' }).waitFor();
+    await activate('Exit stellar evolution');
+    await page.getByText('01 Jan 2026', { exact: true }).waitFor();
+    await page.keyboard.press('/');
+    const queryBox = page.getByRole('combobox', { name: 'Object name or catalog ID' });
+    await queryBox.fill('Europa');
+    await page.getByRole('option').filter({ hasText: 'Jupiter' }).waitFor();
+    assert.equal(await page.getByRole('option').filter({ hasText: 'Europa' }).count(), 2);
+    const objectType = page.getByRole('combobox', { name: 'Object type' });
+    const objects = page.getByRole('listbox', { name: 'Objects' }).getByRole('option');
+    await queryBox.fill('dwarf planets');
+    assert.equal(await objects.count(), 5);
+    await objectType.selectOption('Asteroids');
+    assert.match(await objects.textContent(), /^Ceres/);
+    await queryBox.fill('');
+    await objectType.selectOption('Circumbinary planets');
+    assert.match(await objects.first().textContent(), /Both stars modeled/);
+    assert.equal(await objects.first().getAttribute('aria-setsize'), '54');
+    await queryBox.fill('Kepler-16 b');
+    assert.match(await objects.textContent(), /^Kepler-16 b/);
+    await queryBox.press('Escape');
+    await button('Milky Way').tap();
+    await page.locator('.flight-labels span', { hasText: 'Earth' }).waitFor();
+    await activate('Side view');
+    await activate('Galactic orbit');
+    await page.locator('.galaxy-disk img').evaluate((img) => img.decode());
+    await page.getByText('Present day', { exact: true }).waitFor();
+    const galacticTime = page.getByRole('slider', { name: 'Million years from now' });
+    const crossings = page.getByRole('button', { name: /^Disk crossing / });
+    assert.equal(await crossings.count(), 5);
+    assert.ok(await button('Previous disk crossing').isDisabled());
+    assert.match(await galacticTime.getAttribute('aria-valuetext'), /21 pc above the disk plane/);
+    await activate('Play Galactic orbit');
+    await page.waitForFunction(() => Number(document.querySelector('.galaxy-profile input').value) > 0);
+    await crossings.first().tap();
+    await button('Play Galactic orbit').waitFor();
+    assert.match(
+      await galacticTime.getAttribute('aria-valuetext'),
+      /37\.2 million years, 0 pc on the disk plane, South/,
+    );
+    await activate('Next disk crossing');
+    assert.equal(await crossings.nth(1).getAttribute('aria-current'), 'step');
+    assert.match(
+      await galacticTime.getAttribute('aria-valuetext'),
+      /85\.8 million years, 0 pc on the disk plane, North/,
+    );
+    await crossings.last().press('Enter');
+    assert.ok(await button('Next disk crossing').isDisabled());
+    await activate('Previous disk crossing');
+    assert.equal(await crossings.nth(3).getAttribute('aria-current'), 'step');
+    const curve = await page.locator('.galaxy-profile svg').boundingBox();
+    assert.deepEqual(await galacticTime.boundingBox(), curve);
+    await page.touchscreen.tap(curve.x + curve.width / 4, curve.y + curve.height - 3);
+    assert.ok(Math.abs(Number(await galacticTime.inputValue()) - 60.3) < 1);
+    assert.match(await galacticTime.getAttribute('aria-valuetext'), /128 pc below the disk plane/);
+    await galacticTime.press('End');
+    assert.equal(await galacticTime.inputValue(), await galacticTime.getAttribute('max'));
+    await activate('Return to present');
+    assert.equal(await galacticTime.inputValue(), '0');
+    await activate('Our sky');
+    await checkStarFinder(page, button, activate);
+    await activate('Show in 3D');
+    await page.locator('.star-neighborhood canvas').waitFor();
+    await page.getByRole('heading', { name: 'Vega', exact: true }).waitFor();
+    await activate('Back to Solar System');
+    await activate('Exoplanets');
+    const systemSearch = page.getByRole('searchbox', { name: 'Find a system' });
+    await systemSearch.fill('---');
+    assert.equal(await page.locator('.exo-result').count(), 0);
+    await systemSearch.press('Enter');
+    assert.ok(await systemSearch.isVisible());
+    await systemSearch.fill('TRAPPIST-1');
+    await activate('Travel to TRAPPIST-1');
+    await page.locator('.exo-labels span:not([hidden])').first().waitFor();
+    await activate('Visit TRAPPIST-1 e');
+    await page.getByRole('heading', { name: 'TRAPPIST-1 e', exact: true }).waitFor();
+    await activate('Transit');
+    const transit = page.getByRole('dialog', { name: 'TRAPPIST-1 e Transit' });
+    const position = transit.getByRole('slider', { name: 'Transit position' });
+    const readings = transit.locator('.transit-value');
+    await position.waitFor();
+    assert.deepEqual(await readings.allTextContents(), ['0%', '0.501%']);
+    await button('Midpoint').tap();
+    assert.match(await position.getAttribute('aria-valuetext'), /50% along path, 0.501% of starlight blocked/);
+    await activate('Grazing');
+    assert.deepEqual(await readings.allTextContents(), ['0.247%', '0.247%']);
+    await activate('Miss');
+    assert.deepEqual(await readings.allTextContents(), ['0%', '0%']);
+    await position.press('End');
+    await button('Replay transit').waitFor();
+    await position.press('Escape');
+    await transit.waitFor({ state: 'hidden' });
+    assert.ok(await button('Transit').evaluate((el) => el.matches(':focus')));
+    assert.equal(await button('Simulation date').textContent(), '01 Jan 2026');
+    await activate('Stellar evolution');
+    await orbitChoice.waitFor();
+    assert.equal(await orbitChoice.inputValue(), 'TRAPPIST-1 e');
+    await quantity.selectOption('mass');
+    await page.getByText('Constant in this model', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: /^Maximum mass/ }).count(), 0);
+    await activate('Search objects');
+    await queryBox.fill('TRAPPIST-1 f');
+    await queryBox.press('Enter');
+    await page.getByRole('heading', { name: 'TRAPPIST-1 f', exact: true }).waitFor();
+    await activate('Find a system');
+    await activate('Multiple stars');
+    await activate('Travel to Kepler-16');
+    await page.locator('.mass-center').waitFor();
+    await button('Visit Kepler-16 b').waitFor();
+    await activate('Binary');
+    await button('Focus star Kepler-16 B').waitFor();
+    await activate('Preview one orbit');
+    const orbitTime = page.getByRole('slider', { name: 'Orbit preview time' });
+    const orbitValues = page.locator('.orbit-readings dd');
+    await button('Closest').tap();
+    await button('Play preview').waitFor();
+    assert.deepEqual(await orbitValues.allTextContents(), ['0.1885 AU', '69.77 km/s']);
+    assert.equal(await button('Closest').getAttribute('aria-pressed'), 'true');
+    assert.match(await orbitTime.getAttribute('aria-valuetext'), /23.4 d elapsed.*69.77 km\/s/);
+    await page.setViewportSize({ width: 480, height: 320 });
+    const diagram = await page.locator('.relative-orbit').boundingBox();
+    assert.ok(diagram.width >= 50 && diagram.y + diagram.height <= 320);
+    await activate('Farthest');
+    assert.deepEqual(await orbitValues.allTextContents(), ['0.2601 AU', '50.58 km/s']);
+    assert.ok(Number(await page.locator('.relative-orbit line').getAttribute('x2')) < 0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await orbitTime.press('Home');
+    assert.deepEqual(await orbitValues.allTextContents(), ['0.2575 AU', '51.17 km/s']);
+    await orbitTime.press('End');
+    assert.deepEqual(await orbitValues.allTextContents(), ['0.2575 AU', '51.17 km/s']);
+    await activate('Exit orbit preview');
+    assert.ok(await button('Preview one orbit').evaluate((el) => el.matches(':focus')));
+    assert.equal(await button('Simulation date').textContent(), '01 Jan 2026');
+    await activate('Mutual gravity');
+    await page.locator('.gravity-status', { hasText: '3 masses' }).waitFor();
+    await activate('Pause');
+    assert.equal(await button('Mutual gravity').getAttribute('aria-pressed'), 'true');
+    await activate('Simulation date');
+    await page.getByRole('slider', { name: 'Time of day' }).press('End');
+    await activate('Go to date');
+    await page.locator('.exo-time', { hasText: '23:59:59 TDB' }).waitFor();
+    assert.equal(await button('Mutual gravity').getAttribute('aria-pressed'), 'true');
+    await activate('Back to Solar System');
+    assert.equal(await page.locator('.exo-labels').count(), 0);
+    assert.equal(await page.locator('.date-button span').textContent(), '01 Jan 2026');
+  },
+);

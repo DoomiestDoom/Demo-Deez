@@ -41,6 +41,24 @@ test('shared object names keep distinct categories, parents and camera targets',
   assert.equal(searchObjects('does-not-exist').length, 0);
 });
 
+test('object search distinguishes planet and star suffixes across spelling variants', () => {
+  const kepler = ['planet/Kepler-16 b', 'component/Kepler-16 B'];
+  const cancri = ['planet/55 Cnc b', 'host/55 Cnc B'];
+  const firstTwo = (query) => searchObjects(query).slice(0, 2).map((row) => row.id);
+  for (const query of ['kepler16b', '  KEPLER 16 b  ', 'Kepler-16 b']) {
+    assert.deepEqual(firstTwo(query), kepler, query);
+  }
+  for (const query of ['kepler16B', 'Kepler-16 B']) {
+    assert.deepEqual(firstTwo(query), kepler.toReversed(), query);
+  }
+  assert.deepEqual(firstTwo('55cncb'), cancri);
+  assert.deepEqual(firstTwo('55cncB'), cancri.toReversed());
+  assert.equal(objectTarget(searchObjects('kepler16b')[0]).focus.name, 'Kepler-16 b');
+  assert.equal(objectTarget(searchObjects('kepler16B')[0]).focus, 'Kepler-16 B');
+  assert.equal(searchObjects('kepler16b', 'Stars')[0].id, kepler[1]);
+  assert.equal(searchObjects('kepler16B', 'Planets')[0].id, kepler[0]);
+});
+
 test('alternate designations resolve across minor planet, moon, sky and planetary catalogs', () => {
   const cases = {
     Luna: 'solar/Moon',

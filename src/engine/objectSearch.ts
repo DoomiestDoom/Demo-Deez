@@ -340,5 +340,11 @@ export function searchObjects(
       if (rank !== undefined) buckets[rank].push(row);
     }
   }
+  // Normalization makes the planet Kepler-16 b and star Kepler-16 B tie.
+  // Use the typed suffix to break ties only among normalized title matches.
+  if (term && buckets[1].length > 1) {
+    const suffix = raw.at(-1);
+    buckets[1].sort((a, b) => Number(b.title.at(-1) === suffix) - Number(a.title.at(-1) === suffix));
+  }
   return buckets.flat();
 }

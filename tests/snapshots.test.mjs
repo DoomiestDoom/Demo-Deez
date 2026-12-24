@@ -397,6 +397,17 @@ test('a mission checkpoint keeps the original orbit progress after a collision r
   assert.deepEqual(restored.mission, { angle: 2.5 * Math.PI, previousAngle: -1.2, target: 6 });
 });
 
+test('the first orbit time survives checkpoints and shared links without requiring it in older wins', async () => {
+  globalThis.location = new URL('https://example.test/orbitona/');
+  const mission = { angle: -2 * Math.PI, previousAngle: 0.5, target: 6, duration: 3.068 };
+  const snapshot = captureSnapshot({ ...scene(), mission });
+  mission.duration = 10;
+  const restored = await readSharedSnapshot(new URL(await shareUrl(snapshot)).hash);
+  assert.equal(restored.mission.duration, 3.068);
+  snapshot.mission.duration = -1;
+  await assert.rejects(shareUrl(snapshot));
+});
+
 test('untrusted links cannot inject invalid inputs or unexpected fields', async () => {
   const link = (value) => '#orbitona=j' + Buffer.from(JSON.stringify(value)).toString('base64url');
   const state = captureSnapshot(scene());

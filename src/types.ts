@@ -113,7 +113,7 @@ export interface EngineStats {
     bodies: SolarReading[];
   };
   preset: ScenePresetId;
-  mission: { orbits: number; complete: boolean } | null;
+  mission: import('./engine/orbitChallenge').MissionReading | null;
   fps: number;
   simTime: number;
   mergers: number;

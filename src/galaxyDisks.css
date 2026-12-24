@@ -114,16 +114,17 @@
     pointer-events: none;
   }
 }
-/* On short phones the elapsed clock and shortcuts flank playback, leaving
-   the center of the encounter clear between the two vertical toolbars. */
+/* Both the disk controls and Orbit Challenge need a clear center on short
+   phones. Move the clock and shortcuts beside playback to free the top row. */
 @media (max-width: 565px) and ((orientation: landscape) or (max-height: 445px)) {
-  .app [data-tool='focus'] ~ .hud:has(.galaxy-disks) {
+  .app [data-tool='focus'] ~ .hud:has(.galaxy-disks),
+  .app [data-tool] ~ .hud:has(.mission) {
     --top: max(4px, env(safe-area-inset-top));
     --bottom: max(4px, env(safe-area-inset-bottom));
     .galaxy-disks {
       width: min(334px, calc(100% - 2 * var(--edge) - 88px));
     }
-    .galaxy-disks ~ :is(.tools, .zoom) {
+    nav:is(.tools, .zoom) {
       top: calc(var(--top) + 42px);
       bottom: auto;
       width: auto;
@@ -137,16 +138,16 @@
     .tools {
       left: var(--edge);
     }
-    .galaxy-disks ~ .zoom {
+    nav.zoom {
       left: auto;
       right: var(--edge);
     }
-    .galaxy-disks ~ :is(.tools, .zoom) .icon {
+    nav:is(.tools, .zoom) .icon {
       width: 32px;
       height: clamp(26px, calc((100dvh - 120px) / 7), 36px);
       flex: none;
     }
-    .galaxy-disks ~ :is(.tools, .zoom) .separator {
+    nav:is(.tools, .zoom) .separator {
       width: 20px;
       height: 1px;
       margin: 2px 0;
@@ -165,7 +166,7 @@
   }
 }
 @media (max-width: 445px) and (max-height: 445px) {
-  .hud:has(.galaxy-disks) {
+  .hud:has(.galaxy-disks, .mission) {
     .galaxy-disks, .readings span {
       font-size: 10px;
     }

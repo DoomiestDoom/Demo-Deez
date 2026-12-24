@@ -792,6 +792,8 @@ async function checkGuide(page, button, activate) {
   assert.match(await guide.locator('#guide-description').textContent(), /Vega.*Compare.*Sky angle.*3D gap/);
   await picker.selectOption({ label: 'Galaxy Collision scene' });
   assert.match(await guide.locator('#guide-description').textContent(), /Origins.*tidal tails/);
+  await picker.selectOption({ label: 'Orbit Challenge scene' });
+  assert.match(await guide.locator('#guide-description').textContent(), /dial.*latest planet.*360°/);
   await picker.selectOption({ label: 'Orbit drop' });
   assert.match(await guide.locator('#guide-description').textContent(), /Drag outward.*Prograde.*Shift/);
   await button('Skip tour').tap();
@@ -1761,8 +1763,18 @@ async function checkOrbitDrop(page, activate, count) {
   await count(2);
   await drop.waitFor({ state: 'hidden' });
   assert.ok(await page.locator('.drop-guide').isHidden());
+  // The newest planet starts a fresh attempt immediately, even while paused.
+  const mission = page.locator('.mission');
+  const progress = mission.getByRole('progressbar', { name: 'Orbit around the Sun' });
+  await mission.getByText('Aurelia').waitFor();
+  assert.equal(await progress.getAttribute('aria-valuetext'), '0 of 360 degrees');
+  await page.touchscreen.tap(125, 422);
+  await mission.getByText('Kepler').waitFor();
+  await activate('Rewind one checkpoint');
+  await mission.getByText('Aurelia').waitFor();
   await activate('Rewind one checkpoint');
   await count(1);
+  await mission.getByText('Launch a planet').waitFor();
   await activate('Settings');
   await page.getByRole('slider', { name: 'Gravity' }).press('Home');
   await activate('Close panel');
@@ -2144,9 +2156,14 @@ offlineTest(
     await count(2);
     await launch.waitFor({ state: 'hidden' });
     assert.ok(await page.locator('.launch-guide').isHidden());
+    const mission = page.locator('.mission');
+    await mission.getByText('Near circular').waitFor();
     await activate('Playback speed');
     await page.locator('.speeds .choice').last().press('Enter');
-    await page.locator('.mission strong', { hasText: 'Orbit complete' }).waitFor({ state: 'attached' });
+    await mission.getByText('Orbit complete').waitFor();
+    assert.equal(await mission.getByRole('progressbar').getAttribute('aria-valuenow'), '360');
+    const lap = await mission.locator('b').textContent();
+    assert.ok(Math.abs(parseFloat(lap) - 8.07) < 0.1, lap);
     await activate('Pause');
     await activate('Save and load');
     await activate('Save snapshot');
@@ -2167,6 +2184,7 @@ offlineTest(
     await page.locator('.saved .choice').press('Enter');
     await count(2);
     await button('Try again').waitFor();
+    assert.equal(await mission.locator('b').textContent(), lap);
     await activate('Share');
     await page.waitForFunction(() => document.querySelector('[aria-label="Simulation link"]')?.value);
     const code = await page.getByLabel('Simulation link').inputValue();
@@ -2183,6 +2201,17 @@ offlineTest(
     await activate('Open snapshot');
     await count(2);
     await button('Play').waitFor();
+    assert.equal(await mission.locator('b').textContent(), lap);
+    // In Explore the portrait camera toolbar normally moves to the center.
+    // A square screen needs it to stay beside the dial and its retry button.
+    await page.keyboard.press('3');
+    await page.setViewportSize({ width: 320, height: 320 });
+    await page.waitForFunction(() => document.querySelector('.canvas-host canvas').clientHeight === 320);
+    const dial = await mission.boundingBox();
+    assert.ok(dial.x + dial.width <= (await page.locator('.zoom').boundingBox()).x);
+    await button('Try again').tap();
+    await count(1);
+    await page.setViewportSize({ width: 390, height: 844 });
     // Starting a fresh tour gives us a featured subject with an explorer.
     // Moving the mouse towards its caption must leave the name tappable.
     await page.evaluate(() => localStorage.removeItem('orbitona.tour.v1'));

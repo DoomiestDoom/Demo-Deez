@@ -881,6 +881,27 @@ a circular orbit in that direction. Drag beyond the dashed blue ring to
 exceed escape speed. Release to launch, or tap once to set the circular
 velocity automatically. Complete one revolution to win.
 
+The **Orbit Challenge** dial follows the newest planet you launch with
+Slingshot or Orbit drop. The tick marks its starting direction from the
+Sun. Watch the dot sweep out a full 360° in either direction. If the
+planet turns back, the arc shrinks. A new planet starts a fresh attempt
+until you win. Use **Rewind** to recover the previous attempt.
+
+The timer counts simulation seconds from launch. Try a circular orbit,
+then **Try again** farther from the Sun and compare the two times.
+Speed up playback to finish sooner on your clock. The dial stops at the
+first full turn even if the simulation keeps running. Saves and links
+keep the result. Older wins without a recorded time still show as complete.
+Older attempts resume from their saved angle, which can omit the first
+frame of motion. Start a fresh attempt for a timed comparison.
+
+The dial measures the angle in the launch plane relative to the moving
+Sun, as seen from above. The speed and shape hints use the same
+instantaneous two-body calculation as Slingshot, with the Sun as the
+attractor. Reaching escape speed doesn't guarantee a clear path. If a
+collision costs you your planet, launch another. If the Sun is gone,
+choose **Try again** to restore the scene.
+
 **Slingshot** shows your speed relative to the named attractor. The Solar
 System uses km/s and other scenes use model units. The two targets and
 the ring mark where to drag, while the colored path forecasts the flight.

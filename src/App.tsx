@@ -49,6 +49,7 @@ import { scenes, tools, Panel, Library, Settings, ViewOptions, Help, Inspector, 
 
 import { CatalogPanel } from './CatalogPanel';
 import { GalaxyDisks } from './GalaxyDisks';
+import { OrbitChallenge } from './OrbitChallenge';
 import { MilkyWay, GalaxyIcon } from './MilkyWay';
 import { StarWarsGalaxy } from './StarWarsGalaxy';
 import { useSignalLog } from './SignalLog';
@@ -363,7 +364,8 @@ export default function App() {
     (focus?.system && !focus.closeUp) ||
     (focus?.center && !focus.name && typeof focus.group === 'number' && focus.group >= 4)
   );
-  const idle = useIdleControls(!stats || error || hide || browsing || aiming || tour.active || !!readingMoons);
+  const flying = !settings.paused && (stats?.mission?.state === 'circular' || stats?.mission?.state === 'bound');
+  const idle = useIdleControls(!stats || error || hide || browsing || aiming || tour.active || !!readingMoons || flying);
   const timer = useRef(0);
   const event = useRef(0);
   const notify = useCallback((message: string) => {
@@ -1229,13 +1231,7 @@ export default function App() {
           </div>
         )}
         {stats?.mission && !menu && (
-          <div className="mission surface">
-            <strong>
-              {stats.mission.complete ? 'Orbit complete' : 'Launch a planet for one full orbit'}
-            </strong>
-            <progress value={Math.min(1, stats.mission.orbits)} max="1" />
-            {stats.mission.complete && <button onClick={() => choose('challenge')}>Try again</button>}
-          </div>
+          <OrbitChallenge mission={stats.mission} paused={settings.paused} retry={() => choose('challenge')} />
         )}
         {(menu === 'catalog' || companion) && simulation && stats?.solarView && (
           <CatalogPanel

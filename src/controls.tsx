@@ -65,7 +65,12 @@ export const scenes: { id: ScenePresetId; title: string; description: string; ic
     description: 'Try Origins to trace each disk’s tidal tails',
     icon: Sparkles,
   },
-  { id: 'challenge', title: 'Orbit Challenge', description: 'Guide a planet around the Sun', icon: Rocket },
+  {
+    id: 'challenge',
+    title: 'Orbit Challenge',
+    description: 'Tap beside the Sun. The dial times your latest planet’s first 360° turn',
+    icon: Rocket,
+  },
 ];
 
 export const tools: { id: ToolId; title: string; shortcut: string; hint: string; icon: LucideIcon }[] = [

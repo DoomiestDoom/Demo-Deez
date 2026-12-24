@@ -4,6 +4,7 @@ import { packSnapshot, packView, unpackSnapshot, unpackView } from './snapshotLi
 import { DAYS_PER_UNIT } from './solar.ts';
 import { isEngulfed, solarEnd } from './liveSun.ts';
 import { decodeGalaxyState } from './galaxy.ts';
+import type { Mission } from './orbitChallenge.ts';
 
 type Point = [number, number, number];
 type Vector = { x: number; y: number; z: number };
@@ -41,7 +42,7 @@ export interface Snapshot {
   nextId: number;
   nameCounter: number;
   selectedBodyId: number | null;
-  mission?: { angle: number; previousAngle: number | null; target: number | null };
+  mission?: Mission;
   position: Point;
   target: Point;
   bodies: BodyState[];
@@ -297,6 +298,7 @@ function parseSnapshot(value: unknown): Snapshot {
       // A collision may already have removed the mission's target.
       target: m.target === null ? null : integer(m.target, 1, nextId - 1),
     };
+    if (m.duration !== undefined) mission.duration = scalar(m.duration, 0);
   }
   const settings = parseSettings(s.settings);
   const reference = preset === 'solar' && s.reference !== undefined ? flag(s.reference) : undefined;

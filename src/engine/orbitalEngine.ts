@@ -16,6 +16,7 @@ import { populate, framing, pace, resizeOverview } from './presets';
 import { captureSnapshot, RewindBuffer, type Checkpoint, type Snapshot } from './snapshots';
 import { Sky, OrbitOverlay, type SkyMode } from './sky';
 import { previewDrop } from './orbitDrop';
+import { advanceMission, completed, missionReading, startMission } from './orbitChallenge';
 import { BeltGuide, DRAG_SPEED, DropGuide, LaunchGuide, TAP_RADIUS, WellGuide } from './launchGuide';
 import { beltCapacity, beltSeeds, planBelt } from './asteroidBelt';
 import { addWellAcceleration, strongestWellEffect, wellStrength } from './gravityWell';
@@ -183,9 +184,7 @@ export class OrbitalEngine {
   private history = new RewindBuffer();
   private checkpointTime = 0;
   private buildingScene = false;
-  private missionAngle = 0;
-  private previousAngle: number | null = null;
-  private missionTarget: number | null = null;
+  private mission = startMission([]);
   private dragStart = new THREE.Vector2();
   private activePointer: number | null = null;
   private touches = new Set<number>();
@@ -491,14 +490,7 @@ export class OrbitalEngine {
       position: this.camera.position,
       target: this.controls.target,
       bodies: this.referenceSet ?? this.bodies,
-      mission:
-        this.currentPreset === 'challenge'
-          ? {
-              angle: this.missionAngle,
-              previousAngle: this.previousAngle,
-              target: this.missionTarget,
-            }
-          : undefined,
+      mission: this.currentPreset === 'challenge' ? this.mission : undefined,
     });
   }
 
@@ -568,10 +560,11 @@ export class OrbitalEngine {
         this.lastTrackedPos.copy(target.look);
       }
     }
-    if (state.mission) {
-      this.missionAngle = state.mission.angle;
-      this.missionTarget = state.mission.target;
-      this.previousAngle = state.mission.previousAngle;
+    if (this.currentPreset === 'challenge') {
+      const saved = state.mission;
+      this.mission = saved && (saved.target !== null || completed(saved))
+        ? { ...saved }
+        : startMission(this.bodies);
     }
     this.aimCamera();
     if (this.catalogFocus) this.controls.minDistance = 1e-10;
@@ -583,26 +576,6 @@ export class OrbitalEngine {
     }
     this.bodyView = this.currentPreset === 'solar' && this.controls.getDistance() < 5;
     this.controls.update();
-  }
-
-  private updateMission() {
-    if (this.currentPreset !== 'challenge' || Math.abs(this.missionAngle) >= 2 * Math.PI) return;
-    const sun = this.bodies.find((b) => b.id === 1 && b.bodyClass === 'star');
-    const target = this.bodies.find((b) => b.bodyClass === 'planet');
-    if (!sun || !target || this.missionTarget !== target.id) {
-      this.missionAngle = 0;
-      this.previousAngle = null;
-      this.missionTarget = target?.id ?? null;
-    }
-    if (!sun || !target) return;
-    const angle = Math.atan2(target.pos.z - sun.pos.z, target.pos.x - sun.pos.x);
-    const delta = angle - (this.previousAngle ?? angle);
-    this.missionAngle += Math.atan2(Math.sin(delta), Math.cos(delta));
-    this.previousAngle = angle;
-    if (Math.abs(this.missionAngle) >= 2 * Math.PI) {
-      this.pushEvent('Orbit complete');
-      this.sound.playPresetChime();
-    }
   }
 
   private editSolar() {
@@ -1125,8 +1098,8 @@ export class OrbitalEngine {
     this.updateSettings({ tool: this.settings.tool });
     this.shakeIntensity = 0;
     this.camLerpTarget = null;
-    this.simTime = this.mergers = this.missionAngle = 0;
-    this.missionTarget = this.previousAngle = null;
+    this.simTime = this.mergers = 0;
+    this.mission = startMission([]);
     this.nextId = 1;
     this.nameCounter = 0;
     this.lastNote = null;
@@ -1566,6 +1539,9 @@ export class OrbitalEngine {
         );
       step(this.bodies, h, refresh, BASE_G * this.settings.gravityG);
       if (this.resolveCollisions()) refresh();
+      if (this.currentPreset === 'challenge' && advanceMission(this.mission, this.bodies, s * h, h)) {
+        this.sound.playPresetChime();
+      }
     }
   }
 
@@ -2230,6 +2206,9 @@ export class OrbitalEngine {
         radius: customRadius ?? undefined,
         name: customName.trim() || undefined,
       });
+      if (this.currentPreset === 'challenge' && bodyClass === 'planet' && !completed(this.mission)) {
+        this.mission = startMission(this.bodies, created);
+      }
       this.spawnShockwave(this.aimStart, created.color, created.radius * 3.5);
       if (tool === 'launch') this.sound.playLaunch(Math.min(1, vel.length() / 35));
       else {
@@ -2440,7 +2419,6 @@ export class OrbitalEngine {
         calendar.set(this.bodies, newDay);
       else this.stepPhysics(simDt);
       this.simTime = newTime;
-      this.updateMission();
     }
     if (this.reference) alignSolarFrame(this.bodies, this.simTime * DAYS_PER_UNIT);
     // The demonstration also compresses spin to keep surface features readable.
@@ -2681,10 +2659,7 @@ export class OrbitalEngine {
         preset: this.currentPreset,
         mission:
           this.currentPreset === 'challenge'
-            ? {
-                orbits: Math.abs(this.missionAngle) / (2 * Math.PI),
-                complete: Math.abs(this.missionAngle) >= 2 * Math.PI,
-              }
+            ? missionReading(this.mission, this.bodies, BASE_G * this.settings.gravityG)
             : null,
         fps: this.currentFps,
         simTime: this.simTime,

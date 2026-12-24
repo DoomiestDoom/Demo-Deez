@@ -1,5 +1,12 @@
 # Orbitona changelog
 
+## 2026-12-24
+
+- **Orbit Challenge** now follows your latest planet from launch. Watch
+  the dial trace its turn around the Sun and stop the timer at 360°.
+  Try a wider orbit and compare the times. Rewind, saves and shared
+  links keep your progress and result.
+
 ## 2026-12-23
 
 - **Moon phases → Distance** charts the Moon’s distance from Earth.

@@ -165,6 +165,25 @@ offlineTest(
     await activate('Show orbit');
     await activate('Kuiper belt & TNOs');
     await activate('Back');
+    const beltQuery = page.getByRole('searchbox');
+    const checkOrbits = async (query, expected) => {
+      await beltQuery.fill(query);
+      assert.deepEqual(await page.locator('.catalog .catalog-name').allTextContents(), expected, query);
+    };
+    await page.locator('.catalog .choice').filter({ hasText: 'Asteroid belt' }).press('Enter');
+    await checkOrbits('MPC 52', ['Europa']);
+    await checkOrbits('MPC 520', ['Franziska']);
+    await checkOrbits('(52) Eur', ['Europa']);
+    await checkOrbits('(52) Europa', ['Europa']);
+    await checkOrbits('a858-ca', ['Europa']);
+    await checkOrbits('2016 LQ9', ['516160']);
+    await checkOrbits('MPC 516160', ['516160']);
+    await checkOrbits('516160516160', []);
+    await activate('Back');
+    await page.locator('.catalog .choice').filter({ hasText: 'Jupiter' }).press('Enter');
+    await checkOrbits('MPC 52', []);
+    await checkOrbits('Europa', ['Europa']);
+    await activate('Back');
     await page.locator('.catalog .choice').filter({ hasText: 'TNO moons' }).press('Enter');
     await page.getByRole('searchbox').fill('MK2');
     await page.locator('.catalog .choice').filter({ hasText: 'Makemake' }).press('Enter');
@@ -177,7 +196,6 @@ offlineTest(
     await activate('Kuiper belt & TNOs');
     const orbitOrder = page.getByRole('combobox', { name: 'Sort orbits' });
     const topOrbit = page.locator('.catalog .choice').first();
-    const beltQuery = page.getByRole('searchbox');
     await orbitOrder.waitFor();
     assert.equal(await topOrbit.locator('.catalog-name').textContent(), 'Pluto');
     // The shortest period belongs to an object well beyond the first page.
@@ -188,13 +206,17 @@ offlineTest(
     assert.equal(await topOrbit.locator('.catalog-name').textContent(), 'Sedna');
     assert.match(await topOrbit.locator('.catalog-stat').textContent(), /0\.8610/);
     assert.ok(await topOrbit.locator('svg.catalog-shape').isVisible());
-    await beltQuery.fill('sedna');
+    await checkOrbits('1930 BM', ['Pluto']);
+    await checkOrbits('134340', ['Pluto']);
+    await checkOrbits('Charon', ['Pluto']);
+    await checkOrbits('2001 QW322', ['2001 QW322']);
+    await beltQuery.fill('2003 VB12');
     await topOrbit.filter({ hasText: 'Sedna' }).press('Enter');
     await button('Focus camera').waitFor();
     assert.deepEqual(await page.locator('.catalog-limits b').allTextContents(), ['76.215 AU', '1,020.8 AU']);
     await page.setViewportSize({ width: 480, height: 320 });
     await activate('Kuiper belt & TNOs');
-    assert.equal(await beltQuery.inputValue(), 'sedna');
+    assert.equal(await beltQuery.inputValue(), '2003 VB12');
     assert.ok(await topOrbit.evaluate((el) => {
       const r = el.getBoundingClientRect();
       return document.activeElement === el && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));

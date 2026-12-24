@@ -94,14 +94,16 @@ function componentNames() {
 
 function buildIndex() {
   const entries: { row: ObjectResult; title: string; aliases: string[]; context: string }[] = [];
-  const solar = new Map<number, TourDestination>();
+  const solar = new Map<number, { destination: TourDestination; aliases: string[]; context: string }>();
   const add = (row: ObjectResult, aliases: string[] = [], context = '') => {
-    entries.push({
+    const entry = {
       row,
       title: catalogKey(row.title),
       aliases: aliases.map(catalogKey),
       context: catalogKey(context),
-    });
+    };
+    entries.push(entry);
+    return entry;
   };
   const components = componentNames();
 
@@ -152,11 +154,11 @@ function buildIndex() {
       } else detail += ' · ' + (star?.constellation ?? d.system);
       if (star) context = star.constellation;
     }
+    if (d.solarIndex !== undefined) names.push(...(localNames.get(title) ?? []));
+    const entry = add({ id, title, category, detail, subject: d }, names, context);
     if (d.solarIndex !== undefined) {
-      solar.set(d.solarIndex, d);
-      names.push(...(localNames.get(title) ?? []));
+      solar.set(d.solarIndex, { destination: d, aliases: entry.aliases, context: entry.context });
     }
-    add({ id, title, category, detail, subject: d }, names, context);
 
     if (d.kind === 'star' && host && !d.multiple) {
       add(
@@ -250,6 +252,12 @@ const groups: Record<string, Category> = {
   systems: 'Systems',
 };
 
+function partialRank(term: string, title: string, aliases?: string[], context?: string) {
+  if (title.startsWith(term) || aliases?.some((n) => n.startsWith(term))) return 3;
+  if (title.includes(term) || aliases?.some((n) => n.includes(term))) return 4;
+  if (context?.includes(term)) return 5;
+}
+
 // Build lazily so opening the simulator is unaffected. Exact names first,
 // then alternate identifiers, prefixes, substrings, and finally parent names.
 export function searchObjects(
@@ -279,21 +287,26 @@ export function searchObjects(
     const [label, type] = sceneTypes[body.bodyClass];
     if (category !== 'All' && category !== 'Current scene' && category !== type) continue;
     const solar = body.solarIndex === undefined ? undefined : index.solar.get(body.solarIndex);
-    const original = solar?.title === body.name ? solar : undefined;
-    if (selectedType && !matchesType(original, selectedType)) continue;
+    const original = solar?.destination.title === body.name ? solar : undefined;
+    const destination = original?.destination;
+    if (selectedType && !matchesType(destination, selectedType)) continue;
     const name = body.name.toLowerCase();
     const nameKey = catalogKey(name);
-    const alias =
-      body.solarIndex !== undefined && localNames.get(body.name)?.some((n) => catalogKey(n) === term);
-    const exact = name === text || (!!key && nameKey === key) || alias;
-    const match = queryType ? matchesType(original, queryType) : name.includes(text) || (term && nameKey.includes(term));
-    if (!exact && !match) continue;
-    if (body.solarIndex !== undefined) replaced.add('solar/' + body.name);
-    buckets[exact || !term ? 0 : nameKey.startsWith(term) ? 3 : 4].push({
+    let rank: number | undefined;
+    if (name === text || (key && nameKey === key) || (term && original?.aliases.includes(term))) {
+      rank = 0;
+    } else if (queryType) {
+      if (matchesType(destination, queryType)) rank = 0;
+    } else if (term) {
+      rank = partialRank(term, nameKey, original?.aliases, original?.context) ?? (name.includes(text) ? 4 : undefined);
+    } else if (name.includes(text)) rank = 0;
+    if (rank === undefined) continue;
+    if (destination) replaced.add(destination.id);
+    buckets[rank].push({
       id: 'scene/' + body.id,
       title: body.name,
       category: type,
-      detail: (original?.category ?? label) + ' · Current scene #' + body.id,
+      detail: (destination?.category ?? label) + ' · Current scene #' + body.id,
       subject: { kind: 'scene', body },
     });
   }
@@ -322,9 +335,10 @@ export function searchObjects(
     if (!term || raw === row.title) buckets[0].push(row);
     else if (title === term) buckets[1].push(row);
     else if (aliases.includes(term)) buckets[2].push(row);
-    else if (title.startsWith(term) || aliases.some((n) => n.startsWith(term))) buckets[3].push(row);
-    else if (title.includes(term) || aliases.some((n) => n.includes(term))) buckets[4].push(row);
-    else if (context.includes(term)) buckets[5].push(row);
+    else {
+      const rank = partialRank(term, title, aliases, context);
+      if (rank !== undefined) buckets[rank].push(row);
+    }
   }
   return buckets.flat();
 }

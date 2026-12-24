@@ -87,6 +87,35 @@ test('live scene selection keeps object identity, avoids catalog duplicates and 
   assert.equal(objectTarget(searchObjects('Earth')[0]).kind, 'body');
 });
 
+test('solar aliases and context keep searches in the edited scene while the original body exists', () => {
+  const earth = { id: 4, name: 'Earth', bodyClass: 'planet', solarIndex: 3 };
+  const moon = { id: 10, name: 'Moon', bodyClass: 'moon', solarIndex: 9 };
+  const scene = [earth, moon];
+  for (const [query, filter, body] of [
+    ['Earth Moon', 'All', moon],
+    ['Earth Moon', 'Moons', moon],
+    ['Earth Moon', 'Current scene', moon],
+    ['Lun', 'All', moon],
+    ['una', 'All', moon],
+    ['Earth', 'Moons', moon],
+    ['Terr', 'All', earth],
+    ['Terr', 'Rocky planets', earth],
+    ['Solar System', 'Rocky planets', earth],
+  ]) {
+    const rows = searchObjects(query, filter, scene).filter((row) => row.title === body.name);
+    assert.deepEqual(rows.map((row) => row.id), ['scene/' + body.id], query + ' in ' + filter);
+    assert.equal(objectTarget(rows[0]).body, body);
+  }
+  assert.deepEqual(searchObjects('...', 'Current scene', scene), []);
+
+  const renamed = { ...moon, name: 'Earth' };
+  assert.deepEqual(searchObjects('Terra', 'Current scene', [renamed]), []);
+  assert.ok(searchObjects('Earth', 'All', [renamed]).some((row) => row.id === 'solar/Earth'));
+
+  scene.pop();
+  assert.deepEqual(objectTarget(searchObjects('Earth Moon', 'All', scene)[0]), { kind: 'body', index: 9 });
+});
+
 test('typed catalog types and the menu cover the same objects once, with the original destinations', () => {
   const catalog = getTourCatalog();
   for (const type of Object.values(catalogTypes).flat()) {

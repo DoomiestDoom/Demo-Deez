@@ -18,6 +18,9 @@ offlineTest(
     assert.equal(await passes.count(), 3);
     await passes.nth(1).tap();
     assert.match(await graph.getAttribute('aria-valuetext'), /13 Jan 2026 · 20:48:00 TDB · 405,438 km · 29.46 arcminutes/);
+    // Chrome can keep :active briefly after a tap. The HUD scales a pressed
+    // button to 96%, which would also shrink the Moon we are measuring.
+    await page.locator('.moon-passes button:active').waitFor({ state: 'detached' });
     const widths = await passes.locator('.moon-surface').evaluateAll((disks) =>
       disks.map((disk) => disk.getBoundingClientRect().width));
     assert.ok(Math.abs(widths[0] / widths[1] - 1.1251) < 0.001);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { STARS, searchStars } from '../src/engine/stars.ts';
+import { MULTIPLES, searchMultiples } from '../src/engine/multipleSystems.ts';
 import {
   CATALOG_DATE,
   HOSTS,
@@ -129,6 +130,14 @@ test('linked hosts use the catalog sky positions and preserve binary component d
   assert.equal(starForHost(searchHosts('GJ 667 C')[0]).name, 'Gl 667C');
   assert.equal(starForHost(searchHosts('Wolf 1069')[0]).name, 'GJ 1253');
   assert.equal(searchHosts('HIP 87937')[0].planets.length, 4);
+});
+
+test('star and system searches distinguish blank input from text with no searchable characters', () => {
+  for (const [search, catalog] of [[searchStars, STARS], [searchHosts, HOSTS], [searchMultiples, MULTIPLES]]) {
+    for (const query of ['', '  ']) assert.deepEqual(search(query), catalog);
+    for (const query of ['---', ' 星 ']) assert.equal(search(query).length, 0, search.name + ' ' + query);
+  }
+  assert.equal(searchMultiples('Kepler-16')[0].name, 'Kepler-16');
 });
 
 test('common names and planet aliases land on the intended host and planet', () => {

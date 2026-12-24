@@ -156,7 +156,7 @@ const index = STARS.map((star) => ({
 /** Rank exact, prefix and substring matches, brightest first within each group. */
 export function searchStars(query: string): Star[] {
   const term = catalogKey(query);
-  if (!term) return STARS;
+  if (!term) return query.trim() ? [] : STARS;
   const exact: Star[] = [],
     prefixes: Star[] = [],
     partial: Star[] = [];

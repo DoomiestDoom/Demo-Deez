@@ -51,6 +51,7 @@ export const componentLabel = (m: Multiple, name: string) =>
   name.replace(m.name + ' ', '').replace('Proxima Centauri', 'Proxima');
 export function searchMultiples(query: string) {
   const term = key(query);
+  if (!term && query.trim()) return [];
   return index
     .filter((entry) => entry.labels.some((s) => s.includes(term)))
     .sort((a, b) => +b.labels.includes(term) - +a.labels.includes(term))

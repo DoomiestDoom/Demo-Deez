@@ -261,7 +261,7 @@ const index = HOSTS.map((host) => {
 /** Return hosts, including when the search text names one of their planets. */
 export function searchHosts(query: string): Host[] {
   const term = normalize(query);
-  if (!term) return HOSTS;
+  if (!term) return query.trim() ? [] : HOSTS;
   const exact: Host[] = [],
     prefix: Host[] = [],
     partial: Host[] = [];

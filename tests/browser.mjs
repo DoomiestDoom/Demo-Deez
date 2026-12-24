@@ -546,6 +546,11 @@ async function checkStarFinder(page, button, activate) {
   const first = rows.first();
   await search.waitFor();
   assert.equal(await rows.count(), 8);
+  await search.fill('---');
+  assert.equal(await rows.count(), 0);
+  await search.press('Enter');
+  assert.ok(await finder.isVisible());
+  await search.fill('');
   await button('Nearest').tap();
   assert.equal(await button('Nearest').getAttribute('aria-pressed'), 'true');
   assert.equal(await first.locator('b').textContent(), 'Proxima Centauri');
@@ -1238,7 +1243,12 @@ offlineTest(
     await page.getByRole('heading', { name: 'Vega', exact: true }).waitFor();
     await activate('Back to Solar System');
     await activate('Exoplanets');
-    await page.getByRole('searchbox').fill('TRAPPIST-1');
+    const systemSearch = page.getByRole('searchbox', { name: 'Find a system' });
+    await systemSearch.fill('---');
+    assert.equal(await page.locator('.exo-result').count(), 0);
+    await systemSearch.press('Enter');
+    assert.ok(await systemSearch.isVisible());
+    await systemSearch.fill('TRAPPIST-1');
     await activate('Travel to TRAPPIST-1');
     await page.locator('.exo-labels span:not([hidden])').first().waitFor();
     await activate('Visit TRAPPIST-1 e');

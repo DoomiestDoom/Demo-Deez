@@ -16,7 +16,16 @@ export const chrome =
 // software OpenGL renderer. Keep SwiftShader available for headless hosts.
 const useOpenGL = process.platform === 'linux' && process.env.DISPLAY;
 const args = ['--enable-unsafe-swiftshader'];
-if (useOpenGL) args.push('--use-gl=angle', '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist');
+if (useOpenGL) {
+  args.push(
+    '--use-gl=angle',
+    '--use-angle=gl',
+    '--enable-gpu',
+    '--ignore-gpu-blocklist',
+    '--ozone-platform=x11',
+    '--enable-gpu-rasterization',
+  );
+}
 
 export function offlineTest(title, run) {
   test(title, { timeout: 900000 }, async (t) => {
@@ -71,6 +80,12 @@ export function offlineTest(title, run) {
     // Present-day TDB falls on the next day for this UTC instant.
     await page.clock.setFixedTime(new Date('2028-02-28T23:59:30Z'));
     await page.goto(new URL('../../dist/Orbitona.html', import.meta.url).href);
+    const renderer = await page.locator('.canvas-host canvas').first().evaluate((canvas) => {
+      const gl = canvas.getContext('webgl2');
+      const info = gl?.getExtension('WEBGL_debug_renderer_info');
+      return info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
+    });
+    t.diagnostic(`WebGL renderer: ${renderer ?? 'unknown'}`);
     await run({ page, button, activate, count });
     assert.deepEqual(errors, []);
   });

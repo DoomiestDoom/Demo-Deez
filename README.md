@@ -1300,7 +1300,7 @@ two files at a time. Pages always runs all files, including the smoke tests.
 Each browser test runs the standalone file offline in an isolated Chrome or
 Chromium session. Set `CHROME_BIN` if the browser is outside your PATH. On
 Linux without a display, use `xvfb-run -a npm run test:browser` to enable
-the OpenGL path used by GitHub Actions.
+local OpenGL rendering. GitHub Actions uses Chrome's SwiftShader renderer.
 
 The suite checks true sizes, planetary readings, lunar distance, date jumps, real
 time, fast playback, Pluto and Sedna, catalog search, tap to wake, Slingshot

@@ -12,9 +12,9 @@ export const chrome =
     .flatMap((dir) => candidates.map((name) => join(dir, name)))
     .find(existsSync);
 
-// On Linux with X11 (including Xvfb), ANGLE can use Mesa's much faster
-// software OpenGL renderer. Keep SwiftShader available for headless hosts.
-const useOpenGL = process.platform === 'linux' && process.env.DISPLAY;
+// Local Linux tests run faster with Mesa under X11 or Xvfb. Keep Chrome's
+// SwiftShader path on hosted runners, where Mesa can stall for minutes.
+const useOpenGL = process.platform === 'linux' && process.env.DISPLAY && !process.env.GITHUB_ACTIONS;
 const args = ['--enable-unsafe-swiftshader'];
 if (useOpenGL) {
   args.push(

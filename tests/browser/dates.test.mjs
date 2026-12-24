@@ -107,8 +107,9 @@ async function checkApproaches(page, button, activate) {
 
 offlineTest(
   'offline time entry and planet approaches',
-  async ({ page, button, activate }) => {
+  async ({ page, button, activate, count }) => {
     await button('Skip tour').tap();
+    await count(10);
     await activate('Reset system');
     await page.getByText('01 Jan 2026', { exact: true }).waitFor();
     await checkTimeEntry(page, button, activate);

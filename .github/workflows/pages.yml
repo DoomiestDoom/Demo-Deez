@@ -63,12 +63,11 @@ jobs:
           path: ${{ runner.temp }}
       - name: Test the exact Pages build in Chrome
         env:
-          LIBGL_ALWAYS_SOFTWARE: '1'
           SUITE: ${{ matrix.suite }}
         run: |
           mkdir dist
           tar -xf "$RUNNER_TEMP/artifact.tar" -C dist
-          xvfb-run -a node --test "tests/browser/$SUITE"
+          node --test "tests/browser/$SUITE"
 
   deploy:
     needs: [build, browser]

@@ -22,6 +22,14 @@ export function moonArcminutes(km: number) {
   return 2 * Math.asin(SOLAR_DATA[9].radiusKm / km) * (180 * 60 / Math.PI);
 }
 
+// Keep partial illumination distinct from an exactly dark or fully lit disk.
+export function formatMoonIllumination(illuminated: number) {
+  const percent = illuminated * 100;
+  if (percent > 0 && percent < 0.05) return 'under 0.1% lit';
+  if (percent >= 99.95 && percent < 100) return 'over 99.9% lit';
+  return percent.toFixed(1) + '% lit';
+}
+
 // The principal phases are instants. A midnight sample within 7° of a
 // principal longitude difference gets a "near" label, never an event time.
 function phaseName(degrees: number, waxing: boolean) {

@@ -3,7 +3,9 @@ import { ArrowLeft, CalendarDays, ChartSpline, ChevronLeft, ChevronRight } from 
 import { Panel } from './controls';
 import { DistancePlot } from './DistancePlot';
 import { MIN_DAY, MAX_DAY, solarClock } from './engine/calendar';
-import { moonArcminutes, moonDistances, moonEvents, type MoonDay, type MoonPhase } from './engine/moonPhase';
+import {
+  formatMoonIllumination, moonArcminutes, moonDistances, moonEvents, type MoonDay, type MoonPhase,
+} from './engine/moonPhase';
 import type { OrbitalEngine } from './engine/orbitalEngine';
 import type { PlanetPaths } from './engine/planetPaths';
 import { calendarParts, solarDate, wholeDay, DAYS_PER_UNIT } from './engine/solar';
@@ -14,10 +16,9 @@ const monthName = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numer
 const weekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const dateLabel = (day: number) => solarDate(day / DAYS_PER_UNIT);
 const eventTime = (day: number) => solarClock(day).slice(0, 5);
-const lit = (phase: MoonPhase) => (phase.illuminated * 100).toFixed(1) + '% lit';
 const distanceLabel = (km: number) => Math.round(km).toLocaleString('en-US') + ' km';
 const diameter = (km: number) => moonArcminutes(km).toFixed(2);
-export const phaseLabel = (phase: MoonPhase) => phase.name + ' · ' + lit(phase);
+export const phaseLabel = (phase: MoonPhase) => phase.name + ' · ' + formatMoonIllumination(phase.illuminated);
 
 // The date form and calendar preview reference positions, even in an
 // edited system. Only the explicit Go to date action changes the simulation.
@@ -76,7 +77,7 @@ export function MoonCalendar({
         <div>
           <time>{dateLabel(selected)} · <span>{time} TDB</span></time>
           <strong>{current.name}</strong>
-          <small>{lit(current)} · {distanceLabel(current.distanceKm)}</small>
+          <small>{formatMoonIllumination(current.illuminated)} · {distanceLabel(current.distanceKm)}</small>
         </div>
       </div>
       <MonthGrid

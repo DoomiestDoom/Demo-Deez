@@ -3,12 +3,28 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { MAX_DAY, MIN_DAY, PlanetCalendar, dayOf, isoDay, solarClock } from '../src/engine/calendar.ts';
-import { moonArcminutes, moonAt, moonDistances, moonEvents, moonMonth, moonPhase } from '../src/engine/moonPhase.ts';
+import {
+  formatMoonIllumination, moonArcminutes, moonAt, moonDistances, moonEvents, moonMonth, moonPhase,
+} from '../src/engine/moonPhase.ts';
 import { PlanetPaths } from '../src/engine/planetPaths.ts';
 import { KM_PER_UNIT, solarBodies } from '../src/engine/solar.ts';
 
 const calendar = new PlanetCalendar(readFileSync(new URL('../src/engine/planetEpochs.bin', import.meta.url)));
 const paths = new PlanetPaths(calendar);
+
+test('lunar illumination labels reserve 0.0% and 100.0% for exact endpoints', () => {
+  for (const [fraction, label] of [
+    [0, '0.0% lit'],
+    [0.00049, 'under 0.1% lit'],
+    [0.0005, '0.1% lit'],
+    [0.00051, '0.1% lit'],
+    [0.5, '50.0% lit'],
+    [0.99949, '99.9% lit'],
+    [0.9995, 'over 99.9% lit'],
+    [0.99951, 'over 99.9% lit'],
+    [1, '100.0% lit'],
+  ]) assert.equal(formatMoonIllumination(fraction), label, String(fraction));
+});
 
 test('January 2026 has two perigees and one apogee, each at the local extreme minute', () => {
   const { samples, events } = moonDistances(paths, dayOf('2026-01-01'), 31);

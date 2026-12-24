@@ -95,5 +95,15 @@ offlineTest(
     await activate('Go to date');
     await page.locator('.date-button span', { hasText: '19 Jan 2026' }).waitFor();
     assert.match(await button('Simulation date').getAttribute('title'), /Near new Moon · 0\.1% lit/);
+
+    await activate('Simulation date');
+    await moonLink.tap();
+    await activate('Next month');
+    const februarySecond = page.locator('.moon-days').getByRole('button', { name: /^02 Feb 2026/ });
+    assert.match(await februarySecond.getAttribute('aria-label'), /over 99\.9% lit/);
+    await phases.getByRole('button', { name: /Full Moon · 01 Feb 2026/ }).press('Enter');
+    assert.match(await moonPreview.textContent(), /over 99\.9% lit/);
+    await phases.getByRole('button', { name: /New Moon · 17 Feb 2026/ }).press('Enter');
+    assert.match(await moonPreview.textContent(), /under 0\.1% lit/);
   },
 );

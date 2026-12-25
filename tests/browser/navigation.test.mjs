@@ -383,6 +383,13 @@ offlineTest(
     assert.equal(await page.locator('.exo-result').count(), 0);
     await systemSearch.press('Enter');
     assert.ok(await systemSearch.isVisible());
+    for (const target of ['55 Cnc B', '55 Cnc b']) {
+      await systemSearch.fill(target);
+      await page.locator('.exo-result').first().and(button('Travel to ' + target)).waitFor();
+      await systemSearch.press('Enter');
+      await page.locator('.exo-title').getByRole('heading', { name: target, exact: true }).waitFor();
+      await activate('Find a system');
+    }
     for (const [query, target] of [
       ['τ Ceti', 'tau Cet'], ['α Centauri C', 'Proxima Cen'], ['β Pic b', 'bet Pic b'],
     ]) {

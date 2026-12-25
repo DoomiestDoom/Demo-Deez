@@ -152,6 +152,22 @@ test('system searches preserve Greek letters in host, multiple-star and planet n
   }
 });
 
+test('system search distinguishes a planet from a different host with the same normalized name', () => {
+  for (const [query, first, second] of [
+    ['55 Cnc B', '55 Cnc B', '55 Cnc b'],
+    ['55 Cnc b', '55 Cnc b', '55 Cnc B'],
+    [' 55cncB ', '55 Cnc B', '55 Cnc b'],
+    ['55 Cnc B!', '55 Cnc B', '55 Cnc b'],
+    ['TOI-2267 B', 'TOI-2267 B', 'TOI-2267 b'],
+    ['toi2267b', 'TOI-2267 b', 'TOI-2267 B'],
+  ]) {
+    const names = searchHosts(query).map((host) => (planetForQuery(host, query) ?? host).name);
+    assert.deepEqual(names.slice(0, 2), [first, second], query);
+  }
+  const shared = searchHosts('Gaia DR3 4794830231453653888');
+  assert.deepEqual(shared.slice(0, 2).map((host) => host.name), ['HD 41004 A', 'HD 41004 B']);
+});
+
 test('common names and planet aliases land on the intended host and planet', () => {
   for (const [input, official] of [
     ['Proxima b', 'Proxima Cen b'],

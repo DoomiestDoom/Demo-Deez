@@ -101,17 +101,25 @@ the Moon as its reference. **Compare** appears only when the size
 catalog has a radius for that destination.
 
 Choose **Gallery** between the arrows to browse 24 flybys at a time.
-Search by name or catalog designation, or filter by **Solar System**
-or **Beyond**. Tap a preview to jump there.
-Keyboard users can move between previews with the arrow keys, press
-Enter to open one or Tab to reach its heart. Escape returns to the
-flyby without changing its position or playback setting.
+Search by name or catalog designation, or choose **Solar System**,
+**Beyond** or **Favorites**. Open a preview and swipe or use the arrows
+to cycle through all matching flybys, even across pages. Try searching
+for **TRAPPIST-1** and stepping from **e** (5 of 8) to **f** (6 of 8).
+Reopen **Gallery** to return to the current preview. Tap the **×** beside
+the search or filter to browse all flybys from that same object.
+**Back to today** clears the selection and returns to the daily pick.
+
+In Gallery, use the arrow keys to move between previews, Enter to open
+one or Tab to reach its heart. Escape returns to the flyby with the
+previous search, filter and playback setting intact.
 
 Tap a heart in the gallery or beside a flyby title to add it to
-**Favorites**. Tap again to remove it. Favorites stay in this browser
-as the daily order changes. If storage is blocked they last until the
-page closes or reloads. The gallery works offline. To watch these flybys
-on repeat, choose **Favorites** in the [screensaver](#watch-the-screensaver).
+**Favorites**. Tap again to remove it. Removing the current flyby from
+Favorites keeps it on screen and drops just the Favorites filter.
+Favorites stay in this browser as the daily order changes. If storage
+is blocked they last until the page closes or reloads. The gallery works
+offline. To watch these flybys on repeat, choose **Favorites** in the
+[screensaver](#watch-the-screensaver).
 
 Tap the **camera** to turn the current view into a postcard. Keep
 **Original** or pick one of four other frames below the preview. Try

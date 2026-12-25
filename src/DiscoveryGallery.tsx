@@ -54,25 +54,36 @@ export function FavoriteButton({ stop, favorites, beforeToggle, tabIndex }: {
   );
 }
 
-export function DiscoveryGallery({ scene, stops, current, favorites, filter, setFilter, visit, back }: {
+export type GallerySelection = { filter: GalleryFilter; query: string };
+
+// The grid and the flyby arrows must use the same ordering, including
+// ranked search matches that span more than one page of thumbnails.
+export function useGalleryResults(
+  stops: readonly TourDestination[], { filter, query }: GallerySelection, ids: ReadonlySet<string>,
+) {
+  const matches = useMemo(() => query.trim() ? searchFlybys(query) : stops, [query, stops]);
+  return useMemo(() => galleryStops(matches, filter, ids), [matches, filter, ids]);
+}
+
+export function DiscoveryGallery({ scene, stops, current, favorites, initial, visit, back }: {
   scene?: DiscoveryScene;
   stops: TourDestination[];
   current: TourDestination;
   favorites: Favorites;
-  filter: GalleryFilter;
-  setFilter: (filter: GalleryFilter) => void;
-  visit: (index: number) => void;
+  initial: GallerySelection;
+  visit: (stop: TourDestination, selection: GallerySelection) => void;
   back: () => void;
 }) {
   const [active, setActive] = useState(current);
-  const [query, setQuery] = useState('');
+  // Only choosing a tile changes the list being browsed behind the gallery.
+  const [query, setQuery] = useState(initial.query);
+  const [filter, setFilter] = useState(initial.filter);
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const removed = useRef<number | null>(null);
   const showAll = useRef<HTMLButtonElement>(null);
   const focusCurrent = useRef(true);
-  const matches = useMemo(() => query.trim() ? searchFlybys(query) : stops, [query, stops]);
-  const results = useMemo(() => galleryStops(matches, filter, favorites.ids), [matches, filter, favorites.ids]);
+  const results = useGalleryResults(stops, { filter, query }, favorites.ids);
   const [page, setPage] = useState(() => Math.floor(Math.max(0, results.indexOf(current)) / galleryPageSize));
   const pages = Math.ceil(results.length / galleryPageSize);
   // Removing the last favorite on the final page falls back to the previous page.
@@ -191,7 +202,7 @@ export function DiscoveryGallery({ scene, stops, current, favorites, filter, set
                 aria-current={current === stop || undefined}
                 aria-label={'View ' + stop.title + ' flyby'}
                 aria-describedby={'flyby-kind-' + i}
-                onClick={() => visit(stops.indexOf(stop))}
+                onClick={() => visit(stop, { filter, query: query.trim() })}
               >
                 {position ? (
                   <span className="flyby-art" style={{ backgroundPosition: position }} />

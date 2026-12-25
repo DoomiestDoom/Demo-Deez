@@ -1,5 +1,12 @@
 # Orbitona changelog
 
+## 2026-12-25
+
+- **Today’s discovery → Gallery** keeps your search and filter as you
+  browse. Try **TRAPPIST-1** and swipe through the star and its seven
+  planets. Reopen Gallery to find your place, or tap the × beside your
+  search to browse all flybys from the same object.
+
 ## 2026-12-24
 
 - **Orbit Challenge** now follows your latest planet from launch. Watch

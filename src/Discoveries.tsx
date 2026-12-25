@@ -1,17 +1,18 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Camera, ChevronLeft, ChevronRight, LayoutGrid, Pause, Play, Ruler, Sparkles, X } from 'lucide-react';
-import { discoveries, type TourDestination } from './engine/tourCatalog';
+import { ArrowRight, Camera, ChevronLeft, ChevronRight, LayoutGrid, Pause, Play, Ruler, Search, Sparkles, X } from 'lucide-react';
+import { discoveries, tourDestination, type TourDestination } from './engine/tourCatalog';
 import { discoverySizeIndex, sizeBody } from './engine/sizeCatalog';
 import { formatRatio } from './engine/sizeComparison';
-import { galleryStops, type GalleryFilter } from './engine/discoveryGallery';
 import type { OrbitalEngine } from './engine/orbitalEngine';
 import type { DiscoveryScene } from './engine/tourScene';
 import type { SharedPostcard } from './engine/postcardShare';
 import { DestinationInfo } from './Screensaver';
 import './discoveries.css';
 import { Postcard } from './Postcard';
-import { DiscoveryGallery, FavoriteButton, type Favorites } from './DiscoveryGallery';
+import { DiscoveryGallery, FavoriteButton, useGalleryResults, type Favorites, type GallerySelection } from './DiscoveryGallery';
 import { SizeComparison } from './SizeComparison';
+
+const allFlybys: GallerySelection = { filter: 'All', query: '' };
 
 export function Discoveries({
   engine,
@@ -28,10 +29,20 @@ export function Discoveries({
 }) {
   // Keep the current selection if midnight passes while someone is reading.
   const [stops] = useState(() => discoveries(new Date()));
-  const [index, setIndex] = useState(() => card ? stops.findIndex((s) => s.id === card.id) : 0);
+  const [subject, setSubject] = useState(() => card ? tourDestination(card.id)! : stops[0]);
   const [paused, setPaused] = useState(() => !!card || matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [view, setView] = useState<'flyby' | 'gallery' | 'postcard' | 'received'>(card ? 'received' : 'flyby');
-  const [filter, setFilter] = useState<GalleryFilter>('All');
+  const [selection, setSelection] = useState(allFlybys);
+  const { filter, query } = selection;
+  // A heart can change here, in the grid or in another tab. Keep the
+  // current view and search intact if it no longer belongs in Favorites.
+  if (filter === 'Favorites' && !favorites.ids.has(subject.id)) {
+    setSelection({ filter: 'All', query });
+  }
+  const results = useGalleryResults(stops, selection, favorites.ids);
+  const index = results.indexOf(subject);
+  const scope = [filter !== 'All' && filter, query].filter(Boolean).join(' · ');
+  const today = subject === stops[0];
   const [pair, setPair] = useState<[number, number]>();
   const returnTo = useRef('.discovery-explore');
   const back = () => {
@@ -39,7 +50,6 @@ export function Discoveries({
     setView('flyby');
   };
   const canGoBack = view === 'gallery' || view === 'postcard';
-  const subject = stops[index];
   const body = view === 'flyby' ? discoverySizeIndex(subject) : undefined;
   const reference = body === 3 ? 9 : 3;
   const against = reference === 9 ? 'the Moon' : 'Earth';
@@ -47,7 +57,9 @@ export function Discoveries({
   const dialog = useRef<HTMLDialogElement>(null);
   const [scene, setScene] = useState<DiscoveryScene>();
   const swipe = useRef<{ x: number; y: number } | null>(null);
-  const step = (delta: number) => setIndex((i) => (i + delta + stops.length) % stops.length);
+  const step = (delta: number) => {
+    if (results.length > 1) setSubject(results[(index + delta + results.length) % results.length]);
+  };
 
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -61,7 +73,7 @@ export function Discoveries({
 
   useLayoutEffect(() => {
     if (view === 'flyby' && !pair) {
-      dialog.current?.querySelector<HTMLButtonElement>(returnTo.current)?.focus({ preventScroll: true });
+      dialog.current?.querySelector<HTMLButtonElement>(returnTo.current)?.focus();
     }
   }, [view, pair]);
 
@@ -135,11 +147,11 @@ export function Discoveries({
           stops={stops}
           current={subject}
           favorites={favorites}
-          filter={filter}
-          setFilter={setFilter}
+          initial={selection}
           back={back}
-          visit={(next) => {
-            setIndex(next);
+          visit={(next, list) => {
+            setSubject(next);
+            setSelection(list);
             returnTo.current = '.discovery-explore';
             setView('flyby');
           }}
@@ -149,12 +161,31 @@ export function Discoveries({
           <div className="discovery-bar">
             <button
               className="discovery-today"
-              aria-disabled={index === 0}
-              onClick={() => setIndex(0)}
+              aria-disabled={today}
+              onClick={() => {
+                if (today) return;
+                setSelection(allFlybys);
+                setSubject(stops[0]);
+              }}
             >
               <Sparkles />
-              {index === 0 ? 'Today’s discovery' : 'Back to today'}
+              {today ? 'Today’s discovery' : 'Back to today'}
             </button>
+            {scope && (
+              <button
+                className="discovery-filter"
+                aria-label={'Show all flybys, clear ' + scope}
+                title="Show all flybys"
+                onClick={() => {
+                  setSelection(allFlybys);
+                  dialog.current?.querySelector<HTMLButtonElement>('.gallery-trigger')?.focus();
+                }}
+              >
+                {query && <Search aria-hidden="true" />}
+                <bdi>{scope}</bdi>
+                <X aria-hidden="true" />
+              </button>
+            )}
             <button
               className="icon discovery-camera"
               aria-label="Make a postcard"
@@ -207,23 +238,22 @@ export function Discoveries({
               Explore <ArrowRight />
             </button>
             <nav aria-label="Browse discoveries">
-              <button className="icon" aria-label="Previous discovery" onClick={() => step(-1)}>
+              <button className="icon" aria-label="Previous discovery" disabled={results.length === 1} onClick={() => step(-1)}>
                 <ChevronLeft />
               </button>
               <button
                 className="gallery-trigger"
                 aria-label="Flyby gallery"
-                aria-description={'Flyby ' + (index + 1) + ' of ' + stops.length}
+                aria-description={'Flyby ' + (index + 1) + ' of ' + results.length + (scope ? ' in ' + scope : '')}
                 onClick={() => {
                   swipe.current = null;
-                  if (!galleryStops(stops, filter, favorites.ids).includes(subject)) setFilter('All');
                   setView('gallery');
                 }}
               >
                 <b><LayoutGrid aria-hidden="true" />Gallery</b>
-                <span>{index + 1} / {stops.length}</span>
+                <span>{index + 1} / {results.length}</span>
               </button>
-              <button className="icon" aria-label="Next discovery" onClick={() => step(1)}>
+              <button className="icon" aria-label="Next discovery" disabled={results.length === 1} onClick={() => step(1)}>
                 <ChevronRight />
               </button>
             </nav>

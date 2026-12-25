@@ -26,6 +26,7 @@ async function checkDiscoveries(page, button) {
   await button('Flyby gallery').tap();
   const gallery = page.getByRole('dialog', { name: 'Flyby gallery' });
   const tiles = gallery.locator('.flyby-open');
+  const position = viewer.locator('.gallery-trigger span');
   const stops = discoveries(new Date(2026, 11, 19));
   const total = stops.length;
   assert.equal(await tiles.count(), galleryPageSize);
@@ -53,7 +54,37 @@ async function checkDiscoveries(page, button) {
   await button('Beyond').press('Enter');
   const beyond = stops.filter((d) => d.system !== 'Solar System');
   assert.equal(await gallery.getByRole('status').textContent(), beyond.length.toLocaleString() + ' flybys');
+  // Wrapping uses the whole filter, including flybys on other pages.
+  await tiles.first().press('Enter');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await title.textContent(), beyond.at(-1).title);
+  assert.equal(await position.textContent(), beyond.length + ' / ' + beyond.length);
+  await button('Flyby gallery').press('Enter');
+  assert.ok(await tiles.last().evaluate((tile) => tile.matches('[aria-current=true]:focus')));
+  assert.equal(await button('Beyond').getAttribute('aria-pressed'), 'true');
   const search = gallery.getByRole('searchbox', { name: 'Search flybys' });
+  await search.fill('TRAPPIST-1');
+  await button('View TRAPPIST-1 e flyby').tap();
+  assert.equal(await position.textContent(), '5 / 8');
+  await button('Next discovery').tap();
+  assert.equal(await title.textContent(), 'TRAPPIST-1 f');
+  await button('Flyby gallery').press('Enter');
+  assert.equal(await search.inputValue(), 'TRAPPIST-1');
+  assert.ok(await button('View TRAPPIST-1 f flyby').evaluate((tile) => tile.matches(':focus')));
+  // Cancelled edits leave the active results alone. Clearing them keeps the flyby.
+  await search.fill('Saturn');
+  await button('Solar System').press('Enter');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await title.textContent(), 'TRAPPIST-1 e');
+  await button('Show all flybys, clear Beyond · TRAPPIST-1').press('Enter');
+  assert.ok(await button('Flyby gallery').evaluate((el) => el.matches(':focus')));
+  assert.equal(await title.textContent(), 'TRAPPIST-1 e');
+  const absolute = stops.findIndex((d) => d.id === 'planet/TRAPPIST-1 e') + 1;
+  assert.equal(await position.textContent(), absolute + ' / ' + total);
+  await button('Flyby gallery').press('Enter');
+  assert.equal(await search.inputValue(), '');
+  assert.equal(await button('All').getAttribute('aria-pressed'), 'true');
   await search.fill('TRAPPIST-1 e');
   assert.equal(await tiles.count(), 1);
   await button('Favorite TRAPPIST-1 e').tap();
@@ -62,6 +93,9 @@ async function checkDiscoveries(page, button) {
   assert.equal(await tiles.count(), 1);
   await button('View TRAPPIST-1 e flyby').tap();
   assert.equal(await title.textContent(), 'TRAPPIST-1 e');
+  assert.equal(await position.textContent(), '1 / 1');
+  assert.ok(await button('Previous discovery').isDisabled());
+  assert.ok(await button('Next discovery').isDisabled());
   await button('Play flyby').waitFor();
   const compare = button('Compare TRAPPIST-1 e with Earth');
   assert.match(await compare.textContent(), /0\.921× Earth’s diameter/);
@@ -80,7 +114,19 @@ async function checkDiscoveries(page, button) {
   assert.equal(await tiles.count(), 1);
   await page.keyboard.press('Escape');
   await viewer.locator('.gallery-trigger:focus').waitFor();
+  // Removing this flyby from Favorites keeps the view and the underlying
+  // search. Adding it back shouldn't silently narrow the list again.
+  await button('Flyby gallery').press('Enter');
+  await search.fill('TRAPPIST-1');
+  await button('View TRAPPIST-1 e flyby').press('Enter');
+  assert.equal(await position.textContent(), '1 / 1');
+  for (const saved of ['false', 'true']) {
+    await button('Favorite TRAPPIST-1 e').tap();
+    assert.equal(await button('Favorite TRAPPIST-1 e').getAttribute('aria-pressed'), saved);
+    assert.equal(await position.textContent(), '5 / 8');
+  }
   await button('Back to today').press('Enter');
+  assert.equal(await position.textContent(), '1 / ' + total);
   await button('Make a postcard').tap();
   const editor = page.getByRole('dialog', { name: 'Make a postcard' });
   const message = editor.getByRole('textbox', { name: 'Message' });
@@ -159,7 +205,7 @@ async function checkDiscoveries(page, button) {
   await page.keyboard.press('ArrowLeft');
   assert.equal(await title.textContent(), first);
   await page.keyboard.press('ArrowLeft');
-  assert.equal(await viewer.locator('nav span').textContent(), total + ' / ' + total);
+  assert.equal(await position.textContent(), total + ' / ' + total);
   await button('Flyby gallery').tap();
   assert.equal(await tiles.count(), total % galleryPageSize || galleryPageSize);
   assert.equal(await tiles.last().getAttribute('aria-current'), 'true');
@@ -367,6 +413,8 @@ async function checkGuide(page, button, activate) {
   assert.equal(await title.textContent(), extra.name);
   await picker.selectOption({ label: 'Milky Way' });
   assert.match(await guide.locator('#guide-description').textContent(), /Vega.*Compare.*Sky angle.*3D gap/);
+  await picker.selectOption({ label: 'Today’s discovery' });
+  assert.match(await guide.locator('#guide-description').textContent(), /Gallery.*swipe/i);
   await picker.selectOption({ label: 'Galaxy Collision scene' });
   assert.match(await guide.locator('#guide-description').textContent(), /Origins.*tidal tails/);
   await picker.selectOption({ label: 'Orbit Challenge scene' });

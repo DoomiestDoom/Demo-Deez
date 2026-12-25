@@ -1164,7 +1164,7 @@ export default function App() {
               aria-label="Today’s discovery"
               title="Today’s discovery"
               aria-haspopup="dialog"
-              data-guide="Discover a different object every day. Search the full catalog in Gallery, save a favorite with the heart, or tap the camera to share a postcard."
+              data-guide="Discover a different object every day. In Gallery, search for TRAPPIST-1, open a flyby and swipe through the star and its seven planets. Tap the heart to save a favorite or the camera to share a postcard."
               onClick={() => {
                 if (!tour.pressed()) setDiscovery({});
               }}

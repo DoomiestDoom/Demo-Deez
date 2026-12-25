@@ -458,11 +458,54 @@ offlineTest(
     assert.deepEqual(await orbitValues.allTextContents(), ['0.2575 AU', '51.17 km/s']);
     await orbitTime.press('End');
     assert.deepEqual(await orbitValues.allTextContents(), ['0.2575 AU', '51.17 km/s']);
-    await activate('Exit orbit preview');
-    assert.ok(await button('Preview one orbit').evaluate((el) => el.matches(':focus')));
-    assert.equal(await button('Simulation date').textContent(), '01 Jan 2026');
-    await activate('Mutual gravity');
-    await page.locator('.gravity-status', { hasText: '3 masses' }).waitFor();
+    // Playwright keeps tabs visible. Simulate a longer absence than the 24-second orbit.
+    const setHidden = (hidden) => page.evaluate((hidden) => {
+      if (hidden) Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      else delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    const advancePreview = async (from) => {
+      await activate('Play preview');
+      await button('Pause preview').waitFor();
+      await page.clock.fastForward(1200);
+      await page.waitForFunction((value) =>
+        Number(document.querySelector('.orbit-playback input')?.value) > value, from, { polling: 50 });
+      const fraction = Number(await orbitTime.inputValue());
+      assert.ok(fraction > from && fraction < 1);
+      return fraction;
+    };
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()));
+    try {
+      await setHidden(true);
+      await activate('Play preview');
+      await page.clock.fastForward(25000);
+      assert.equal(await orbitTime.inputValue(), '0');
+      await button('Play preview').waitFor();
+      await setHidden(false);
+      const paused = await advancePreview(0);
+      const reading = await orbitTime.getAttribute('aria-valuetext');
+      await setHidden(true);
+      await button('Play preview').waitFor();
+      await page.clock.fastForward(25000);
+      await setHidden(false);
+      await page.clock.fastForward(25000);
+      assert.equal(Number(await orbitTime.inputValue()), paused);
+      assert.equal(await orbitTime.getAttribute('aria-valuetext'), reading);
+      await advancePreview(paused);
+      await activate('Exit orbit preview');
+      assert.ok(await button('Preview one orbit').evaluate((el) => el.matches(':focus')));
+      assert.equal(await button('Simulation date').textContent(), '01 Jan 2026');
+      // The preview's visibility listener must not pause ordinary playback after exit.
+      await activate('Mutual gravity');
+      await page.locator('.gravity-status', { hasText: '3 masses' }).waitFor();
+      await button('Pause').waitFor();
+      await setHidden(true);
+      await page.clock.fastForward(100);
+      assert.ok(await button('Pause').isVisible());
+    } finally {
+      await setHidden(false);
+      await page.clock.resume();
+    }
     await activate('Pause');
     assert.equal(await button('Mutual gravity').getAttribute('aria-pressed'), 'true');
     await activate('Simulation date');

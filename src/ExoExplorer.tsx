@@ -653,8 +653,12 @@ export function ExoExplorer({
   const [remaining, progress] = useState(reduce || initialFocus !== undefined ? 0 : 1);
   const visit = useRef<ExoScene | null>(null);
   // Preview a fitted ellipse without overwriting the visit date.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (touring || !playing || !previewing) return;
+    if (document.hidden) {
+      play(false);
+      return;
+    }
     let last = performance.now();
     let id = 0;
     const step = (now: number) => {
@@ -663,8 +667,18 @@ export function ExoExplorer({
       trace((p) => (p === null ? null : Math.min(1, p + delta / 24000)));
       id = requestAnimationFrame(step);
     };
+    const pauseHidden = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(id);
+        play(false);
+      }
+    };
+    document.addEventListener('visibilitychange', pauseHidden);
     id = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(id);
+    return () => {
+      cancelAnimationFrame(id);
+      document.removeEventListener('visibilitychange', pauseHidden);
+    };
   }, [touring, playing, previewing]);
   useEffect(() => {
     if (preview === 1) play(false);

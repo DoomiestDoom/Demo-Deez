@@ -310,9 +310,11 @@ export function searchObjects(
       subject: { kind: 'scene', body },
     });
   }
-  if (category === 'Current scene') return buckets.flat();
+  // Keep literal scene matches, but don't browse the catalog if the text
+  // after any group prefix has no searchable characters.
+  if (category === 'Current scene' || (text && !key)) return buckets.flat();
   if (!term && category === 'All' && !selectedType && !queryType) {
-    if (raw || scene?.length) return buckets.flat();
+    if (scene?.length) return buckets.flat();
     const rows = new Map(
       index.entries.filter(({ row }) => featured.includes(row.id)).map(({ row }) => [row.id, row]),
     );

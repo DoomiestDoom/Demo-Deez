@@ -322,6 +322,10 @@ offlineTest(
     assert.equal(await objects.count(), 5);
     await objectType.selectOption('Asteroids');
     assert.match(await objects.textContent(), /^Ceres/);
+    await queryBox.fill('---');
+    assert.equal(await objects.count(), 0);
+    await queryBox.press('Enter');
+    assert.ok(await queryBox.isVisible());
     await queryBox.fill('');
     await objectType.selectOption('Circumbinary planets');
     assert.match(await objects.first().textContent(), /Both stars modeled/);

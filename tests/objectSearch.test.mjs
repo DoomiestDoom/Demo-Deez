@@ -41,6 +41,19 @@ test('shared object names keep distinct categories, parents and camera targets',
   assert.equal(searchObjects('does-not-exist').length, 0);
 });
 
+test('unsearchable text never opens a whole catalog filter and keeps literal scene matches', () => {
+  for (const [query, filter] of [
+    ['---', 'All'], ['---', 'Stars'], ['🪐', 'Planets'], ['???', 'Rocky planets'], ['TNO ---', 'All'],
+  ]) assert.equal(searchObjects(query, filter).length, 0, query + ' in ' + filter);
+
+  const planet = { name: '🪐', bodyClass: 'planet', id: 12 };
+  const rows = searchObjects('🪐', 'Planets', [planet]);
+  assert.equal(rows.length, 1);
+  assert.equal(objectTarget(rows[0]).body, planet);
+  assert.equal(searchObjects('   ', 'Rocky planets').length, 4);
+  assert.equal(searchObjects('TNO').length, searchObjects('', 'TNOs').length);
+});
+
 test('object search distinguishes planet and star suffixes across spelling variants', () => {
   const kepler = ['planet/Kepler-16 b', 'component/Kepler-16 B'];
   const cancri = ['planet/55 Cnc b', 'host/55 Cnc B'];

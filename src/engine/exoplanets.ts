@@ -1,5 +1,5 @@
 import catalog from './exoplanets.json' with { type: 'json' };
-import { STARS, type Star } from './stars.ts';
+import { catalogKey, STARS, type Star } from './stars.ts';
 import { skyDirection } from './skyCoordinates.ts';
 
 type Sources = Record<string, string>;
@@ -180,20 +180,13 @@ const byHost = new Map<Host, Star>();
 export const hostForStar = (star: Star): Host | undefined => byStar.get(star);
 export const starForHost = (host: Host): Star | undefined => byHost.get(host);
 
-function normalize(text: string) {
-  return text
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '');
-}
-
 // A positional coincidence is insufficient. Require a unique shared name or
 // identifier and verify its direction, allowing for motion since J2000.
 function matchStars() {
   const names = new Map<string, Star | null>();
   for (const star of STARS) {
     for (const label of [star.name, ...star.aliases]) {
-      const key = normalize(label);
+      const key = catalogKey(label);
       if (names.has(key) && names.get(key) !== star) names.set(key, null);
       else names.set(key, star);
     }
@@ -205,7 +198,7 @@ function matchStars() {
     const direction = skyDirection(host.raDeg, host.decDeg);
     const candidates = new Set<Star>();
     for (const label of [host.name, ...host.aliases]) {
-      const star = names.get(normalize(label));
+      const star = names.get(catalogKey(label));
       if (!star) continue;
       const arcsec = direction.angleTo(star.direction) * (648000 / Math.PI);
       const tolerance = star.distanceLy && star.distanceLy < 40 ? 210 : 30;
@@ -246,8 +239,8 @@ export function planetLabels(host: Host, planet: Planet) {
 
 /** Resolve an exact planet designation, including common names for its host. */
 export function planetForQuery(host: Host, query: string): Planet | undefined {
-  const term = normalize(query);
-  return host.planets.find((planet) => planetLabels(host, planet).some((label) => normalize(label) === term));
+  const term = catalogKey(query);
+  return host.planets.find((planet) => planetLabels(host, planet).some((label) => catalogKey(label) === term));
 }
 
 const index = HOSTS.map((host) => {
@@ -255,12 +248,12 @@ const index = HOSTS.map((host) => {
   for (const planet of host.planets) {
     labels.push(...planetLabels(host, planet));
   }
-  return labels.map(normalize);
+  return labels.map(catalogKey);
 });
 
 /** Return hosts, including when the search text names one of their planets. */
 export function searchHosts(query: string): Host[] {
-  const term = normalize(query);
+  const term = catalogKey(query);
   if (!term) return query.trim() ? [] : HOSTS;
   const exact: Host[] = [],
     prefix: Host[] = [],

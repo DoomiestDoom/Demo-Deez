@@ -383,6 +383,15 @@ offlineTest(
     assert.equal(await page.locator('.exo-result').count(), 0);
     await systemSearch.press('Enter');
     assert.ok(await systemSearch.isVisible());
+    for (const [query, target] of [
+      ['τ Ceti', 'tau Cet'], ['α Centauri C', 'Proxima Cen'], ['β Pic b', 'bet Pic b'],
+    ]) {
+      await systemSearch.fill(query);
+      await page.locator('.exo-result').first().and(button('Travel to ' + target)).waitFor();
+    }
+    await systemSearch.press('Enter');
+    await page.getByRole('heading', { name: 'bet Pic b', exact: true }).waitFor();
+    await activate('Find a system');
     await systemSearch.fill('TRAPPIST-1');
     await activate('Travel to TRAPPIST-1');
     await page.locator('.exo-labels span:not([hidden])').first().waitFor();

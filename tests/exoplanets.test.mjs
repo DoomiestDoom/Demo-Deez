@@ -140,6 +140,18 @@ test('star and system searches distinguish blank input from text with no searcha
   assert.equal(searchMultiples('Kepler-16')[0].name, 'Kepler-16');
 });
 
+test('system searches preserve Greek letters in host, multiple-star and planet names', () => {
+  assert.equal(searchHosts('τ Ceti')[0].name, 'tau Cet');
+  assert.deepEqual(searchMultiples('τ Ceti'), []);
+  assert.deepEqual(searchMultiples('ε Eridani b'), []);
+  for (const input of ['ξ Bootis', 'Xi Bootis']) {
+    assert.deepEqual(searchMultiples(input).map((m) => m.name), ['Xi Boötis'], input);
+  }
+  for (const [input, official] of [['β Pic b', 'bet Pic b'], ['ε Eridani b', 'eps Eri b']]) {
+    assert.equal(planetForQuery(searchHosts(input)[0], input)?.name, official, input);
+  }
+});
+
 test('common names and planet aliases land on the intended host and planet', () => {
   for (const [input, official] of [
     ['Proxima b', 'Proxima Cen b'],

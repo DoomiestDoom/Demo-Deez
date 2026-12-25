@@ -3,7 +3,7 @@ import { circumbinaries } from './circumbinaries.ts';
 import { visualPairs } from './visualPairs.ts';
 import { planetPairs } from './planetPairs.ts';
 import { HOSTS, type Host, type Planet } from './exoplanets.ts';
-import { STARS } from './stars.ts';
+import { catalogKey, STARS } from './stars.ts';
 import {
   assembleSystem,
   earthPerSun,
@@ -23,7 +23,6 @@ const rank = (m: Multiple) => {
 export const MULTIPLES = [...circumbinaries, ...visualPairs, ...planetPairs].sort(
   (a, b) => rank(a) - rank(b),
 );
-const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const hosts = new Map(HOSTS.map((h) => [h.name, h]));
 const sky = new Map(STARS.map((s) => [s.name, s]));
 export function anchorFor(m: Multiple) {
@@ -43,14 +42,14 @@ const index = MULTIPLES.map((data) => {
     const h = hosts.get(name)!;
     labels.push(...h.aliases, ...h.planets.map((p) => p.name));
   }
-  return { data, labels: labels.map(key) };
+  return { data, labels: labels.map(catalogKey) };
 });
 export const multipleFor = (name: string) => linked.get(name);
 export const planetHosts = (m: Multiple) => Object.keys(m.hosts).map((k) => hosts.get(k)!);
 export const componentLabel = (m: Multiple, name: string) =>
   name.replace(m.name + ' ', '').replace('Proxima Centauri', 'Proxima');
 export function searchMultiples(query: string) {
-  const term = key(query);
+  const term = catalogKey(query);
   if (!term && query.trim()) return [];
   return index
     .filter((entry) => entry.labels.some((s) => s.includes(term)))

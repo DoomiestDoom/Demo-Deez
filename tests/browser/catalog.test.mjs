@@ -55,6 +55,29 @@ async function checkGravityDrop(page, button, activate) {
   await activate('Drop both');
   await button('Replay').waitFor();
   assert.equal(await readings.nth(2).textContent(), '0.73 s');
+
+  // Mercury is still falling when Mars lands, just 3 ms before it.
+  await world('Left').selectOption('Mercury');
+  await activate('First landing');
+  const times = drop.locator('.drop-time span');
+  assert.deepEqual(await times.allTextContents(), ['0.732 s', '0.735 s']);
+  assert.equal(await clock.getAttribute('aria-valuetext'), '0.732 s, Mercury 0.01 m, Mars landed');
+  assert.equal(await readings.nth(2).textContent(), '0.732 s');
+  await clock.press('End');
+  assert.equal(await readings.first().textContent(), '0.735 s');
+  assert.equal(await readings.nth(2).textContent(), '0.732 s');
+  assert.match(await drop.getByRole('status').textContent(), /Mars lands 3 ms before/);
+
+  await activate('Toss');
+  await speed.selectOption('1');
+  await drop.getByRole('button', { name: /on Mercury, jump to 0\.270 s/ }).waitFor();
+  await drop.getByRole('button', { name: /on Mars, jump to 0\.268 s/ }).press('Enter');
+  assert.deepEqual(await times.allTextContents(), ['0.268 s', '0.540 s']);
+  assert.match(await drop.getByRole('status').textContent(), /On Mars .* after 0\.268 s/);
+  await clock.press('End');
+  assert.equal(await readings.first().textContent(), '0.540 s');
+  assert.equal(await readings.nth(2).textContent(), '0.536 s');
+
   await page.keyboard.press('Escape');
   await page.locator('.inspect .drop-link:focus').waitFor();
   assert.equal(await button('Simulation date').textContent(), date);

@@ -15,7 +15,6 @@ const palette: Record<string, string> = {
   Titan: '#ffa35c', Triton: '#97c3ff', Pluto: '#f0b39d', Charon: '#b3a9ef',
 };
 
-const seconds = (s: number) => s.toFixed(2) + ' s';
 const heightText = (m: number) => m > 0 && m < 0.005 ? '<0.01 m' : m.toFixed(2) + ' m';
 const place = (world: World) => world === moon ? 'the Moon' : world.name;
 
@@ -55,7 +54,7 @@ const Landscape = memo(function Landscape({ world }: { world: World }) {
 });
 
 function Lane({
-  world, label, choose, height, sample, elapsed, seek,
+  world, label, choose, height, sample, elapsed, seek, seconds,
 }: {
   world: World;
   label: string;
@@ -64,6 +63,7 @@ function Lane({
   sample: Sample;
   elapsed: number;
   seek: (time: number) => void;
+  seconds: (s: number) => string;
 }) {
   const progress = 1 - sample.height / height;
   const tossSample = 'peakTime' in sample ? sample : null;
@@ -151,6 +151,10 @@ export function GravityDrop({
   const contact = samples[first].duration;
   const longest = samples[last];
   const duration = longest.duration;
+  // On Mercury and Mars, landings and toss peaks can be just milliseconds apart.
+  const gap = duration - contact;
+  const closeFinish = gap < 0.01;
+  const seconds = (s: number) => s.toFixed(closeFinish ? 3 : 2) + ' s';
   const scale = 'peakHeight' in longest ? longest.peakHeight : height;
   const finished = elapsed >= duration;
   const seek = (time: number) => setClock({ elapsed: time, playing: false });
@@ -210,9 +214,7 @@ export function GravityDrop({
       return `The ball rises ${ratio}× as high on ${late} as on ${early}.`;
     }
     if (finished) {
-      // On Mercury and Mars a short drop can finish only milliseconds apart.
-      const gap = duration - contact;
-      const difference = gap < 0.01 ? Math.round(gap * 1000) + ' ms' : seconds(gap);
+      const difference = closeFinish ? Math.round(gap * 1000) + ' ms' : seconds(gap);
       return `The ball on ${early} lands ${difference} before the one on ${late}.`;
     }
     const peak = samples.findIndex((s) => 'peakTime' in s && elapsed === s.peakTime);
@@ -266,7 +268,8 @@ export function GravityDrop({
           {pair.map((world, i) => (
             <Lane
               key={i} world={world} label={i ? 'Right world' : 'Left world'}
-              choose={(next) => choose(i, next)} height={scale} sample={samples[i]} elapsed={elapsed} seek={seek}
+              choose={(next) => choose(i, next)} height={scale} sample={samples[i]}
+              elapsed={elapsed} seek={seek} seconds={seconds}
             />
           ))}
         </div>

@@ -124,9 +124,57 @@ offlineTest(
     const giantDelays = ['1 h 40 min 59 s', '3 h 21 min 59 s'];
     assert.deepEqual(await times.allTextContents(), giantDelays);
     assert.equal(await to.locator('option[value="5"]').count(), 0);
+    const time = signal.getByRole('slider', { name: 'Pulse elapsed time' });
+    const distance = signal.locator('.signal-path span').last();
+    // Playwright keeps tabs visible. Return only after React has paused the pulse.
+    const whileHidden = async (action) => {
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      });
+      try {
+        await action();
+        await pulse.filter({ hasText: 'Resume pulse' }).waitFor();
+        const paused = Number(await time.inputValue());
+        const elapsed = await time.getAttribute('aria-valuetext');
+        await page.clock.fastForward(9000);
+        assert.match(await pulse.textContent(), /Resume pulse/);
+        assert.equal(Number(await time.inputValue()), paused);
+        assert.equal(await time.getAttribute('aria-valuetext'), elapsed);
+        return { paused, elapsed };
+      } finally {
+        await page.evaluate(() => {
+          delete document.hidden;
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+      }
+    };
+    // Control the short flight even on slow software renderers.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()));
+    await whileHidden(() => pulse.press('Enter'));
+    assert.equal(await time.inputValue(), '0');
     await pulse.press('Enter');
+    await pulse.filter({ hasText: 'Pause pulse' }).waitFor();
     await signal.getByText('Outbound').waitFor();
+    const launchDistance = await distance.textContent();
+    await page.clock.fastForward(250);
+    await page.waitForFunction(() => Number(document.querySelector('.signal-time input')?.value) > 0);
+    const { paused, elapsed } = await whileHidden(() =>
+      page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))));
+    assert.ok(paused > 0 && paused < 1000);
+    await page.clock.fastForward(9000);
+    assert.match(await pulse.textContent(), /Resume pulse/);
+    assert.equal(Number(await time.inputValue()), paused);
+    assert.equal(await time.getAttribute('aria-valuetext'), elapsed);
+    assert.equal(await distance.textContent(), launchDistance);
+    assert.deepEqual(await endpoints(), ['5', '6']);
+    assert.deepEqual(await times.allTextContents(), giantDelays);
+    await pulse.press('Enter');
+    await pulse.filter({ hasText: 'Pause pulse' }).waitFor();
+    await page.clock.fastForward(250);
+    await page.waitForFunction((value) => Number(document.querySelector('.signal-time input')?.value) > value, paused);
+    assert.match(await pulse.textContent(), /Pause pulse/);
     await activate('Swap signal endpoints');
+    await page.clock.resume();
     assert.deepEqual(await endpoints(), ['6', '5']);
     assert.deepEqual(await times.allTextContents(), giantDelays);
     assert.equal(await signal.getByRole('status').textContent(), 'Distance');
@@ -141,7 +189,6 @@ offlineTest(
     // Scrub the same launch through the reply and the returning echo.
     await from.selectOption({ label: 'Sun' });
     await to.selectOption({ label: 'Earth' });
-    const time = signal.getByRole('slider', { name: 'Pulse elapsed time' });
     await signal.getByRole('button', { name: /^One way/ }).tap();
     assert.equal(await time.inputValue(), '500');
     assert.equal(await time.getAttribute('aria-valuetext'), '8 min 11 s, Instant reply, 3 of 9 reached');

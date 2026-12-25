@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, ArrowRight, Check, ChevronRight, CornerDownLeft, Pause, Play, Radio, Send, X } from 'lucide-react';
 import { formatDelay, lightSeconds, pulseAt, pulseRate, signalRoute } from './engine/lightTime';
 import { solarMap } from './engine/surfaceMaps';
@@ -55,7 +55,7 @@ function Pulse({ live, sendTo }: { live: Route; sendTo: (to: number) => void }) 
     out: 'Outbound', reply: 'Instant reply', back: 'Returning', received: 'Echo received',
   }[phase];
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!playing) return;
     let frame: number;
     let previous = performance.now();
@@ -66,8 +66,19 @@ function Pulse({ live, sendTo }: { live: Route; sendTo: (to: number) => void }) 
         ? { ...current, elapsed: Math.min(duration, current.elapsed + step) } : current);
       frame = requestAnimationFrame(tick);
     };
+    const pauseHidden = () => {
+      if (document.hidden) {
+        setFlight((current) => current?.playing && current.elapsed < duration
+          ? { ...current, playing: false } : current);
+      }
+    };
+    document.addEventListener('visibilitychange', pauseHidden);
+    pauseHidden();
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', pauseHidden);
+    };
   }, [playing, rate, duration]);
 
   // A played echo returns to live distances. A deliberate jump to the

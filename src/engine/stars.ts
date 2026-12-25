@@ -148,6 +148,11 @@ export function catalogKey(value: string) {
     .replace(/[^a-z0-9]/g, '');
 }
 
+// Preserve the case of the last designation character when catalog keys tie.
+export function catalogSuffix(value: string) {
+  return value.normalize('NFKD').replace(/[^a-z0-9]/gi, '').at(-1);
+}
+
 const index = STARS.map((star) => ({
   names: [star.name, ...star.aliases].map(catalogKey),
   constellation: catalogKey(star.constellation),

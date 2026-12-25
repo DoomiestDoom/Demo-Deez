@@ -58,7 +58,7 @@ test('object search distinguishes planet and star suffixes across spelling varia
   const kepler = ['planet/Kepler-16 b', 'component/Kepler-16 B'];
   const cancri = ['planet/55 Cnc b', 'host/55 Cnc B'];
   const firstTwo = (query) => searchObjects(query).slice(0, 2).map((row) => row.id);
-  for (const query of ['kepler16b', '  KEPLER 16 b  ', 'Kepler-16 b']) {
+  for (const query of ['kepler16b', '  KEPLER 16 b  ', 'Kepler-16 b', 'Kepler-16 b.', 'kepler16ｂ']) {
     assert.deepEqual(firstTwo(query), kepler, query);
   }
   for (const query of ['kepler16B', 'Kepler-16 B']) {
@@ -66,6 +66,8 @@ test('object search distinguishes planet and star suffixes across spelling varia
   }
   assert.deepEqual(firstTwo('55cncb'), cancri);
   assert.deepEqual(firstTwo('55cncB'), cancri.toReversed());
+  assert.deepEqual(firstTwo('(55 Cnc B)'), cancri.toReversed());
+  assert.deepEqual(firstTwo('55cncＢ'), cancri.toReversed());
   assert.equal(objectTarget(searchObjects('kepler16b')[0]).focus.name, 'Kepler-16 b');
   assert.equal(objectTarget(searchObjects('kepler16B')[0]).focus, 'Kepler-16 B');
   assert.equal(searchObjects('kepler16b', 'Stars')[0].id, kepler[1]);

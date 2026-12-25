@@ -136,6 +136,12 @@ test('search understands aliases, short fragments, and planet vs stellar compone
     ['HIP 70890', 'Proxima Centauri'], ['55 Cancri e', '55 Cnc e'], ['TRAPPIST1E', 'TRAPPIST-1 e'],
     ['Kepler-16 b', 'Kepler-16 b'], ['Kepler-16 B', 'Kepler-16 B'],
   ]) assert.equal(searchSizes(query)[0].name, name, query);
+  const pair = ['Kepler-16 b', 'Kepler-16 B'];
+  const firstTwo = (query) => searchSizes(query).slice(0, 2).map((body) => body.name);
+  assert.deepEqual(firstTwo('(Kepler-16 b)'), pair);
+  assert.deepEqual(firstTwo('kepler16ｂ'), pair);
+  assert.deepEqual(firstTwo('Kepler-16 B.'), pair.toReversed());
+  assert.deepEqual(firstTwo('kepler16Ｂ'), pair.toReversed());
   assert.equal(searchSizes('kepler16b', 'star')[0].name, 'Kepler-16 B');
   assert.equal(searchSizes('kepler16B', 'planet')[0].name, 'Kepler-16 b');
   assert.ok(searchSizes('iri', 'star').some((body) => body.name === 'Sirius B'));

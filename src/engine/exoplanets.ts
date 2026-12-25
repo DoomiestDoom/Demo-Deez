@@ -1,5 +1,5 @@
 import catalog from './exoplanets.json' with { type: 'json' };
-import { catalogKey, STARS, type Star } from './stars.ts';
+import { catalogKey, catalogSuffix, STARS, type Star } from './stars.ts';
 import { skyDirection } from './skyCoordinates.ts';
 
 type Sources = Record<string, string>;
@@ -267,7 +267,7 @@ export function searchHosts(query: string): Host[] {
   // A planet and a different host can share a key (55 Cnc b vs 55 Cnc B).
   // Break exact ties using the destination that the finder will open.
   if (exact.length > 1) {
-    const suffix = query.normalize('NFKD').replace(/[^a-z0-9]/gi, '').at(-1);
+    const suffix = catalogSuffix(query);
     const matchesSuffix = (host: Host) => (planetForQuery(host, query) ?? host).name.at(-1) === suffix;
     exact.sort((a, b) => Number(matchesSuffix(b)) - Number(matchesSuffix(a)));
   }

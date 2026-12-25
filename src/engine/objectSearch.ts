@@ -1,6 +1,6 @@
 import { getTourCatalog, type TourDestination } from './tourCatalog.ts';
 import { tourTarget, type TourTarget, type SceneBody } from './tourTarget.ts';
-import { catalogKey, STARS, type Star } from './stars.ts';
+import { catalogKey, catalogSuffix, STARS, type Star } from './stars.ts';
 import { MULTIPLES, multipleFor, planetHosts } from './multipleSystems.ts';
 import { destination, multipleDestination } from './stellarTravel.ts';
 import { planetLabels } from './exoplanets.ts';
@@ -345,7 +345,7 @@ export function searchObjects(
   // Normalization makes the planet Kepler-16 b and star Kepler-16 B tie.
   // Use the typed suffix to break ties only among normalized title matches.
   if (term && buckets[1].length > 1) {
-    const suffix = raw.at(-1);
+    const suffix = catalogSuffix(raw);
     buckets[1].sort((a, b) => Number(b.title.at(-1) === suffix) - Number(a.title.at(-1) === suffix));
   }
   return buckets.flat();

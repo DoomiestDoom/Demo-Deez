@@ -6,7 +6,7 @@ import { MOON_DATA } from './moonData.ts';
 import { multipleFor } from './multipleSystems.ts';
 import type { Component } from './multipleTypes.ts';
 import { SOLAR_DATA } from './solarData.ts';
-import { catalogKey, STARS } from './stars.ts';
+import { catalogKey, catalogSuffix, STARS } from './stars.ts';
 import { stellarParameters } from './stellarParameters.ts';
 import { fromStar } from './stellarTravel.ts';
 import { getTourCatalog, type TourDestination } from './tourCatalog.ts';
@@ -217,11 +217,12 @@ export function searchSizes(query: string, kind?: Filter): SizeBody[] {
   search ??= sizeCatalog().map((body) => ({
     body, name: catalogKey(body.name), aliases: body.aliases.map(catalogKey),
   }));
+  const suffix = catalogSuffix(raw);
   const matches = Array.from({ length: 6 }, () => [] as SizeBody[]);
   for (const { body, name, aliases } of search) {
     if (!matchesKind(body, kind)) continue;
     // Kepler-16 b is a planet, Kepler-16 B a star. Keep both searchable.
-    if (name === term) matches[raw.at(-1) === body.name.at(-1) ? 0 : 1].push(body);
+    if (name === term) matches[suffix === body.name.at(-1) ? 0 : 1].push(body);
     else if (aliases.includes(term)) matches[2].push(body);
     else if (name.startsWith(term)) matches[3].push(body);
     else if (aliases.some((alias) => alias.startsWith(term))) matches[4].push(body);

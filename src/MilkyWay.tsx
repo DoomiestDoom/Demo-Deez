@@ -342,9 +342,9 @@ export function MilkyWay({
     engine.setFlight({ ...options, pick, starArea });
   }, [engine, options, pick, starArea]);
   useLayoutEffect(() => () => engine.setFlight(null), [engine]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (tab !== 'orbit' || touring || !playing) return;
-    if (time >= GALACTIC_PERIOD_MYR) {
+    if (time >= GALACTIC_PERIOD_MYR || document.hidden) {
       setPlaying(false);
       return;
     }
@@ -356,8 +356,18 @@ export function MilkyWay({
       setTime((t) => Math.min(GALACTIC_PERIOD_MYR, t + delta * 0.01));
       frame = requestAnimationFrame(step);
     };
+    const pauseHidden = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(frame);
+        setPlaying(false);
+      }
+    };
+    document.addEventListener('visibilitychange', pauseHidden);
     frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', pauseHidden);
+    };
   }, [tab, touring, playing, time >= GALACTIC_PERIOD_MYR]);
   useEffect(() => {
     if (visit || touring) return;

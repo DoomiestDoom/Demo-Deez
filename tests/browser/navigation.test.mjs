@@ -344,8 +344,45 @@ offlineTest(
     assert.equal(await crossings.count(), 5);
     assert.ok(await button('Previous disk crossing').isDisabled());
     assert.match(await galacticTime.getAttribute('aria-valuetext'), /21 pc above the disk plane/);
-    await activate('Play Galactic orbit');
-    await page.waitForFunction(() => Number(document.querySelector('.galaxy-profile input').value) > 0);
+    // Playwright keeps tabs visible. Simulate a longer absence than either 24-second orbit.
+    const setHidden = (hidden) => page.evaluate((hidden) => {
+      if (hidden) Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      else delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    const advanceGalactic = async (from) => {
+      await activate('Play Galactic orbit');
+      await button('Pause Galactic orbit').waitFor();
+      await page.clock.fastForward(1200);
+      await page.waitForFunction((value) =>
+        Number(document.querySelector('.galaxy-profile input')?.value) > value, from, { polling: 50 });
+      const time = Number(await galacticTime.inputValue());
+      assert.ok(time > from && time < Number(await galacticTime.getAttribute('max')));
+      return time;
+    };
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()));
+    try {
+      await setHidden(true);
+      await activate('Play Galactic orbit');
+      await page.clock.fastForward(25000);
+      assert.equal(await galacticTime.inputValue(), '0');
+      await button('Play Galactic orbit').waitFor();
+      await setHidden(false);
+      const paused = await advanceGalactic(0);
+      const reading = await galacticTime.getAttribute('aria-valuetext');
+      await setHidden(true);
+      await button('Play Galactic orbit').waitFor();
+      await page.clock.fastForward(25000);
+      await setHidden(false);
+      await page.clock.fastForward(25000);
+      assert.equal(Number(await galacticTime.inputValue()), paused);
+      assert.equal(await galacticTime.getAttribute('aria-valuetext'), reading);
+      assert.ok(await button('Play Galactic orbit').isVisible());
+      await advanceGalactic(paused);
+    } finally {
+      await setHidden(false);
+      await page.clock.resume();
+    }
     await crossings.first().tap();
     await button('Play Galactic orbit').waitFor();
     assert.match(
@@ -458,12 +495,6 @@ offlineTest(
     assert.deepEqual(await orbitValues.allTextContents(), ['0.2575 AU', '51.17 km/s']);
     await orbitTime.press('End');
     assert.deepEqual(await orbitValues.allTextContents(), ['0.2575 AU', '51.17 km/s']);
-    // Playwright keeps tabs visible. Simulate a longer absence than the 24-second orbit.
-    const setHidden = (hidden) => page.evaluate((hidden) => {
-      if (hidden) Object.defineProperty(document, 'hidden', { configurable: true, value: true });
-      else delete document.hidden;
-      document.dispatchEvent(new Event('visibilitychange'));
-    }, hidden);
     const advancePreview = async (from) => {
       await activate('Play preview');
       await button('Pause preview').waitFor();

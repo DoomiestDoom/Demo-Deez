@@ -35,9 +35,13 @@ async function checkPortrait(page, button) {
     page.evaluate(
       () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
     );
-  await frame();
+  // Under load Chrome can still show the pre-drag label after two frames.
+  // Wait for the leftward move itself so zoom alone can't satisfy the check.
+  await page.waitForFunction((start) => {
+    const rect = document.querySelector('[aria-label="Inspect Neptune"]')?.getBoundingClientRect();
+    return rect?.width && rect.left < start - 20;
+  }, outer.x);
   const moved = await neptune.boundingBox();
-  assert.ok(Math.abs(moved.x - outer.x) > 20);
   await page.setViewportSize({ width: 818, height: 880 });
   await frame();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -517,13 +521,31 @@ offlineTest(
     await activate('Transit');
     const transit = page.getByRole('dialog', { name: 'TRAPPIST-1 e Transit' });
     const position = transit.getByRole('slider', { name: 'Transit position' });
+    const height = transit.getByRole('slider', { name: 'Path height' });
     const readings = transit.locator('.transit-value');
     await position.waitFor();
     assert.deepEqual(await readings.allTextContents(), ['0%', '0.501%']);
     await button('Midpoint').tap();
     assert.match(await position.getAttribute('aria-valuetext'), /50% along path, 0.501% of starlight blocked/);
+    // Tap before the partial crossings that start halfway along the slider.
+    await height.tap({ position: { x: 80, y: 15 } });
+    assert.match(await transit.locator('p').textContent(), /just as deep/);
+    assert.deepEqual(await readings.allTextContents(), ['0.501%', '0.501%']);
+    assert.equal(await transit.locator('[aria-pressed="true"]').count(), 0);
     await activate('Grazing');
+    assert.match(await height.getAttribute('aria-valuetext'), /^100% of the star’s radius/);
+    assert.match(await transit.locator('p').textContent(), /shallower.*35\.7%/);
     assert.deepEqual(await readings.allTextContents(), ['0.247%', '0.247%']);
+    await height.press('ArrowLeft');
+    assert.deepEqual(await readings.allTextContents(), ['0.255%', '0.255%']);
+    assert.equal(await position.inputValue(), '500');
+    await height.press('ArrowRight');
+    assert.equal(await button('Grazing').getAttribute('aria-pressed'), 'true');
+    await position.press('Home');
+    await activate('Play transit');
+    await height.press('Home');
+    await button('Play transit').waitFor();
+    assert.equal(await button('Center').getAttribute('aria-pressed'), 'true');
     await activate('Miss');
     assert.deepEqual(await readings.allTextContents(), ['0%', '0%']);
     await position.press('End');

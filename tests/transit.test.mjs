@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { planetForQuery, searchHosts } from '../src/engine/exoplanets.ts';
-import { blockedLight, transitRatio, transitSample } from '../src/engine/transit.ts';
+import {
+  blockedLight, transitDurationRatio, transitHeight, transitRatio, transitSample, transitStops,
+} from '../src/engine/transit.ts';
 
 const host = searchHosts('TRAPPIST-1')[0];
 const planet = planetForQuery(host, 'TRAPPIST-1 e');
@@ -31,6 +33,46 @@ test('uniform disks give exact contact limits and the known overlap of two unit 
   // Two 120° sectors minus two equilateral triangles, divided by the stellar area.
   const lens = 2 / 3 - Math.sqrt(3) / (2 * Math.PI);
   assert.ok(Math.abs(blockedLight(1, 1) - lens) < 1e-12);
+});
+
+test('raising the path first shortens the dip, then reduces its depth, then misses', () => {
+  for (const r of [0.003588, transitRatio(host, planet), 0.3, 7.79, 10.276]) {
+    const peak = Math.min(1, r * r);
+    assert.equal(transitHeight(r, transitStops.Center), 0);
+    assert.equal(transitHeight(r, transitStops.Grazing), Math.max(1, r));
+    assert.equal(transitHeight(r, transitStops.Miss), 1.16 * (1 + r));
+    assert.equal(transitHeight(r, 100), Math.abs(1 - r));
+    assert.equal(transitHeight(r, 180), 1 + r);
+    let previous = -1;
+    let depth = peak;
+    for (let step = 0; step <= transitStops.Miss; step++) {
+      const height = transitHeight(r, step);
+      assert.ok(height > previous);
+      const { blocked } = transitSample(r, height, 0.5);
+      if (step <= 100) assert.equal(blocked, peak);
+      else if (step < 180) assert.ok(blocked > 0 && blocked < depth);
+      else assert.equal(blocked, 0);
+      previous = height;
+      depth = blocked;
+    }
+  }
+});
+
+test('relative duration measures the interval between external contacts at fixed speed', () => {
+  for (const r of [0.004, 0.25, 1, 10]) {
+    const outer = 1 + r;
+    assert.equal(transitDurationRatio(r, 0), 1);
+    assert.ok(Math.abs(transitDurationRatio(r, 0.6 * outer) - 0.8) < 1e-12);
+    assert.equal(transitDurationRatio(r, outer), 0);
+    assert.equal(transitDurationRatio(r, transitHeight(r, transitStops.Miss)), 0);
+    const halfTrack = transitSample(r, 'Center', 1).x;
+    for (const step of [50, 100, 140, 179]) {
+      const height = transitHeight(r, step);
+      const lastContact = 0.5 + (transitDurationRatio(r, height) * outer) / (2 * halfTrack);
+      assert.ok(transitSample(r, height, lastContact - 1e-5).blocked > 0);
+      assert.equal(transitSample(r, height, lastContact + 1e-5).blocked, 0);
+    }
+  }
 });
 
 test('a grazing pass dims less than a central pass and a miss stays flat', () => {

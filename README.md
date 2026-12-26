@@ -812,18 +812,28 @@ objects with unknown radii.
 ### Watch a transit
 
 In **Exoplanets**, search for **TRAPPIST-1 e**, visit the planet and
-choose **Transit**. Press **Play transit** or move the slider to follow
-the planet and the corresponding point on the light curve. At **Midpoint**,
-switch from **Center** to **Grazing** to **Miss**. The deepest dip changes
-from 0.501% to 0.247% to zero. Escape returns to the visit and resumes
-the orbit clock if it was running.
+choose **Transit**. Press **Play transit** or move the slider below the
+light curve to follow the planet and the corresponding point on the curve.
+Tap **Midpoint** and slowly raise **Path height**. At first the dip gets
+shorter but stays 0.501% deep. Once part of the planet extends beyond the
+star at midpoint, the dip gets shallower too. At **Grazing** the dip is
+0.247% deep and lasts 35.7% as long as at **Center**. At **Miss** the
+light curve is flat.
+
+Path height measures how far the planet’s center passes above the star’s
+center, as a percentage of the star’s radius. The slider gives extra room
+to partial crossings so you can explore the edge even with a small planet.
+Changing the height pauses playback in place. Escape returns to the visit
+and resumes the orbit clock if it was running.
 
 The [preview](src/engine/transit.ts) works offline for 4,452 transit
 discoveries with both radii in the catalog. It skips controversial
 detections and systems with multiple stars. The model treats the planet as
 an opaque disk and the star as uniformly bright, so the fraction of light
 blocked equals the [fraction of the star’s disk covered](https://hackanexoplanet.esa.int/challenges-size/).
-The brightness scale stays fixed across the three paths for each planet.
+The brightness scale and projected speed stay fixed across paths for each
+planet. Duration compares the time from first to last contact with that
+of a central crossing.
 The straight paths and timing are illustrative. Actual transits depend on
 viewing angle, orbital motion and the star’s brightness near its edge.
 

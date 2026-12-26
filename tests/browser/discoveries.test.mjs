@@ -385,6 +385,7 @@ async function checkGuide(page, button, activate) {
       assert.match(await guide.locator('#guide-description').textContent(), /Jupiter.*Moon balance.*Play orbit/);
     }
     if (step.name === 'Exoplanets') {
+      assert.match(await guide.locator('#guide-description').textContent(), /TRAPPIST-1 e.*Transit.*Midpoint.*Path height/);
       assert.match(await guide.locator('#guide-description').textContent(), /Kepler-16.*Closest and Farthest/);
     }
     if (step.name === 'Experiments') {

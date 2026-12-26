@@ -2,8 +2,8 @@ import type { Host, Planet } from './exoplanets.ts';
 import { multipleFor } from './multipleSystems.ts';
 import { SOLAR_DATA } from './solarData.ts';
 
-export const transitPaths = ['Center', 'Grazing', 'Miss'] as const;
-export type TransitPath = (typeof transitPaths)[number];
+export const transitStops = { Center: 0, Grazing: 140, Miss: 200 };
+type TransitPath = keyof typeof transitStops;
 
 /** Use the archive's radius units and avoid attributing a binary's light to one star. */
 export function transitRatio(host: Host, planet: Planet) {
@@ -30,10 +30,25 @@ export function blockedLight(r: number, d: number) {
   return Math.max(0, Math.min(maximum, area / Math.PI));
 }
 
-/** Straight illustrative tracks in stellar radii, at constant projected speed.
- * For a grazing pass the smaller disk's center reaches the larger one's rim. */
-export function transitSample(r: number, path: TransitPath, progress: number) {
+/** Height above the star's center in stellar radii. Give partial overlap
+ * 80 slider steps even when the planet is tiny. Either disk can be larger. */
+export function transitHeight(r: number, step: number) {
+  const inner = Math.abs(1 - r);
+  const outer = 1 + r;
+  if (step <= 100) return inner * (step / 100);
+  if (step < 180) return Math.max(1, r) + Math.min(1, r) * ((step - transitStops.Grazing) / 40);
+  return outer * (1 + 0.16 * ((step - 180) / 20));
+}
+
+/** At constant projected speed, first-to-last contact time scales with
+ * the length of the chord traced by the planet's center at radius 1 + r. */
+export function transitDurationRatio(r: number, height: number) {
+  return Math.sqrt(Math.max(0, 1 - (height / (1 + r)) ** 2));
+}
+
+/** Straight illustrative tracks at a preset or a height in stellar radii. */
+export function transitSample(r: number, path: TransitPath | number, progress: number) {
   const x = (progress * 2 - 1) * (2.35 + 4 * r);
-  const y = path === 'Center' ? 0 : path === 'Grazing' ? Math.max(1, r) : 1.16 * (1 + r);
+  const y = typeof path === 'number' ? path : transitHeight(r, transitStops[path]);
   return { x, y, blocked: blockedLight(r, Math.hypot(x, y)) };
 }

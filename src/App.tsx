@@ -898,7 +898,7 @@ export default function App() {
                 <button
                   className="galaxy-link exo-link"
                   data-step={5}
-                  data-guide="Try Transit on TRAPPIST-1 e to see how it dims its star. In Multiple stars, visit Kepler-16 and choose Binary, then the 41.08 d orbit. Compare Closest and Farthest to see how the stars speed up as they draw together."
+                  data-guide="Visit TRAPPIST-1 e and open Transit. Tap Midpoint and raise Path height to see the dip shorten, then fade. In Multiple stars, visit Kepler-16 and choose Binary, then the 41.08 d orbit. Compare Closest and Farthest to see the stars speed up as they draw together."
                   aria-label="Exoplanets"
                   title="Exoplanets"
                   onClick={openSystems}

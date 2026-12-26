@@ -1,5 +1,12 @@
 # Orbitona changelog
 
+## 2026-12-26
+
+- **Exoplanets → Transit** lets you adjust **Path height** between
+  Center, Grazing and Miss. Visit **TRAPPIST-1 e**, tap **Midpoint**
+  and raise the path. Watch the dip in starlight get shorter before
+  it gets shallower.
+
 ## 2026-12-25
 
 - **Today’s discovery → Gallery** keeps your search and filter as you

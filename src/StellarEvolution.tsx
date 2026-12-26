@@ -613,6 +613,7 @@ function EvolutionPlayback({
     seek(age);
   };
   const toggle = () => {
+    if (!playing && document.hidden) return;
     if (age >= end.age) seek(track.points[0].age);
     play(!playing);
   };
@@ -644,11 +645,24 @@ function EvolutionPlayback({
   // aliasing billions of revolutions into arbitrary jumps between frames.
   const position = useRef(age);
   position.current = age;
-  useEffect(() => {
-    if (!playing || blocked) return;
-    let id = 0,
-      previous = performance.now();
+  useLayoutEffect(() => {
+    if (!playing) return;
+    if (document.hidden) return play(false);
+    let id: number | undefined;
+    let previous = performance.now();
+    const cancelFrame = () => {
+      if (id !== undefined) cancelAnimationFrame(id);
+      id = undefined;
+    };
+    const pauseHidden = () => {
+      if (document.hidden) {
+        cancelFrame();
+        play(false);
+      }
+    };
     const step = (now: number) => {
+      id = undefined;
+      if (document.hidden) return play(false);
       const dt = Math.min(0.15, (now - previous) / 1000);
       if (dt >= 0.03) {
         previous = now;
@@ -667,8 +681,13 @@ function EvolutionPlayback({
       }
       id = requestAnimationFrame(step);
     };
-    id = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(id);
+    // Notes and search suspend frames, but hiding the tab still pauses playback.
+    document.addEventListener('visibilitychange', pauseHidden);
+    if (!blocked) id = requestAnimationFrame(step);
+    return () => {
+      cancelFrame();
+      document.removeEventListener('visibilitychange', pauseHidden);
+    };
   }, [model, blocked, playing, speed, planet]);
   const stages = timeline.starts.map((i) => track.points[i]);
   const prev = stages.filter((s) => s.age < age).at(-1);

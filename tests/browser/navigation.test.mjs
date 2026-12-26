@@ -309,6 +309,80 @@ offlineTest(
     assert.ok(Math.abs(Number(await age.inputValue()) - 0.25) < 0.01);
     await activate('Today');
     await page.getByRole('heading', { name: 'Main sequence' }).waitFor();
+    // Playwright keeps tabs visible. Simulate switching away from each preview.
+    const setHidden = (hidden) => page.evaluate((hidden) => {
+      if (hidden) Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      else delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    const evolutionReading = () => age.evaluate((slider) => {
+      const marker = document.querySelector('.ev-orbit circle[cx]');
+      return {
+        value: Number(slider.value),
+        text: slider.getAttribute('aria-valuetext'),
+        marker: [marker.getAttribute('cx'), marker.getAttribute('cy')],
+      };
+    });
+    const advanceEvolution = async (from) => {
+      await button('Pause evolution').waitFor();
+      await page.clock.fastForward(1200);
+      await page.waitForFunction((value) =>
+        Number(document.querySelector('.ev-track input')?.value) > value, from.value, { polling: 50 });
+      const reading = await evolutionReading();
+      assert.ok(reading.value > from.value && reading.value < 1);
+      assert.notDeepEqual(reading.marker, from.marker);
+      return reading;
+    };
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()));
+    try {
+      const today = await evolutionReading();
+      await setHidden(true);
+      await activate('Play evolution');
+      await page.clock.fastForward(1200);
+      assert.deepEqual(await evolutionReading(), today);
+      await button('Play evolution').waitFor();
+      await setHidden(false);
+      await age.press('End');
+      assert.equal(await age.inputValue(), '1');
+      await setHidden(true);
+      await activate('Play evolution');
+      await page.clock.fastForward(1200);
+      assert.equal(await age.inputValue(), '1', 'Hidden playback must not rewind the track');
+      await button('Play evolution').waitFor();
+      await setHidden(false);
+      await activate('Today');
+      await activate('Play evolution');
+      const paused = await advanceEvolution(today);
+      await setHidden(true);
+      await button('Play evolution').waitFor();
+      await page.clock.fastForward(25000);
+      await setHidden(false);
+      await page.clock.fastForward(25000);
+      assert.deepEqual(await evolutionReading(), paused);
+      assert.ok(await button('Play evolution').isVisible());
+      await activate('Play evolution');
+      const resumed = await advanceEvolution(paused);
+
+      // Model notes suspend playback temporarily unless the tab is hidden too.
+      await activate('About stellar evolution');
+      await page.clock.fastForward(1200);
+      await activate('Close model notes');
+      assert.deepEqual(await evolutionReading(), resumed);
+      const beforeNotes = await advanceEvolution(resumed);
+      await activate('About stellar evolution');
+      await button('Close model notes').waitFor();
+      await setHidden(true);
+      await page.clock.fastForward(25000);
+      await setHidden(false);
+      await activate('Close model notes');
+      await button('Play evolution').waitFor();
+      await page.clock.fastForward(1200);
+      assert.deepEqual(await evolutionReading(), beforeNotes);
+      await activate('Today');
+    } finally {
+      await setHidden(false);
+      await page.clock.resume();
+    }
     await activate('Exit stellar evolution');
     await page.getByText('01 Jan 2026', { exact: true }).waitFor();
     await page.keyboard.press('/');
@@ -344,12 +418,6 @@ offlineTest(
     assert.equal(await crossings.count(), 5);
     assert.ok(await button('Previous disk crossing').isDisabled());
     assert.match(await galacticTime.getAttribute('aria-valuetext'), /21 pc above the disk plane/);
-    // Playwright keeps tabs visible. Simulate a longer absence than either 24-second orbit.
-    const setHidden = (hidden) => page.evaluate((hidden) => {
-      if (hidden) Object.defineProperty(document, 'hidden', { configurable: true, value: true });
-      else delete document.hidden;
-      document.dispatchEvent(new Event('visibilitychange'));
-    }, hidden);
     const advanceGalactic = async (from) => {
       await activate('Play Galactic orbit');
       await button('Pause Galactic orbit').waitFor();

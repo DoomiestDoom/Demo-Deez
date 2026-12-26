@@ -148,9 +148,24 @@ offlineTest(
     await activate('Reset system');
     await activate('Moons & belts');
     await page.locator('.catalog .choice').filter({ hasText: 'TNO moons' }).press('Enter');
-    await activate('Orbits');
-    const sort = page.getByRole('combobox', { name: 'Sort orbits' });
+    const search = page.getByRole('searchbox', { name: 'Search TNO moons' });
     const rows = page.locator('[data-companion]');
+    const checkMoons = async (query, expected) => {
+      await search.fill(query);
+      assert.deepEqual(await rows.evaluateAll((items) => items.map((row) => row.dataset.companion)), expected, query);
+    };
+    const pluto = ['Pluto/Charon', 'Pluto/Styx', 'Pluto/Nix', 'Pluto/Kerberos', 'Pluto/Hydra'];
+    for (const alias of ['134340', '1930 BM', 'MPC 134340', '(134340) Pluto']) {
+      await checkMoons(alias, pluto);
+    }
+    await checkMoons('MPC 13434', []);
+    await checkMoons('MPC 50000', ['Quaoar/Weywot']);
+    await activate('All');
+    await checkMoons('MPC 50000', ['Quaoar/Weywot', 'Quaoar/Companion']);
+    await activate('Orbits');
+    await checkMoons('1930 BM', pluto);
+    await search.fill('');
+    const sort = page.getByRole('combobox', { name: 'Sort orbits' });
     await sort.selectOption('Shortest period');
     assert.match(await rows.first().textContent(), /Hiisi.*45\.763 h/);
     await activate('Show more');
@@ -178,7 +193,7 @@ offlineTest(
     await sort.selectOption('Longest period');
     assert.equal(await rows.count(), 30);
     assert.match(await rows.first().textContent(), /2001 QW322/);
-    await page.getByRole('searchbox').fill('CH69');
+    await search.fill('CH69');
     await rows.first().press('Enter');
     await activate('Play orbit · 80 d/s');
     await activate('Pause orbit');

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Focus, Orbit, Pause, Play, Search } from 'lucide-react';
+import beltAliases from './engine/beltAliases.json' with { type: 'json' };
 import { ONE_YEAR } from './engine/calendar';
 import { periodOrders, type PeriodOrder } from './engine/catalog';
 import { isPlutoDate } from './engine/pluto';
@@ -36,6 +37,18 @@ export function searchKey(value: string) {
     .normalize('NFKD')
     .toLowerCase()
     .replace(/[\p{M}\sʻʼ’'()/-]/gu, '');
+}
+
+const minorPlanets: Record<string, string[]> = beltAliases;
+
+export function matchesBeltAlias(name: string, term: string) {
+  const aliases = minorPlanets[name] ?? [];
+  if (aliases.some((alias) => searchKey(alias).includes(term))) return true;
+  const number = /^\d+$/.test(name) ? name : aliases.find((alias) => /^\d+$/.test(alias));
+  if (!number) return false;
+  // Keep MPC 52 distinct from MPC 520, but allow typing part of (52) Europa.
+  return term === 'mpc' + number ||
+    (number !== name && (number + searchKey(name)).startsWith(term));
 }
 
 export function searchMoon(host: string, member: Member, term: string) {
@@ -145,7 +158,7 @@ export function TnoIndex({
   const matches = useMemo(() => {
     const list = records.filter(
       ({ host, moon }) =>
-        (!term || searchMoon(host, moon, term)) &&
+        (!term || searchMoon(host, moon, term) || matchesBeltAlias(host, term)) &&
         (filter === 'All' || (plotted ? hasPath(moon) : moon.record?.status !== 'probable')),
     );
     if (plotted && order !== 'Catalog order') {

@@ -11,6 +11,7 @@ import { Panel } from './controls';
 import {
   confirmed,
   CompanionLinks,
+  matchesBeltAlias,
   searchKey,
   searchMoon,
   SystemPanel,
@@ -19,7 +20,6 @@ import {
   type CompanionEntry,
 } from './TnoPanel';
 import { systemFor, beltMotion, catalogEllipses, catalogPosition } from './engine/tnoSystems';
-import beltAliases from './engine/beltAliases.json' with { type: 'json' };
 import {
   catalogEntries, catalogTitle, orbitOrders, orbitShape, orderOrbits, type CatalogEntry, type OrbitOrder,
 } from './engine/catalog';
@@ -54,17 +54,6 @@ const belts = ['main', 'kuiper'] as const;
 const pageSize = 30;
 const number = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 5 });
 const count = new Intl.NumberFormat('en-US');
-const minorPlanets: Record<string, string[]> = beltAliases;
-
-function matchesBeltAlias(name: string, term: string) {
-  const aliases = minorPlanets[name] ?? [];
-  if (aliases.some((alias) => searchKey(alias).includes(term))) return true;
-  const number = /^\d+$/.test(name) ? name : aliases.find((alias) => /^\d+$/.test(alias));
-  if (!number) return false;
-  // Keep MPC 52 distinct from MPC 520, but allow typing part of (52) Europa.
-  return term === 'mpc' + number ||
-    (number !== name && (number + searchKey(name)).startsWith(term));
-}
 
 const eccentricity = (e: number) => (e > 0 && e < 0.0001 ? '<0.0001' : e.toFixed(4));
 

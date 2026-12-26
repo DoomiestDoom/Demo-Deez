@@ -162,6 +162,11 @@ offlineTest(
     await secondBody.tap();
     await activate('Solar System');
     await activate('Moons');
+    await search.fill('MPC 134340');
+    await page.getByText('5 results', { exact: true }).waitFor();
+    const moons = page.getByRole('option');
+    assert.equal(await moons.count(), 5);
+    assert.match(await moons.first().textContent(), /^Charon/);
     await search.fill('Europa');
     await search.press('Enter');
     await firstBody.tap();

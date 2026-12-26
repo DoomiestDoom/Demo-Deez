@@ -130,6 +130,23 @@ test('shared names, planet designations and companion aliases lead to the correc
   ]) assert.equal(searchSizes(query)[0]?.id, id, query);
 });
 
+test('exact primary designations find eligible moons after direct size matches', () => {
+  const ids = (query, kind) => searchSizes(query, kind).map((body) => body.id);
+  const moons = ['Charon', 'Hydra', 'Nix', 'Kerberos', 'Styx'].map((name) => 'moon/Pluto/' + name);
+  for (const query of ['134340', '1930 BM', 'MPC 134340', '(134340) Pluto']) {
+    assert.deepEqual(ids(query, 'moon'), moons, query);
+    assert.deepEqual(ids(query), ['belt/Pluto', ...moons], query);
+  }
+  assert.deepEqual(ids('MPC 134340', 'kuiper'), ['belt/Pluto']);
+  assert.deepEqual(ids('MPC 134340', 'solar'), []);
+  assert.deepEqual(ids('MPC 13434', 'moon'), []);
+  assert.deepEqual(ids('MPC 52', 'moon'), []);
+  assert.deepEqual(ids('MPC 48639', 'moon'), ['moon/48639/Companion']);
+  for (const query of ['MPC 50000', '50000']) {
+    assert.deepEqual(ids(query, 'moon'), ['moon/Quaoar/Weywot'], query);
+  }
+});
+
 test('search understands aliases, short fragments, and planet vs stellar component suffixes', () => {
   for (const [query, name] of [
     [' luna ', 'Moon'], ['dog star', 'Sirius A'], ['α Centauri B', 'Alpha Centauri B'],

@@ -171,7 +171,7 @@ function buildCatalog() {
 }
 
 let catalog: ReturnType<typeof buildCatalog> | undefined;
-let search: { body: SizeBody; name: string; aliases: string[] }[] | undefined;
+let search: { body: SizeBody; name: string; aliases: string[]; primaryAliases?: string[] }[] | undefined;
 
 function getCatalog() {
   return catalog ??= buildCatalog();
@@ -214,12 +214,16 @@ export function searchSizes(query: string, kind?: Filter): SizeBody[] {
   }
   const term = catalogKey(raw);
   if (!term) return [];
-  search ??= sizeCatalog().map((body) => ({
-    body, name: catalogKey(body.name), aliases: body.aliases.map(catalogKey),
-  }));
+  search ??= sizeCatalog().map((body) => {
+    const primary = body.kind === 'moon' && body.parentName ? catalogSize('belt/' + body.parentName) : undefined;
+    return {
+      body, name: catalogKey(body.name), aliases: body.aliases.map(catalogKey),
+      primaryAliases: primary?.kind === 'kuiper' ? primary.aliases.map(catalogKey) : undefined,
+    };
+  });
   const suffix = catalogSuffix(raw);
-  const matches = Array.from({ length: 6 }, () => [] as SizeBody[]);
-  for (const { body, name, aliases } of search) {
+  const matches = Array.from({ length: 7 }, () => [] as SizeBody[]);
+  for (const { body, name, aliases, primaryAliases } of search) {
     if (!matchesKind(body, kind)) continue;
     // Kepler-16 b is a planet, Kepler-16 B a star. Keep both searchable.
     if (name === term) matches[suffix === body.name.at(-1) ? 0 : 1].push(body);
@@ -227,6 +231,8 @@ export function searchSizes(query: string, kind?: Filter): SizeBody[] {
     else if (name.startsWith(term)) matches[3].push(body);
     else if (aliases.some((alias) => alias.startsWith(term))) matches[4].push(body);
     else if (name.includes(term) || aliases.some((alias) => alias.includes(term))) matches[5].push(body);
+    // Match a primary’s full designation only after the moon’s own names and aliases.
+    else if (primaryAliases?.includes(term)) matches[6].push(body);
   }
   return matches.flat();
 }

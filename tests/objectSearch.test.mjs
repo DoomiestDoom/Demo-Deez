@@ -106,6 +106,21 @@ test('alternate designations resolve across minor planet, moon, sky and planetar
   assert.equal(objectTarget(searchObjects('TRAPPIST-1 e')[0]).focus.name, 'TRAPPIST-1 e');
 });
 
+test('exact primary designations find TNO moons without promoting or duplicating them', () => {
+  const ids = (query, filter) => searchObjects(query, filter).map((row) => row.id);
+  const moons = ['Charon', 'Styx', 'Nix', 'Kerberos', 'Hydra'].map((name) => 'moon/Pluto/' + name);
+  for (const alias of ['134340', '1930 BM', 'MPC 134340', '(134340) Pluto']) {
+    assert.deepEqual(ids(alias, 'Moons'), moons, alias);
+    assert.deepEqual(ids(alias, 'All'), ['belt/Pluto', ...moons], alias);
+  }
+  assert.equal(objectTarget(searchObjects('MPC 134340', 'Moons')[0]).focus.satellite, 'Charon');
+  assert.deepEqual(ids('MPC 13434', 'Moons'), []);
+  assert.deepEqual(ids('KBO 134340', 'All'), ['belt/Pluto']);
+  assert.deepEqual(ids('MPC 48639', 'Moons'), ['moon/48639/Companion']);
+  assert.deepEqual(ids('MPC 50000', 'Probable moons'), ['moon/Quaoar/Companion']);
+  assert.deepEqual(ids('50000', 'Moons'), ['moon/Quaoar/Weywot', 'moon/Quaoar/Companion']);
+});
+
 test('live scene selection keeps object identity, avoids catalog duplicates and never caches removals', () => {
   const moon = { name: 'Gemma', bodyClass: 'moon', id: 4 };
   const earth = { name: 'Earth', bodyClass: 'planet', id: 5, solarIndex: 3 };

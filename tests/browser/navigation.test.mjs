@@ -392,6 +392,11 @@ offlineTest(
     assert.equal(await page.getByRole('option').filter({ hasText: 'Europa' }).count(), 2);
     const objectType = page.getByRole('combobox', { name: 'Object type' });
     const objects = page.getByRole('listbox', { name: 'Objects' }).getByRole('option');
+    await queryBox.fill('MPC 134340');
+    await objectType.selectOption('Moons');
+    assert.equal(await objects.count(), 5);
+    assert.match(await objects.first().textContent(), /^Charon/);
+    await objectType.selectOption('All');
     await queryBox.fill('dwarf planets');
     assert.equal(await objects.count(), 5);
     await objectType.selectOption('Asteroids');

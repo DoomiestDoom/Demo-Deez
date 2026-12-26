@@ -94,6 +94,7 @@ function componentNames() {
 
 function buildIndex() {
   const entries: { row: ObjectResult; title: string; aliases: string[]; context: string }[] = [];
+  const primaryAliases = new Map<string, string[]>();
   const solar = new Map<number, { destination: TourDestination; aliases: string[]; context: string }>();
   const add = (row: ObjectResult, aliases: string[] = [], context = '') => {
     const entry = {
@@ -156,6 +157,7 @@ function buildIndex() {
     }
     if (d.solarIndex !== undefined) names.push(...(localNames.get(title) ?? []));
     const entry = add({ id, title, category, detail, subject: d }, names, context);
+    if (belt === 'kuiper') primaryAliases.set(title, entry.aliases);
     if (d.solarIndex !== undefined) {
       solar.set(d.solarIndex, { destination: d, aliases: entry.aliases, context: entry.context });
     }
@@ -221,7 +223,7 @@ function buildIndex() {
     detail: 'Solar System · Kuiper belt & TNOs',
     subject: { kind: 'catalog', focus: { group: 'kuiper' } },
   });
-  return { entries, solar };
+  return { entries, solar, primaryAliases };
 }
 
 function planetCount(n: number) {
@@ -340,6 +342,12 @@ export function searchObjects(
     else {
       const rank = partialRank(term, title, aliases, context);
       if (rank !== undefined) buckets[rank].push(row);
+      // A primary's designation is parent context, not the moon's own alias.
+      // Require the full key so MPC 13434 doesn't match Pluto's moons.
+      else if (
+        row.subject.kind === 'moon' && row.subject.companion &&
+        index.primaryAliases.get(row.subject.companion.host)?.includes(term)
+      ) buckets[5].push(row);
     }
   }
   // Normalization makes the planet Kepler-16 b and star Kepler-16 B tie.
